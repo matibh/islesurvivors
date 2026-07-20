@@ -238,11 +238,16 @@ export default function App() {
         if (!mob.alive) continue;
 
         if (slimeImgReady) {
-          const row = DIRECTION_ROW[mob.direction] ?? 0;
-          const col = mob.frame || 0;
-          const srcX = col * 100;
-          const srcY = row * 100;
-          ctx.drawImage(slimeImg, srcX, srcY, 100, 100, mob.x - 10, mob.y - 10, 40, 40);
+          ctx.save();
+          // Flip horizontally when going left
+          if (mob.direction === 'left') {
+            ctx.translate(mob.x + 20, mob.y);
+            ctx.scale(-1, 1);
+            ctx.drawImage(slimeImg, -10, -10, 40, 40);
+          } else {
+            ctx.drawImage(slimeImg, mob.x - 10, mob.y - 10, 40, 40);
+          }
+          ctx.restore();
         } else {
           // Fallback: verde circle while image loads
           ctx.fillStyle = '#22c55e';
