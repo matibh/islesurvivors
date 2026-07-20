@@ -1,147 +1,126 @@
 import { useEffect, useRef, useState } from 'react';
 import { io } from 'socket.io-client';
 
+const SLOT_LABELS = {
+  weapon: '⚔️ Arma',
+  helmet: '⛑️ Casco',
+  chestplate: '🛡️ Pecho',
+  ring1: '💍 Anillo 1',
+  ring2: '💍 Anillo 2',
+};
+
 export default function App() {
   const canvasRef = useRef(null);
+  const socketRef = useRef(null);
+
   const [isConnected, setIsConnected] = useState(false);
   const [ping, setPing] = useState(0);
+  const [playerStats, setPlayerStats] = useState({ level: 1, exp: 0, expToNext: 100, gold: 0, hp: 100, maxHp: 100 });
+  const [inventory, setInventory] = useState({ weapon: null, helmet: null, chestplate: null, ring1: null, ring2: null });
+  const [shopItems, setShopItems] = useState([]);
+  const [showShop, setShowShop] = useState(false);
+  const [showInventory, setShowInventory] = useState(false);
+  const [notifications, setNotifications] = useState([]);
+
+  const addNotification = (message, type = 'info') => {
+    const id = Date.now() + Math.random();
+    setNotifications(prev => [...prev, { id, message, type }]);
+    setTimeout(() => setNotifications(prev => prev.filter(n => n.id !== id)), 3500);
+  };
 
   useEffect(() => {
     const socket = io(window.location.hostname === 'localhost' ? 'http://localhost:3000' : '/');
+    socketRef.current = socket;
 
     let myId = null;
     let serverWorld = { players: {} };
-    // Mantenemos una versión local interpolada para suavizar 20 FPS a 60 FPS
-    let renderPlayers = {}; 
-    let inputs = { x: 0, y: 0 }; // Vector normalizado de input
-
-    let targetPos = null; // Para control táctil
+    let renderPlayers = {};
+    let inputs = { x: 0, y: 0 };
+    let targetPos = null;
+    let deadUntil = 0;
 
     socket.on('connect', () => setIsConnected(true));
     socket.on('disconnect', () => setIsConnected(false));
-
-    socket.on('yourId', (id) => {
-      myId = id;
-    });
+    socket.on('yourId', (id) => { myId = id; });
 
     socket.on('world', (world) => {
       serverWorld = world;
+      if (myId && world.players[myId]) {
+        const me = world.players[myId];
+        setPlayerStats({
+          level: me.level || 1,
+          exp: me.exp || 0,
+          expToNext: me.expToNext || 100,
+          gold: me.gold || 0,
+          hp: me.hp || 0,
+          maxHp: (me.statsTotal && me.statsTotal.maxHp) || me.maxHp || 100,
+        });
+      }
     });
 
-    let deadUntil = 0;
-    socket.on('playerDied', (data) => {
-      deadUntil = Date.now() + data.respawnTime;
+    socket.on('inventoryUpdate', ({ equipment, gold }) => {
+      setInventory(equipment);
+      setPlayerStats(prev => ({ ...prev, gold }));
     });
 
-    // --- Lógica de Ping Simple ---
-    const pingInterval = setInterval(() => {
-      socket.emit('ping', Date.now());
-    }, 1000);
-
-    socket.on('pong', (timestamp) => {
-      setPing(Date.now() - timestamp);
+    socket.on('shopItems', (items) => { setShopItems(items); });
+    socket.on('notification', ({ message, type }) => { addNotification(message, type); });
+    socket.on('levelUp', ({ level }) => {
+      addNotification('⬆️ ¡NIVEL UP! Ahora eres nivel ' + level, 'levelup');
     });
-    // ----------------------------
+    socket.on('playerDied', (data) => { deadUntil = Date.now() + data.respawnTime; });
 
-    // --- Efectos Visuales (Partículas de Golpe) ---
+    const pingInterval = setInterval(() => { socket.emit('ping', Date.now()); }, 1000);
+    socket.on('pong', (timestamp) => { setPing(Date.now() - timestamp); });
+
     let hits = [];
-    socket.on('playerHit', (hit) => {
-      // Guardamos la posición y un timestamp de creación para la animación
-      hits.push({ ...hit, time: Date.now() });
-    });
+    socket.on('playerHit', (hit) => { hits.push({ ...hit, time: Date.now() }); });
 
-    // --- Controles de Teclado (PC) ---
+    // --- Keyboard controls ---
     const keys = { w: false, a: false, s: false, d: false, ArrowUp: false, ArrowDown: false, ArrowLeft: false, ArrowRight: false };
-
     const updateInputsFromKeys = () => {
-      targetPos = null; // Si se usa teclado, cancelar touch target
-      let x = 0;
-      let y = 0;
+      targetPos = null;
+      let x = 0, y = 0;
       if (keys.w || keys.ArrowUp) y -= 1;
       if (keys.s || keys.ArrowDown) y += 1;
       if (keys.a || keys.ArrowLeft) x -= 1;
       if (keys.d || keys.ArrowRight) x += 1;
-
-      // Normalizar
-      if (x !== 0 || y !== 0) {
-        const mag = Math.sqrt(x*x + y*y);
-        inputs.x = x / mag;
-        inputs.y = y / mag;
-      } else {
-        inputs.x = 0;
-        inputs.y = 0;
-      }
+      if (x !== 0 || y !== 0) { const mag = Math.sqrt(x * x + y * y); inputs.x = x / mag; inputs.y = y / mag; }
+      else { inputs.x = 0; inputs.y = 0; }
       socket.emit('input', inputs);
     };
-
     const handleKey = (e, isDown) => {
-      if (keys.hasOwnProperty(e.key)) {
-        keys[e.key] = isDown;
-        updateInputsFromKeys();
-      }
+      if (keys.hasOwnProperty(e.key)) { keys[e.key] = isDown; updateInputsFromKeys(); }
     };
-
     const onKeyDown = (e) => handleKey(e, true);
     const onKeyUp = (e) => handleKey(e, false);
-
     window.addEventListener('keydown', onKeyDown);
     window.addEventListener('keyup', onKeyUp);
 
-    // --- Controles Táctiles (Móviles/Mouse Click) ---
+    // --- Touch controls ---
     const updateTargetInput = () => {
       if (!targetPos || !myId || !serverWorld.players[myId]) {
-        if (targetPos) { // Si soltaron el dedo
-          inputs.x = 0;
-          inputs.y = 0;
-          socket.emit('input', inputs);
-          targetPos = null;
-        }
+        if (targetPos) { inputs.x = 0; inputs.y = 0; socket.emit('input', inputs); targetPos = null; }
         return;
       }
-
       const player = serverWorld.players[myId];
-      // Usar posición central del jugador
-      const px = player.x + 10;
-      const py = player.y + 10;
-
-      const dx = targetPos.x - px;
-      const dy = targetPos.y - py;
-      const dist = Math.sqrt(dx*dx + dy*dy);
-
-      if (dist > 5) {
-        inputs.x = dx / dist;
-        inputs.y = dy / dist;
-      } else {
-        inputs.x = 0;
-        inputs.y = 0;
-      }
+      const dx = targetPos.x - (player.x + 10);
+      const dy = targetPos.y - (player.y + 10);
+      const dist = Math.sqrt(dx * dx + dy * dy);
+      if (dist > 5) { inputs.x = dx / dist; inputs.y = dy / dist; }
+      else { inputs.x = 0; inputs.y = 0; }
       socket.emit('input', inputs);
     };
-
     const handlePointer = (e) => {
       if (!canvasRef.current) return;
       const rect = canvasRef.current.getBoundingClientRect();
       const scaleX = canvasRef.current.width / rect.width;
       const scaleY = canvasRef.current.height / rect.height;
-
-      targetPos = {
-        x: (e.clientX - rect.left) * scaleX,
-        y: (e.clientY - rect.top) * scaleY
-      };
+      targetPos = { x: (e.clientX - rect.left) * scaleX, y: (e.clientY - rect.top) * scaleY };
       updateTargetInput();
     };
-
-    const handlePointerUp = () => {
-      targetPos = null;
-      inputs.x = 0;
-      inputs.y = 0;
-      socket.emit('input', inputs);
-    };
-
-    const handlePointerMove = (e) => {
-      if (targetPos) handlePointer(e);
-    };
-
+    const handlePointerUp = () => { targetPos = null; inputs.x = 0; inputs.y = 0; socket.emit('input', inputs); };
+    const handlePointerMove = (e) => { if (targetPos) handlePointer(e); };
     const canvas = canvasRef.current;
     if (canvas) {
       canvas.addEventListener('pointerdown', handlePointer);
@@ -150,123 +129,112 @@ export default function App() {
       canvas.addEventListener('pointerleave', handlePointerUp);
     }
 
-    // --- Bucle de Renderizado Principal (60 FPS) ---
+    // --- Render loop (60 FPS) ---
     let animationFrameId;
-
     const render = () => {
       if (!canvasRef.current) return;
       const ctx = canvasRef.current.getContext('2d');
       ctx.clearRect(0, 0, canvasRef.current.width, canvasRef.current.height);
 
-      // Dibujar fondo tropical simple
-      ctx.fillStyle = '#f4e4b5'; // Arena
+      // Background
+      ctx.fillStyle = '#f4e4b5';
       ctx.fillRect(0, 0, canvasRef.current.width, canvasRef.current.height);
-      ctx.strokeStyle = '#4da3ff'; // Borde mar
+      ctx.strokeStyle = '#4da3ff';
       ctx.lineWidth = 15;
       ctx.strokeRect(0, 0, canvasRef.current.width, canvasRef.current.height);
 
-      // Actualizar target si estamos manteniendo pulsado
-      if (targetPos) {
-        updateTargetInput();
-      }
+      if (targetPos) updateTargetInput();
 
-      // Interpolación (Lerp visual pasivo sin predicción local de colisiones)
       const lerpFactor = 0.3;
-
       for (const id in serverWorld.players) {
         const sPlayer = serverWorld.players[id];
-        
-        // Inicializar render local si no existe
-        if (!renderPlayers[id]) {
-          renderPlayers[id] = { x: sPlayer.x, y: sPlayer.y };
-        }
-
+        if (!renderPlayers[id]) renderPlayers[id] = { x: sPlayer.x, y: sPlayer.y };
         const rPlayer = renderPlayers[id];
-
-        // Mover posición visual hacia posición real (Lerp)
         rPlayer.x += (sPlayer.x - rPlayer.x) * lerpFactor;
         rPlayer.y += (sPlayer.y - rPlayer.y) * lerpFactor;
 
-        // Dibujar jugador
+        // Player body
         ctx.fillStyle = sPlayer.color;
         ctx.beginPath();
         ctx.roundRect(rPlayer.x, rPlayer.y, 20, 20, 5);
         ctx.fill();
-
-        ctx.strokeStyle = '#000';
-        ctx.lineWidth = 2;
+        ctx.strokeStyle = id === myId ? '#fff' : '#000';
+        ctx.lineWidth = id === myId ? 3 : 2;
         ctx.stroke();
 
-        // Identificador "Tú"
+        // "Tú" label
         if (id === myId) {
-          ctx.fillStyle = '#333';
-          ctx.font = 'bold 12px Arial';
+          ctx.fillStyle = '#fff';
+          ctx.font = 'bold 11px Arial';
           ctx.textAlign = 'center';
-          ctx.fillText('Tú', rPlayer.x + 10, rPlayer.y - 12);
+          ctx.fillText('Tú', rPlayer.x + 10, rPlayer.y - 14);
         }
 
-        // Barra de Vida
-        const hpPercent = Math.max(0, sPlayer.hp / sPlayer.maxHp);
-        ctx.fillStyle = '#ff0000';
+        // Level badge
+        const lvl = sPlayer.level || 1;
+        ctx.fillStyle = 'rgba(0,0,0,0.65)';
+        ctx.beginPath();
+        ctx.roundRect(rPlayer.x + 11, rPlayer.y + 11, 18, 12, 3);
+        ctx.fill();
+        ctx.fillStyle = '#ffd700';
+        ctx.font = 'bold 8px Arial';
+        ctx.textAlign = 'center';
+        ctx.fillText('L' + lvl, rPlayer.x + 20, rPlayer.y + 21);
+
+        // HP bar
+        const maxHp = (sPlayer.statsTotal && sPlayer.statsTotal.maxHp) || sPlayer.maxHp || 100;
+        const hpPercent = Math.max(0, sPlayer.hp / maxHp);
+        ctx.fillStyle = '#550000';
         ctx.fillRect(rPlayer.x, rPlayer.y - 8, 20, 4);
-        ctx.fillStyle = '#00ff00';
+        ctx.fillStyle = hpPercent > 0.5 ? '#00dd00' : hpPercent > 0.25 ? '#ffaa00' : '#ff2200';
         ctx.fillRect(rPlayer.x, rPlayer.y - 8, 20 * hpPercent, 4);
         ctx.strokeStyle = '#000';
         ctx.lineWidth = 1;
         ctx.strokeRect(rPlayer.x, rPlayer.y - 8, 20, 4);
       }
 
-      // Dibujar efectos de golpes
+      // Hit effects
       const now = Date.now();
       for (let i = hits.length - 1; i >= 0; i--) {
         const hit = hits[i];
         const age = now - hit.time;
-        if (age > 200) {
-          hits.splice(i, 1); // Remover después de 200ms
-        } else {
-          // Destello rojo
-          const radius = 10 + (age / 200) * 15;
+        if (age > 350) { hits.splice(i, 1); }
+        else {
+          const alpha = 1 - age / 350;
+          const radius = 8 + (age / 350) * 20;
           ctx.beginPath();
           ctx.arc(hit.px, hit.py, radius, 0, Math.PI * 2);
-          ctx.fillStyle = `rgba(255, 0, 0, ${1 - age / 200})`;
+          ctx.fillStyle = 'rgba(255,80,0,' + alpha + ')';
           ctx.fill();
-          
-          ctx.font = 'bold 16px Arial';
-          ctx.fillStyle = `rgba(255, 255, 255, ${1 - age / 200})`;
+          ctx.font = 'bold ' + Math.floor(14 + age / 25) + 'px Arial';
+          ctx.fillStyle = 'rgba(255,255,0,' + alpha + ')';
           ctx.textAlign = 'center';
-          ctx.fillText('BAM!', hit.px, hit.py - age/10);
+          ctx.fillText('💥', hit.px, hit.py - age / 9);
         }
       }
 
-      // Limpiar jugadores desconectados
-      for (const id in renderPlayers) {
-        if (!serverWorld.players[id]) {
-          delete renderPlayers[id];
-        }
-      }
+      // Cleanup disconnected
+      for (const id in renderPlayers) { if (!serverWorld.players[id]) delete renderPlayers[id]; }
 
-      // Dibujar overlay de muerte
+      // Death overlay
       if (Date.now() < deadUntil) {
         const remaining = ((deadUntil - Date.now()) / 1000).toFixed(1);
-        ctx.fillStyle = 'rgba(0, 0, 0, 0.75)';
+        ctx.fillStyle = 'rgba(0,0,0,0.82)';
         ctx.fillRect(0, 0, canvasRef.current.width, canvasRef.current.height);
-
         ctx.fillStyle = '#ff3333';
-        ctx.font = 'bold 48px Arial';
+        ctx.font = 'bold 52px Arial';
         ctx.textAlign = 'center';
-        ctx.shadowColor = 'black';
-        ctx.shadowBlur = 10;
-        ctx.fillText('¡ESTÁS MUERTO!', canvasRef.current.width / 2, canvasRef.current.height / 2 - 20);
-
-        ctx.fillStyle = '#ffffff';
-        ctx.font = '24px Arial';
+        ctx.shadowColor = '#ff0000';
+        ctx.shadowBlur = 24;
+        ctx.fillText('💀 ¡HAS MUERTO! 💀', canvasRef.current.width / 2, canvasRef.current.height / 2 - 25);
         ctx.shadowBlur = 0;
-        ctx.fillText(`Reapareciendo en ${remaining}s...`, canvasRef.current.width / 2, canvasRef.current.height / 2 + 30);
+        ctx.fillStyle = '#ffffff';
+        ctx.font = '26px Arial';
+        ctx.fillText('Reapareciendo en ' + remaining + 's...', canvasRef.current.width / 2, canvasRef.current.height / 2 + 35);
       }
 
       animationFrameId = requestAnimationFrame(render);
     };
-
     render();
 
     return () => {
@@ -285,29 +253,176 @@ export default function App() {
   }, []);
 
   const getPingColor = () => {
-    if (ping < 100) return '#4ade80'; // Verde
-    if (ping < 200) return '#facc15'; // Amarillo
-    return '#ef4444'; // Rojo
+    if (ping < 100) return '#4ade80';
+    if (ping < 200) return '#facc15';
+    return '#ef4444';
   };
 
+  const openShop = () => {
+    socketRef.current?.emit('openShop');
+    setShowShop(true);
+    setShowInventory(false);
+  };
+
+  const buyItem = (itemId, slot) => { socketRef.current?.emit('buyItem', { itemId, slot }); };
+  const sellItem = (slot) => { socketRef.current?.emit('sellItem', { slot }); };
+
+  const expPercent = Math.min(100, (playerStats.exp / playerStats.expToNext) * 100);
+  const weapons = shopItems.filter(i => i.type === 'weapon');
+  const armors = shopItems.filter(i => i.type === 'chestplate');
+  const helmets = shopItems.filter(i => i.type === 'helmet');
+  const rings = shopItems.filter(i => i.type === 'ring');
+
+  const shopSections = [
+    ['⚔️ Armas', weapons, 'weapon'],
+    ['🛡️ Armaduras', armors, 'chestplate'],
+    ['⛑️ Cascos', helmets, 'helmet'],
+    ['💍 Anillos (Slot 1)', rings, 'ring1'],
+    ['💍 Anillos (Slot 2)', rings, 'ring2'],
+  ];
+
   return (
-    <div className="container">
-      <div className="header">
-        <h2>IsleSurvivors Melee Update</h2>
-        <div className="info-bar">
-          <p>Estado: {isConnected ? '🟢' : '🔴'}</p>
-          <p style={{ color: getPingColor(), fontWeight: 'bold' }}>Ping: {ping} ms</p>
+    <div className="game-wrapper">
+
+      {/* ── TOP HUD ── */}
+      <div className="hud-top">
+        <div className="hud-left">
+          <span className="hud-title">⚔️ IsleSurvivors</span>
+          <span className="hud-status" style={{ color: isConnected ? '#4ade80' : '#ef4444' }}>
+            {isConnected ? '🟢 Online' : '🔴 Offline'}
+          </span>
+          <span style={{ color: getPingColor(), fontWeight: 'bold', fontSize: '12px' }}>Ping: {ping}ms</span>
+        </div>
+
+        <div className="hud-center">
+          <div className="hud-level">
+            <span className="level-badge">⭐ Nv. {playerStats.level}</span>
+            <div className="exp-bar-container">
+              <div className="exp-bar-fill" style={{ width: expPercent + '%' }}></div>
+            </div>
+            <span className="exp-text">{playerStats.exp}/{playerStats.expToNext} EXP</span>
+          </div>
+          <div className="hud-hp">
+            ❤️ {Math.ceil(playerStats.hp)}/{playerStats.maxHp}
+          </div>
+        </div>
+
+        <div className="hud-right">
+          <span className="gold-display">🪙 {playerStats.gold}</span>
+          <button className="hud-btn shop-btn" onClick={openShop}>🛒 Tienda</button>
+          <button className="hud-btn inv-btn" onClick={() => { setShowInventory(true); setShowShop(false); }}>🎒 Equipo</button>
         </div>
       </div>
-      <canvas 
-        ref={canvasRef} 
-        width="800" 
-        height="600"
-        style={{ touchAction: 'none' }}
-      ></canvas>
+
+      {/* ── CANVAS ── */}
+      <canvas ref={canvasRef} width="800" height="600" style={{ touchAction: 'none' }} />
+
       <div className="instructions">
-        <p><b>PC:</b> Usa WASD. <b>Móvil:</b> Toca y arrastra.</p>
-        <p>¡Choca contra otros para atacar!</p>
+        <p><b>PC:</b> WASD para moverse &nbsp;|&nbsp; <b>Móvil:</b> Toca y arrastra &nbsp;|&nbsp; Choca para atacar</p>
+      </div>
+
+      {/* ── SHOP MODAL ── */}
+      {showShop && (
+        <div className="modal-overlay" onClick={() => setShowShop(false)}>
+          <div className="modal-box" onClick={e => e.stopPropagation()}>
+            <div className="modal-header">
+              <h2>🛒 Tienda</h2>
+              <span className="gold-display">🪙 {playerStats.gold}</span>
+              <button className="modal-close" onClick={() => setShowShop(false)}>✕</button>
+            </div>
+            <div className="modal-body">
+              {shopSections.map(([label, items, slot]) => (
+                <div key={slot} className="shop-section">
+                  <h3>{label}</h3>
+                  <div className="shop-grid">
+                    {items.map(item => {
+                      const equipped = inventory[slot] && inventory[slot].id === item.id;
+                      const full = inventory[slot] !== null;
+                      const canAfford = playerStats.gold >= item.price;
+                      const cls = 'shop-item' + (equipped ? ' equipped' : '') + (!canAfford ? ' cant-afford' : '');
+                      return (
+                        <div key={item.id + slot} className={cls}>
+                          <div className="shop-item-name">{item.name}</div>
+                          <div className="shop-item-stats">
+                            {Object.entries(item.stats).map(([k, v]) => (
+                              <span key={k} className="stat-badge">
+                                +{typeof v === 'number' && v < 1 ? (v * 100).toFixed(0) + '%' : v} {k}
+                              </span>
+                            ))}
+                          </div>
+                          <div className="shop-item-footer">
+                            <span className="item-price">🪙 {item.price}</span>
+                            {equipped
+                              ? <span className="equipped-tag">✅ Equipado</span>
+                              : (
+                                <button
+                                  className="buy-btn"
+                                  disabled={!canAfford || full}
+                                  onClick={() => buyItem(item.id, slot)}
+                                >
+                                  {!canAfford ? 'Sin oro' : full ? 'Slot lleno' : 'Comprar'}
+                                </button>
+                              )
+                            }
+                          </div>
+                        </div>
+                      );
+                    })}
+                  </div>
+                </div>
+              ))}
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* ── INVENTORY MODAL ── */}
+      {showInventory && (
+        <div className="modal-overlay" onClick={() => setShowInventory(false)}>
+          <div className="modal-box" onClick={e => e.stopPropagation()}>
+            <div className="modal-header">
+              <h2>🎒 Equipo Actual</h2>
+              <span className="gold-display">🪙 {playerStats.gold}</span>
+              <button className="modal-close" onClick={() => setShowInventory(false)}>✕</button>
+            </div>
+            <div className="modal-body">
+              <div className="inventory-grid">
+                {Object.entries(SLOT_LABELS).map(([slot, label]) => {
+                  const item = inventory[slot];
+                  return (
+                    <div key={slot} className={'inv-slot ' + (item ? 'has-item' : 'empty')}>
+                      <div className="inv-slot-label">{label}</div>
+                      {item ? (
+                        <>
+                          <div className="inv-item-name">{item.name}</div>
+                          <div className="inv-item-stats">
+                            {Object.entries(item.stats).map(([k, v]) => (
+                              <span key={k} className="stat-badge">
+                                +{typeof v === 'number' && v < 1 ? (v * 100).toFixed(0) + '%' : v} {k}
+                              </span>
+                            ))}
+                          </div>
+                          <button className="sell-btn" onClick={() => sellItem(slot)}>
+                            Vender (🪙{Math.floor(item.price * 0.5)})
+                          </button>
+                        </>
+                      ) : (
+                        <div className="inv-empty-text">— Vacío —</div>
+                      )}
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* ── TOAST NOTIFICATIONS ── */}
+      <div className="toast-container">
+        {notifications.map(n => (
+          <div key={n.id} className={'toast toast-' + n.type}>{n.message}</div>
+        ))}
       </div>
     </div>
   );
