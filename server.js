@@ -358,10 +358,41 @@ function spawnSlime(id) {
   };
 }
 
+function spawnGhost(id) {
+  const spawn = getValidSpawnPoint();
+  return {
+    id: id || ('ghost_' + nextMobId++),
+    type: 'ghost',
+    x: spawn.x,
+    y: spawn.y,
+    direction: 'down',
+    frame: 0,
+    state: 'idle',
+    moveTimer: 0,
+    moveDirX: 0,
+    moveDirY: 0,
+    targetPlayerId: null,
+    hp: 60,
+    maxHp: 60,
+    attack: 7,
+    defense: 2,
+    speed: 1.5,
+    chaseSpeed: 3.2,
+    goldDrop: 25,
+    expDrop: 50,
+    alive: true,
+  };
+}
+
 // Spawn initial slimes
-for (let i = 0; i < SLIME_COUNT * 4; i++) { // Más slimes por el mapa grande
+for (let i = 0; i < SLIME_COUNT * 4; i++) {
   state.mobs.push(spawnSlime('slime_' + (i + 1)));
   nextMobId = (SLIME_COUNT * 4) + 1;
+}
+
+// Spawn initial ghosts
+for (let i = 0; i < 20; i++) {
+  state.mobs.push(spawnGhost());
 }
 
 // --- SHOP ITEMS ---

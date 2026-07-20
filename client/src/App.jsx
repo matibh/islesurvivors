@@ -50,6 +50,12 @@ export default function App() {
     let slimeImgReady = false;
     slimeImg.onload = () => { slimeImgReady = true; };
 
+    // Load ghost sprite
+    const ghostImg = new Image();
+    ghostImg.src = '/sprites/ghost.png';
+    let ghostImgReady = false;
+    ghostImg.onload = () => { ghostImgReady = true; };
+
     // Spritesheet: 4 rows x 4 cols, 25x25px each (total 100x100)
     // Fila 0 = S (abajo), Fila 1 = W (arriba), Fila 2 = Derecha, Fila 3 = Izquierda
     const DIRECTION_ROW = { down: 0, up: 1, right: 2, left: 3 };
@@ -403,24 +409,47 @@ export default function App() {
       for (const mob of mobs) {
         if (!mob.alive) continue;
 
-        if (slimeImgReady) {
-          const row = DIRECTION_ROW[mob.direction] ?? 0;
-          const col = mob.frame || 0; // 0 = idle, 1-3 = walk frames
-          const FRAME_SIZE = 25; // 100px / 4 frames = 25px each
-          ctx.drawImage(
-            slimeImg,
-            col * FRAME_SIZE, row * FRAME_SIZE, FRAME_SIZE, FRAME_SIZE,
-            mob.x - 2, mob.y - 2, 24, 24
-          );
+        if (mob.type === 'ghost') {
+          if (ghostImgReady) {
+            const row = DIRECTION_ROW[mob.direction] ?? 0;
+            const col = mob.frame || 0; // 0 = idle, 1-3 = walk frames
+            const FRAME_SIZE = 256; // 1024px / 4 frames = 256px each
+            ctx.drawImage(
+              ghostImg,
+              col * FRAME_SIZE, row * FRAME_SIZE, FRAME_SIZE, FRAME_SIZE,
+              mob.x - 2, mob.y - 2, 24, 24 // Draw slightly larger than 20x20 hitbox
+            );
+          } else {
+            // Fallback: purple circle while image loads
+            ctx.fillStyle = '#9333ea';
+            ctx.beginPath();
+            ctx.arc(mob.x + 10, mob.y + 10, 12, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.strokeStyle = '#7e22ce';
+            ctx.lineWidth = 2;
+            ctx.stroke();
+          }
         } else {
-          // Fallback: verde circle while image loads
-          ctx.fillStyle = '#22c55e';
-          ctx.beginPath();
-          ctx.arc(mob.x + 10, mob.y + 10, 12, 0, Math.PI * 2);
-          ctx.fill();
-          ctx.strokeStyle = '#15803d';
-          ctx.lineWidth = 2;
-          ctx.stroke();
+          // Default to slime
+          if (slimeImgReady) {
+            const row = DIRECTION_ROW[mob.direction] ?? 0;
+            const col = mob.frame || 0; // 0 = idle, 1-3 = walk frames
+            const FRAME_SIZE = 25; // 100px / 4 frames = 25px each
+            ctx.drawImage(
+              slimeImg,
+              col * FRAME_SIZE, row * FRAME_SIZE, FRAME_SIZE, FRAME_SIZE,
+              mob.x - 2, mob.y - 2, 24, 24
+            );
+          } else {
+            // Fallback: green circle while image loads
+            ctx.fillStyle = '#22c55e';
+            ctx.beginPath();
+            ctx.arc(mob.x + 10, mob.y + 10, 12, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.strokeStyle = '#15803d';
+            ctx.lineWidth = 2;
+            ctx.stroke();
+          }
         }
 
         // Draw debug visuals: hitbox (MOB_SIZE=20) and chase radius (80)
