@@ -40,7 +40,7 @@ const respawnTimers = {};
 const mobRespawnTimers = {};
 
 // --- MOB CONSTANTS ---
-const MOB_SIZE = 20;
+const MOB_SIZE = 10;
 const SLIME_CHASE_RANGE = 120;
 const SLIME_LOSE_RANGE = 150;
 const SLIME_RESPAWN_TIME = 10000;

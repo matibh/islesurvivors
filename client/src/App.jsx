@@ -335,75 +335,153 @@ export default function App() {
 
       if (targetPos) updateTargetInput();
 
-      // 3. Dibujar jugadores
+      // Cleanup disconnected players
+      for (const id in renderPlayers) { if (!serverWorld.players[id]) delete renderPlayers[id]; }
+
+      // --- 3. Dibujar entidades ordenadas por Y (Depth Sort / Painter's Algorithm) ---
+      // Construir lista unificada de todo lo que hay en el mundo
+      const entities = [];
+
       for (const id in serverWorld.players) {
         const sPlayer = serverWorld.players[id];
         const rPlayer = renderPlayers[id];
+        if (!rPlayer) continue;
+        // sortY = borde inferior del hitbox del jugador (pies)
+        entities.push({ type: 'player', id, sPlayer, rPlayer, sortY: rPlayer.y + 10 });
+      }
 
-        // Player body
-        if (playerImgReady) {
-          const PLAYER_DIRECTION_ROW = { down: 0, up: 1, left: 2, right: 3 };
-          const row = PLAYER_DIRECTION_ROW[sPlayer.direction || 'down'] ?? 0;
-          const col = sPlayer.frame || 0; // 0 = idle, 1-3 = walk frames
-          const FRAME_SIZE = 32; // 128px / 4 frames = 32px each
-          
-          ctx.drawImage(
-            playerImg,
-            col * FRAME_SIZE, row * FRAME_SIZE, FRAME_SIZE, FRAME_SIZE,
-            rPlayer.x - 11, rPlayer.y - 22, 32, 32 // Draw centered over the 10x10 hitbox, resting on feet
-          );
-          
-          // Debug: hitbox de colisión del jugador (10x10, rojo)
-          ctx.strokeStyle = 'rgba(255, 80, 80, 0.85)';
-          ctx.lineWidth = 1.5;
-          ctx.strokeRect(rPlayer.x, rPlayer.y, 10, 10);
-        } else {
-          // Fallback: rectángulo de color
-          ctx.fillStyle = sPlayer.color;
+      for (const mob of (serverWorld.mobs || [])) {
+        if (!mob.alive) continue;
+        // sortY = borde inferior del hitbox del mob (pies)
+        entities.push({ type: 'mob', mob, sortY: mob.y + 10 });
+      }
+
+      // Ordenar de arriba a abajo (Y menor = se dibuja primero = queda atrás)
+      entities.sort((a, b) => a.sortY - b.sortY);
+
+      for (const entity of entities) {
+        if (entity.type === 'player') {
+          const { id, sPlayer, rPlayer } = entity;
+
+          // Sprite del jugador
+          if (playerImgReady) {
+            const PLAYER_DIRECTION_ROW = { down: 0, up: 1, left: 2, right: 3 };
+            const row = PLAYER_DIRECTION_ROW[sPlayer.direction || 'down'] ?? 0;
+            const col = sPlayer.frame || 0;
+            const FRAME_SIZE = 32;
+            ctx.drawImage(
+              playerImg,
+              col * FRAME_SIZE, row * FRAME_SIZE, FRAME_SIZE, FRAME_SIZE,
+              rPlayer.x - 11, rPlayer.y - 22, 32, 32
+            );
+            // Debug: hitbox de colisión (10x10 en los pies)
+            ctx.strokeStyle = 'rgba(255, 80, 80, 0.85)';
+            ctx.lineWidth = 1.5;
+            ctx.strokeRect(rPlayer.x, rPlayer.y, 10, 10);
+          } else {
+            ctx.fillStyle = sPlayer.color;
+            ctx.beginPath();
+            ctx.roundRect(rPlayer.x, rPlayer.y, 10, 10, 2);
+            ctx.fill();
+          }
+
+          // "Tú" label y radio de recolección
+          if (id === myId) {
+            ctx.fillStyle = '#fff';
+            ctx.font = 'bold 11px Arial';
+            ctx.textAlign = 'center';
+            ctx.fillText('Tú', rPlayer.x + 5, rPlayer.y - 32);
+            // Radio de recolección (Violeta) — centrado en la cintura del sprite
+            ctx.beginPath();
+            ctx.strokeStyle = 'rgba(138, 43, 226, 0.6)';
+            ctx.lineWidth = 1;
+            ctx.arc(rPlayer.x + 5, rPlayer.y - 6, 14, 0, Math.PI * 2);
+            ctx.stroke();
+          }
+
+          // Level badge
+          const lvl = sPlayer.level || 1;
+          ctx.fillStyle = 'rgba(0,0,0,0.65)';
           ctx.beginPath();
-          ctx.roundRect(rPlayer.x, rPlayer.y, 10, 10, 2);
+          ctx.roundRect(rPlayer.x + 15, rPlayer.y - 36, 18, 12, 3);
           ctx.fill();
-          ctx.strokeStyle = id === myId ? '#fff' : '#000';
-          ctx.lineWidth = id === myId ? 2 : 1;
-          ctx.stroke();
-        }
-
-        // "Tú" label y radio de recolección
-        if (id === myId) {
-          ctx.fillStyle = '#fff';
-          ctx.font = 'bold 11px Arial';
+          ctx.fillStyle = '#ffd700';
+          ctx.font = 'bold 8px Arial';
           ctx.textAlign = 'center';
-          ctx.fillText('Tú', rPlayer.x + 5, rPlayer.y - 32);
-          
-          // Radio de recolección (Violeta) — centrado en la cintura del sprite
-          ctx.beginPath();
-          ctx.strokeStyle = 'rgba(138, 43, 226, 0.6)';
+          ctx.fillText('L' + lvl, rPlayer.x + 24, rPlayer.y - 26);
+
+          // HP bar
+          const maxHp = (sPlayer.statsTotal && sPlayer.statsTotal.maxHp) || sPlayer.maxHp || 100;
+          const hpPercent = Math.max(0, sPlayer.hp / maxHp);
+          ctx.fillStyle = '#550000';
+          ctx.fillRect(rPlayer.x - 5, rPlayer.y - 26, 20, 4);
+          ctx.fillStyle = hpPercent > 0.5 ? '#00dd00' : hpPercent > 0.25 ? '#ffaa00' : '#ff2200';
+          ctx.fillRect(rPlayer.x - 5, rPlayer.y - 26, 20 * hpPercent, 4);
+          ctx.strokeStyle = '#000';
           ctx.lineWidth = 1;
-          ctx.arc(rPlayer.x + 5, rPlayer.y - 6, 14, 0, Math.PI * 2);
-          ctx.stroke();
+          ctx.strokeRect(rPlayer.x - 5, rPlayer.y - 26, 20, 4);
+
+        } else if (entity.type === 'mob') {
+          const { mob } = entity;
+
+          if (mob.type === 'ghost') {
+            if (ghostImgReady) {
+              const row = DIRECTION_ROW[mob.direction] ?? 0;
+              const col = mob.frame || 0;
+              const FRAME_SIZE = 256;
+              // Sprite: 32x32, hitbox 10x10 en la mitad inferior
+              // El hitbox está en mob.x, mob.y (10x10). El sprite se dibuja centrado arriba.
+              ctx.drawImage(ghostImg,
+                col * FRAME_SIZE, row * FRAME_SIZE, FRAME_SIZE, FRAME_SIZE,
+                mob.x - 11, mob.y - 22, 32, 32
+              );
+            } else {
+              ctx.fillStyle = '#9333ea';
+              ctx.beginPath();
+              ctx.arc(mob.x + 5, mob.y + 5, 8, 0, Math.PI * 2);
+              ctx.fill();
+            }
+          } else {
+            // Slime
+            if (slimeImgReady) {
+              const row = DIRECTION_ROW[mob.direction] ?? 0;
+              const col = mob.frame || 0;
+              const FRAME_SIZE = 25;
+              // hitbox 10x10 en la base, sprite 30x30 centrado arriba
+              ctx.drawImage(slimeImg,
+                col * FRAME_SIZE, row * FRAME_SIZE, FRAME_SIZE, FRAME_SIZE,
+                mob.x - 10, mob.y - 20, 30, 30
+              );
+            } else {
+              ctx.fillStyle = '#22c55e';
+              ctx.beginPath();
+              ctx.arc(mob.x + 5, mob.y + 5, 8, 0, Math.PI * 2);
+              ctx.fill();
+            }
+          }
+
+          // Debug hitbox: 10x10 en la parte de abajo del sprite
+          ctx.strokeStyle = 'rgba(255, 0, 0, 0.6)';
+          ctx.lineWidth = 1;
+          ctx.strokeRect(mob.x, mob.y, 10, 10);
+
+          // HP bar sobre el sprite
+          const mobHpPct = Math.max(0, mob.hp / mob.maxHp);
+          ctx.fillStyle = '#550000';
+          ctx.fillRect(mob.x - 5, mob.y - 28, 24, 4);
+          ctx.fillStyle = mobHpPct > 0.5 ? '#00dd00' : mobHpPct > 0.25 ? '#ffaa00' : '#ff2200';
+          ctx.fillRect(mob.x - 5, mob.y - 28, 24 * mobHpPct, 4);
+          ctx.strokeStyle = '#000';
+          ctx.lineWidth = 1;
+          ctx.strokeRect(mob.x - 5, mob.y - 28, 24, 4);
+
+          // Nombre del mob
+          const mobLabel = mob.type === 'ghost' ? '👻' : '🟢';
+          ctx.font = '10px Arial';
+          ctx.fillStyle = mob.type === 'ghost' ? '#c084fc' : '#22c55e';
+          ctx.textAlign = 'center';
+          ctx.fillText(mobLabel, mob.x + 5, mob.y - 30);
         }
-
-        // Level badge
-        const lvl = sPlayer.level || 1;
-        ctx.fillStyle = 'rgba(0,0,0,0.65)';
-        ctx.beginPath();
-        ctx.roundRect(rPlayer.x + 15, rPlayer.y - 36, 18, 12, 3);
-        ctx.fill();
-        ctx.fillStyle = '#ffd700';
-        ctx.font = 'bold 8px Arial';
-        ctx.textAlign = 'center';
-        ctx.fillText('L' + lvl, rPlayer.x + 24, rPlayer.y - 26);
-
-        // HP bar
-        const maxHp = (sPlayer.statsTotal && sPlayer.statsTotal.maxHp) || sPlayer.maxHp || 100;
-        const hpPercent = Math.max(0, sPlayer.hp / maxHp);
-        ctx.fillStyle = '#550000';
-        ctx.fillRect(rPlayer.x - 5, rPlayer.y - 26, 20, 4);
-        ctx.fillStyle = hpPercent > 0.5 ? '#00dd00' : hpPercent > 0.25 ? '#ffaa00' : '#ff2200';
-        ctx.fillRect(rPlayer.x - 5, rPlayer.y - 26, 20 * hpPercent, 4);
-        ctx.strokeStyle = '#000';
-        ctx.lineWidth = 1;
-        ctx.strokeRect(rPlayer.x - 5, rPlayer.y - 26, 20, 4);
       }
 
       // Hit effects
@@ -426,84 +504,6 @@ export default function App() {
         }
       }
 
-      // Cleanup disconnected players
-      for (const id in renderPlayers) { if (!serverWorld.players[id]) delete renderPlayers[id]; }
-
-      // --- Draw Mobs (Slimes) ---
-      const mobs = serverWorld.mobs || [];
-      for (const mob of mobs) {
-        if (!mob.alive) continue;
-
-        if (mob.type === 'ghost') {
-          if (ghostImgReady) {
-            const row = DIRECTION_ROW[mob.direction] ?? 0;
-            const col = mob.frame || 0; // 0 = idle, 1-3 = walk frames
-            const FRAME_SIZE = 256; // 1024px / 4 frames = 256px each
-            ctx.drawImage(
-              ghostImg,
-              col * FRAME_SIZE, row * FRAME_SIZE, FRAME_SIZE, FRAME_SIZE,
-              mob.x - 6, mob.y - 6, 32, 32 // Visual size 32x32, offset to center over 20x20 hitbox
-            );
-          } else {
-            // Fallback: purple circle while image loads
-            ctx.fillStyle = '#9333ea';
-            ctx.beginPath();
-            ctx.arc(mob.x + 10, mob.y + 10, 12, 0, Math.PI * 2);
-            ctx.fill();
-            ctx.strokeStyle = '#7e22ce';
-            ctx.lineWidth = 2;
-            ctx.stroke();
-          }
-        } else {
-          // Default to slime
-          if (slimeImgReady) {
-            const row = DIRECTION_ROW[mob.direction] ?? 0;
-            const col = mob.frame || 0; // 0 = idle, 1-3 = walk frames
-            const FRAME_SIZE = 25; // 100px / 4 frames = 25px each
-            ctx.drawImage(
-              slimeImg,
-              col * FRAME_SIZE, row * FRAME_SIZE, FRAME_SIZE, FRAME_SIZE,
-              mob.x - 2, mob.y - 2, 30, 30
-            );
-          } else {
-            // Fallback: green circle while image loads
-            ctx.fillStyle = '#22c55e';
-            ctx.beginPath();
-            ctx.arc(mob.x + 10, mob.y + 10, 12, 0, Math.PI * 2);
-            ctx.fill();
-            ctx.strokeStyle = '#15803d';
-            ctx.lineWidth = 2;
-            ctx.stroke();
-          }
-        }
-
-        // Draw debug visuals: hitbox (MOB_SIZE=20) and chase radius (80)
-        ctx.strokeStyle = 'rgba(255, 0, 0, 0.5)';
-        ctx.lineWidth = 1;
-        ctx.strokeRect(mob.x, mob.y, 20, 20); // hitbox
-
-        ctx.strokeStyle = 'rgba(0, 100, 255, 0.4)';
-        ctx.beginPath();
-        const drawRange = mob.chaseRange || 120;
-        ctx.arc(mob.x + 10, mob.y + 10, drawRange, 0, Math.PI * 2); // detection radius
-        ctx.stroke();
-
-        // HP bar
-        const mobHpPct = Math.max(0, mob.hp / mob.maxHp);
-        ctx.fillStyle = '#550000';
-        ctx.fillRect(mob.x - 10, mob.y - 18, 40, 4);
-        ctx.fillStyle = mobHpPct > 0.5 ? '#00dd00' : mobHpPct > 0.25 ? '#ffaa00' : '#ff2200';
-        ctx.fillRect(mob.x - 10, mob.y - 18, 40 * mobHpPct, 4);
-        ctx.strokeStyle = '#000';
-        ctx.lineWidth = 1;
-        ctx.strokeRect(mob.x - 10, mob.y - 18, 40, 4);
-
-        // "Slime" label
-        ctx.fillStyle = '#22c55e';
-        ctx.font = 'bold 12px Arial';
-        ctx.textAlign = 'center';
-        ctx.fillText('Slime', mob.x + 10, mob.y - 20);
-      }
 
       ctx.restore(); // Restaurar translate de cámara
 
