@@ -120,7 +120,7 @@ function spawnPlayer(socketId, initialScore = 0, keepRPG = null) {
       level: 1,
       exp: 0,
       expToNext: 100,
-      gold: 0,
+      gold: 10000,
       statsBase: {
         maxHp: 100,
         attack: 5,
