@@ -566,8 +566,8 @@ setInterval(() => {
       const dy = (player.y + PLAYER_SIZE/2) - drop.y;
       const dist = Math.sqrt(dx*dx + dy*dy);
       
-      // Aumentar radio de recolección para no perder items
-      if (dist < 45) {
+      // Radio de recolección
+      if (dist < 35) {
         // Recoger
         const slot = drop.item.slot;
         

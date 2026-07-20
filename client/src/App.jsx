@@ -307,12 +307,19 @@ export default function App() {
         ctx.lineWidth = id === myId ? 3 : 2;
         ctx.stroke();
 
-        // "Tú" label
+        // "Tú" label y radio de recolección
         if (id === myId) {
           ctx.fillStyle = '#fff';
           ctx.font = 'bold 11px Arial';
           ctx.textAlign = 'center';
           ctx.fillText('Tú', rPlayer.x + 10, rPlayer.y - 14);
+          
+          // Radio de recolección (Violeta)
+          ctx.beginPath();
+          ctx.strokeStyle = 'rgba(138, 43, 226, 0.6)'; // Violeta translúcido
+          ctx.lineWidth = 1;
+          ctx.arc(rPlayer.x + 10, rPlayer.y + 10, 35, 0, Math.PI * 2);
+          ctx.stroke();
         }
 
         // Level badge
