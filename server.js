@@ -165,31 +165,6 @@ function generateIsland() {
       }
     }
 
-    if (addChest) {
-      // Recopilar TODOS los tiles de piso (6) válidos dentro de la estructura
-      let validTiles = [];
-      for (let y = 1; y < h-1; y++) {
-        for (let x = 1; x < w-1; x++) {
-          if (r+y < ROWS && c+x < COLS && worldMap[r+y][c+x] === 6) {
-            validTiles.push({ ry: r+y, cx: c+x });
-          }
-        }
-      }
-      
-      // Si por algun motivo no hay piso adentro, no poner cofre
-      if (validTiles.length > 0) {
-        // Elegir un tile válido al azar
-        const chosen = validTiles[Math.floor(Math.random() * validTiles.length)];
-        const chestId = 'chest_' + nextChestId++;
-        state.chests[chestId] = {
-          id: chestId,
-          x: chosen.cx * TILE_SIZE + TILE_SIZE / 2,
-          y: chosen.ry * TILE_SIZE + TILE_SIZE / 2,
-          hp: 3,
-          lastHitBy: {}
-        };
-      }
-    }
     return { r, c, w, h };
   }
 
@@ -242,6 +217,38 @@ function generateIsland() {
         }
       }
     }
+  }
+
+  // --- 4. Generar Cofres al Final ---
+  // Para evitar que las ruinas superpuestas sobreescriban cofres con paredes,
+  // generamos los cofres AHORA que el mapa está 100% terminado.
+  let allFloorTiles = [];
+  for (let r = 0; r < ROWS; r++) {
+    for (let c = 0; c < COLS; c++) {
+      if (worldMap[r][c] === 6) {
+        allFloorTiles.push({ r, c });
+      }
+    }
+  }
+  
+  // Mezclar array para randomizar (Fisher-Yates)
+  for (let i = allFloorTiles.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [allFloorTiles[i], allFloorTiles[j]] = [allFloorTiles[j], allFloorTiles[i]];
+  }
+
+  // Poner 40 cofres en la isla
+  const chestCount = Math.min(40, allFloorTiles.length);
+  for (let i = 0; i < chestCount; i++) {
+    const tile = allFloorTiles[i];
+    const chestId = 'chest_' + nextChestId++;
+    state.chests[chestId] = {
+      id: chestId,
+      x: tile.c * TILE_SIZE + TILE_SIZE / 2,
+      y: tile.r * TILE_SIZE + TILE_SIZE / 2,
+      hp: 3,
+      lastHitBy: {}
+    };
   }
 }
 
