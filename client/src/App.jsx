@@ -56,6 +56,12 @@ export default function App() {
     let ghostImgReady = false;
     ghostImg.onload = () => { ghostImgReady = true; };
 
+    // Load player sprite
+    const playerImg = new Image();
+    playerImg.src = '/sprites/ch003.png';
+    let playerImgReady = false;
+    playerImg.onload = () => { playerImgReady = true; };
+
     // Spritesheet: 4 rows x 4 cols, 25x25px each (total 100x100)
     // Fila 0 = S (abajo), Fila 1 = W (arriba), Fila 2 = Derecha, Fila 3 = Izquierda
     const DIRECTION_ROW = { down: 0, up: 1, right: 2, left: 3 };
@@ -335,13 +341,32 @@ export default function App() {
         const rPlayer = renderPlayers[id];
 
         // Player body
-        ctx.fillStyle = sPlayer.color;
-        ctx.beginPath();
-        ctx.roundRect(rPlayer.x, rPlayer.y, 20, 20, 5);
-        ctx.fill();
-        ctx.strokeStyle = id === myId ? '#fff' : '#000';
-        ctx.lineWidth = id === myId ? 3 : 2;
-        ctx.stroke();
+        if (playerImgReady) {
+          const row = DIRECTION_ROW[sPlayer.direction || 'down'] ?? 0;
+          const col = sPlayer.frame || 0; // 0 = idle, 1-3 = walk frames
+          const FRAME_SIZE = 36; // 144px / 4 frames = 36px each
+          
+          ctx.drawImage(
+            playerImg,
+            col * FRAME_SIZE, row * FRAME_SIZE, FRAME_SIZE, FRAME_SIZE,
+            rPlayer.x - 8, rPlayer.y - 14, 36, 36 // Draw centered and slightly above the 20x20 hitbox
+          );
+          
+          // Opcional: dibujar un pequeño círculo con el color del jugador en los pies para distinguirlos
+          ctx.fillStyle = sPlayer.color;
+          ctx.beginPath();
+          ctx.ellipse(rPlayer.x + 10, rPlayer.y + 18, 8, 4, 0, 0, Math.PI * 2);
+          ctx.fill();
+        } else {
+          // Fallback: rectángulo de color
+          ctx.fillStyle = sPlayer.color;
+          ctx.beginPath();
+          ctx.roundRect(rPlayer.x, rPlayer.y, 20, 20, 5);
+          ctx.fill();
+          ctx.strokeStyle = id === myId ? '#fff' : '#000';
+          ctx.lineWidth = id === myId ? 3 : 2;
+          ctx.stroke();
+        }
 
         // "Tú" label y radio de recolección
         if (id === myId) {

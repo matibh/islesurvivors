@@ -470,6 +470,8 @@ function spawnPlayer(socketId, initialScore = 0, keepRPG = null) {
     x: spawn.x,
     y: spawn.y,
     color: state.players[socketId]?.color || getRandomColor(),
+    direction: 'down',
+    frame: 0,
     inputs: { x: 0, y: 0 },
     score: state.players[socketId]?.score || initialScore,
     kills: state.players[socketId]?.kills || 0,
@@ -601,6 +603,24 @@ setInterval(() => {
 
     player.x = Math.max(0, Math.min(WORLD_WIDTH - PLAYER_SIZE, player.x));
     player.y = Math.max(0, Math.min(WORLD_HEIGHT - PLAYER_SIZE, player.y));
+    
+    // Dirección
+    if (player.inputs.x > 0) player.direction = 'right';
+    else if (player.inputs.x < 0) player.direction = 'left';
+    else if (player.inputs.y > 0) player.direction = 'down';
+    else if (player.inputs.y < 0) player.direction = 'up';
+
+    // Animación (usa mobFrameTick que se incrementa cada tick de servidor)
+    const moving = player.inputs.x !== 0 || player.inputs.y !== 0;
+    if (moving) {
+      // Avanzamos el frame cada 2-3 ticks para una velocidad agradable
+      if (mobFrameTick % MOB_FRAME_TICKS === 0) {
+        player.frame++;
+        if (player.frame > 3 || player.frame < 1) player.frame = 1; // 1-3 = frames de caminata
+      }
+    } else {
+      player.frame = 0; // 0 = idle
+    }
     
     // --- Colisión con Cofres (Square Hitbox) ---
     for (const cid in state.chests) {
