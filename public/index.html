@@ -1,0 +1,37 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8">
+  <title>IsleSurvivors - Test de Latencia</title>
+  <style>
+    body {
+      margin: 0;
+      background-color: #1a1a1a;
+      display: flex;
+      flex-direction: column;
+      justify-content: center;
+      align-items: center;
+      height: 100vh;
+      color: #eeeeee;
+      font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+    }
+    h2 { margin-bottom: 5px; }
+    p { margin-top: 0; color: #aaaaaa; }
+    canvas {
+      background-color: #000000;
+      border: 3px solid #333333;
+      box-shadow: 0 0 20px rgba(0,0,0,0.5);
+      cursor: crosshair;
+    }
+  </style>
+</head>
+<body>
+  <h2>IsleSurvivors: Latency Test</h2>
+  <p>Usa WASD/Flechas para moverte. Clic Izquierdo para disparar.</p>
+  <canvas id="gameCanvas" width="800" height="600"></canvas>
+  
+  <!-- El cliente de socket.io es servido automáticamente por el servidor -->
+  <script src="/socket.io/socket.io.js"></script>
+  <script src="client.js"></script>
+</body>
+</html>
