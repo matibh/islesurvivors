@@ -495,12 +495,19 @@ setInterval(() => {
           const goldDropId = 'drop_' + nextDropId++;
           let goldX = chest.x;
           let goldY = chest.y;
-          for(let tries=0; tries<15; tries++) {
+          for(let tries=0; tries<25; tries++) {
             const angle = Math.random() * Math.PI * 2;
-            const dist = 30 + Math.random() * 30;
+            const dist = 50 + Math.random() * 30; // Mínimo 50px de distancia
             const tx = chest.x + Math.cos(angle) * dist;
             const ty = chest.y + Math.sin(angle) * dist;
-            if (isWalkable(tx, ty, 20)) { goldX = tx; goldY = ty; break; }
+            
+            const dxP = (player.x + PLAYER_SIZE/2) - tx;
+            const dyP = (player.y + PLAYER_SIZE/2) - ty;
+            if (Math.sqrt(dxP*dxP + dyP*dyP) > 48 && isWalkable(tx, ty, 20)) { 
+               goldX = tx; 
+               goldY = ty; 
+               break; 
+            }
           }
           state.droppedItems[goldDropId] = {
             id: goldDropId,
@@ -520,15 +527,18 @@ setInterval(() => {
             
             const dropId = 'drop_' + nextDropId++;
             
-            // Buscar lugar caminable más cerca del cofre
+            // Buscar lugar caminable fuera del rango de auto-loot
             let finalX = chest.x;
             let finalY = chest.y;
-            for(let tries=0; tries<15; tries++) {
+            for(let tries=0; tries<25; tries++) {
               const angle = Math.random() * Math.PI * 2;
-              const dist = 30 + Math.random() * 30; // 30 a 60 px lejos (no tan lejos)
+              const dist = 50 + Math.random() * 30;
               const tx = chest.x + Math.cos(angle) * dist;
               const ty = chest.y + Math.sin(angle) * dist;
-              if (isWalkable(tx, ty, 20)) {
+              
+              const dxP = (player.x + PLAYER_SIZE/2) - tx;
+              const dyP = (player.y + PLAYER_SIZE/2) - ty;
+              if (Math.sqrt(dxP*dxP + dyP*dyP) > 48 && isWalkable(tx, ty, 20)) {
                 finalX = tx;
                 finalY = ty;
                 break;
