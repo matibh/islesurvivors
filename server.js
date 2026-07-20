@@ -105,30 +105,43 @@ function generateIsland() {
     }
   }
 
-  // Generar muchas cabañas rotas
+  // Generar muchas cabañas rotas (Mas grandes y con puertas)
   for (let i = 0; i < 40; i++) {
     let r = Math.floor(ROWS * 0.1 + Math.random() * ROWS * 0.8);
     let c = Math.floor(COLS * 0.1 + Math.random() * COLS * 0.8);
     if (worldMap[r][c] === 1) {
-      // Cabaña 5x5
-      for (let y = 0; y < 5; y++) {
-        for (let x = 0; x < 5; x++) {
+      const w = 7 + Math.floor(Math.random() * 4); // 7 a 10 de ancho
+      const h = 7 + Math.floor(Math.random() * 4); // 7 a 10 de alto
+      
+      let walls = [];
+      for (let y = 0; y < h; y++) {
+        for (let x = 0; x < w; x++) {
           if (r+y < ROWS && c+x < COLS) {
-            if (y===0 || y===4 || x===0 || x===4) {
-              // Paredes rotas aleatoriamente
-              worldMap[r+y][c+x] = Math.random() > 0.2 ? 5 : 6;
+            if (y===0 || y===h-1 || x===0 || x===w-1) {
+              worldMap[r+y][c+x] = 5; // Pared
+              walls.push({y: r+y, x: c+x});
             } else {
               worldMap[r+y][c+x] = 6; // Piso
             }
           }
         }
       }
+      
+      // Asegurar al menos 2 entradas (agujeros en la pared)
+      for(let holes=0; holes<2; holes++) {
+        if(walls.length > 0) {
+          const randIndex = Math.floor(Math.random() * walls.length);
+          const hole = walls.splice(randIndex, 1)[0];
+          worldMap[hole.y][hole.x] = 6; // Convertir en piso
+        }
+      }
+
       // Añadir cofre en el centro
       const chestId = 'chest_' + nextChestId++;
       state.chests[chestId] = {
         id: chestId,
-        x: (c + 2) * TILE_SIZE + TILE_SIZE / 2,
-        y: (r + 2) * TILE_SIZE + TILE_SIZE / 2,
+        x: (c + Math.floor(w/2)) * TILE_SIZE + TILE_SIZE / 2,
+        y: (r + Math.floor(h/2)) * TILE_SIZE + TILE_SIZE / 2,
         hp: 3,
         lastHitBy: {}
       };
@@ -473,12 +486,30 @@ setInterval(() => {
           for (let i = 0; i < dropCount; i++) {
             const randItem = SHOP_ITEMS[Math.floor(Math.random() * SHOP_ITEMS.length)];
             const dropId = 'drop_' + nextDropId++;
+            
+            // Buscar lugar caminable lejos del cofre
+            let finalX = chest.x;
+            let finalY = chest.y;
+            for(let tries=0; tries<15; tries++) {
+              const angle = Math.random() * Math.PI * 2;
+              const dist = 50 + Math.random() * 40; // 50 a 90 px lejos
+              const tx = chest.x + Math.cos(angle) * dist;
+              const ty = chest.y + Math.sin(angle) * dist;
+              if (isWalkable(tx, ty, 20)) {
+                finalX = tx;
+                finalY = ty;
+                break;
+              }
+            }
+
             state.droppedItems[dropId] = {
               id: dropId,
               item: randItem,
-              // Evitar que caigan muy lejos o en paredes
-              x: chest.x + (Math.random() * 20 - 10),
-              y: chest.y + (Math.random() * 20 - 10)
+              x: finalX,
+              y: finalY,
+              spawnX: chest.x,
+              spawnY: chest.y,
+              spawnTime: Date.now()
             };
           }
         }

@@ -265,9 +265,28 @@ export default function App() {
         for (const did in serverWorld.droppedItems) {
           const drop = serverWorld.droppedItems[did];
           const emoji = ITEM_EMOJIS[drop.item.slot] || '📦';
-          // Animación flotante simple
-          const floatY = Math.sin(Date.now() / 200 + drop.x) * 3;
-          ctx.fillText(emoji, drop.x, drop.y + 6 + floatY);
+          
+          const age = Date.now() - (drop.spawnTime || Date.now());
+          let renderX = drop.x;
+          let renderY = drop.y;
+          let scale = 1;
+
+          if (age < 500 && drop.spawnX) {
+             // Animación de salto de 500ms (parábola)
+             const progress = age / 500;
+             renderX = drop.spawnX + (drop.x - drop.spawnX) * progress;
+             renderY = drop.spawnY + (drop.y - drop.spawnY) * progress - Math.sin(progress * Math.PI) * 40;
+             scale = 0.5 + progress * 0.5; // Starts small, gets normal size
+          } else {
+             // Flotando normal
+             renderY += Math.sin(Date.now() / 200 + drop.x) * 3;
+          }
+          
+          ctx.save();
+          ctx.translate(renderX, renderY + 6);
+          ctx.scale(scale, scale);
+          ctx.fillText(emoji, 0, 0);
+          ctx.restore();
         }
       }
 
