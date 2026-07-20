@@ -142,6 +142,7 @@ setInterval(() => {
           p2.score += 1;
           const s = p1.score;
           delete state.players[p1.id];
+          io.to(p1.id).emit('playerDied', { respawnTime: RESPAWN_TIME });
           if (respawnTimers[p1.id]) clearTimeout(respawnTimers[p1.id]);
           respawnTimers[p1.id] = setTimeout(() => spawnPlayer(p1.id, s), RESPAWN_TIME);
         }
@@ -149,6 +150,7 @@ setInterval(() => {
           p1.score += 1;
           const s = p2.score;
           delete state.players[p2.id];
+          io.to(p2.id).emit('playerDied', { respawnTime: RESPAWN_TIME });
           if (respawnTimers[p2.id]) clearTimeout(respawnTimers[p2.id]);
           respawnTimers[p2.id] = setTimeout(() => spawnPlayer(p2.id, s), RESPAWN_TIME);
         }

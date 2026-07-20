@@ -28,6 +28,11 @@ export default function App() {
       serverWorld = world;
     });
 
+    let deadUntil = 0;
+    socket.on('playerDied', (data) => {
+      deadUntil = Date.now() + data.respawnTime;
+    });
+
     // --- Lógica de Ping Simple ---
     const pingInterval = setInterval(() => {
       socket.emit('ping', Date.now());
@@ -238,6 +243,25 @@ export default function App() {
         if (!serverWorld.players[id]) {
           delete renderPlayers[id];
         }
+      }
+
+      // Dibujar overlay de muerte
+      if (Date.now() < deadUntil) {
+        const remaining = ((deadUntil - Date.now()) / 1000).toFixed(1);
+        ctx.fillStyle = 'rgba(0, 0, 0, 0.75)';
+        ctx.fillRect(0, 0, canvasRef.current.width, canvasRef.current.height);
+
+        ctx.fillStyle = '#ff3333';
+        ctx.font = 'bold 48px Arial';
+        ctx.textAlign = 'center';
+        ctx.shadowColor = 'black';
+        ctx.shadowBlur = 10;
+        ctx.fillText('¡ESTÁS MUERTO!', canvasRef.current.width / 2, canvasRef.current.height / 2 - 20);
+
+        ctx.fillStyle = '#ffffff';
+        ctx.font = '24px Arial';
+        ctx.shadowBlur = 0;
+        ctx.fillText(`Reapareciendo en ${remaining}s...`, canvasRef.current.width / 2, canvasRef.current.height / 2 + 30);
       }
 
       animationFrameId = requestAnimationFrame(render);
