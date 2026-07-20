@@ -444,7 +444,7 @@ function addExp(socketId, amount) {
     player.statsTotal = calculateTotalStats(player);
     player.hp = player.statsTotal.maxHp; 
     io.to(socketId).emit('levelUp', { level: player.level, newStats: player.statsTotal });
-    io.emit('notification', { message: `¡NIVEL UP! El jugador ${socketId.substring(0,4)} ahora es nivel ${player.level}`, type: 'success' });
+    io.emit('notification', { message: `⬆️ ¡${player.name || socketId.substring(0,4)} subió al nivel ${player.level}!`, type: 'levelup' });
   } else {
     io.to(socketId).emit('notification', { message: `+${amount} EXP`, type: 'info' });
   }
@@ -686,11 +686,11 @@ setInterval(() => {
         const now = Date.now();
         // Sin cooldown para abrir rápido
         chest.hp -= 1;
-        io.emit('notification', { message: '¡Golpeaste un cofre! (HP: ' + chest.hp + ')', type: 'info' });
+        io.to(id).emit('notification', { message: '¡Golpeaste un cofre! (HP: ' + chest.hp + ')', type: 'info' });
         
         if (chest.hp <= 0) {
           delete state.chests[cid];
-          io.emit('notification', { message: '¡Cofre abierto!', type: 'success' });
+          io.to(id).emit('notification', { message: '¡Cofre abierto! 🎁', type: 'success' });
           
           const dropCount = 1 + Math.floor(Math.random() * 3);
           
@@ -910,11 +910,11 @@ setInterval(() => {
           const goldGained = 10 + (victim.level * 3);
           
           killer.gold += goldGained;
-          io.to(killer.id).emit('notification', { message: `¡Mataste a ${victim.id.substring(0,4)}! +${goldGained}g`, type: 'success' });
+          io.to(killer.id).emit('notification', { message: `⚔️ ¡Mataste a ${victim.name || victim.id.substring(0,4)}! +${goldGained}g +${expGained}xp`, type: 'success' });
           syncInventory(killer.id);
           addExp(killer.id, expGained);
 
-          io.emit('notification', { message: `💀 ${victim.id.substring(0,4)} murió y perdió su equipo.`, type: 'error' });
+          io.emit('notification', { message: `💀 ${killer.name || killer.id.substring(0,4)} mató a ${victim.name || victim.id.substring(0,4)}`, type: 'error' });
         };
 
         const p1Dead = p1.hp <= 0;
@@ -1125,7 +1125,7 @@ setInterval(() => {
           delete state.players[pid];
           io.to(pid).emit('playerDied', { respawnTime: RESPAWN_TIME });
           const mobName = mob.type === 'ghost' ? 'fantasma' : 'slime';
-          io.emit('notification', { message: `💀 Un ${mobName} mató a ${pid.substring(0,4)}`, type: 'error' });
+          io.emit('notification', { message: `💀 Un ${mobName} mató a ${player.name || pid.substring(0,4)}`, type: 'error' });
           if (respawnTimers[pid]) clearTimeout(respawnTimers[pid]);
           respawnTimers[pid] = setTimeout(() => spawnPlayer(pid, s, keepRPG), RESPAWN_TIME);
         }
@@ -1139,7 +1139,7 @@ setInterval(() => {
           if (state.players[pid]) {
             state.players[pid].gold += mob.goldDrop;
             syncInventory(pid);
-            io.to(pid).emit('notification', { message: `¡Mataste un ${mobName}! +${mob.goldDrop}g`, type: 'success' });
+            io.to(pid).emit('notification', { message: `⚔️ ¡Mataste un ${mobName}! +${mob.goldDrop}g`, type: 'success' });
             addExp(pid, mob.expDrop);
           }
           // Respawn del mob
