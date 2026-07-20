@@ -24,9 +24,51 @@ const RESPAWN_TIME = 3000;
 
 const state = {
   players: {},
+  mobs: [],
 };
 
 const respawnTimers = {};
+const mobRespawnTimers = {};
+
+// --- MOB CONSTANTS ---
+const MOB_SIZE = 20;
+const SLIME_CHASE_RANGE = 200;
+const SLIME_LOSE_RANGE = 300;
+const SLIME_RESPAWN_TIME = 10000;
+const SLIME_COUNT = 5;
+const MOB_FRAME_TICKS = 3; // ticks por frame de animación
+let mobFrameTick = 0;
+let nextMobId = 1;
+
+function spawnSlime(id) {
+  return {
+    id: id || ('slime_' + nextMobId++),
+    x: PLAYER_SIZE + Math.random() * (WORLD_WIDTH - PLAYER_SIZE * 2),
+    y: PLAYER_SIZE + Math.random() * (WORLD_HEIGHT - PLAYER_SIZE * 2),
+    direction: 'down',
+    frame: 0,
+    state: 'idle',
+    moveTimer: 0,
+    moveDirX: 0,
+    moveDirY: 0,
+    targetPlayerId: null,
+    hp: 30,
+    maxHp: 30,
+    attack: 3,
+    defense: 1,
+    speed: 1.2,
+    chaseSpeed: 2.5,
+    goldDrop: 10,
+    expDrop: 20,
+    alive: true,
+  };
+}
+
+// Spawn initial slimes
+for (let i = 0; i < SLIME_COUNT; i++) {
+  state.mobs.push(spawnSlime('slime_' + (i + 1)));
+  nextMobId = SLIME_COUNT + 1;
+}
 
 // --- SHOP ITEMS ---
 const SHOP_ITEMS = [
@@ -342,6 +384,148 @@ setInterval(() => {
         }
 
         io.emit('playerHit', { px: (c1.x+c2.x)/2, py: (c1.y+c2.y)/2 });
+      }
+    }
+  }
+
+  // --- Fase 3: IA y Combate de Mobs ---
+  mobFrameTick++;
+  const shouldAdvanceFrame = (mobFrameTick % MOB_FRAME_TICKS === 0);
+
+  for (let mob of state.mobs) {
+    if (!mob.alive) continue;
+
+    // Encontrar jugador más cercano
+    let closestPlayer = null;
+    let closestDist = Infinity;
+    for (const pid of playerIds) {
+      const p = state.players[pid];
+      if (!p) continue;
+      const dx = (p.x + PLAYER_SIZE / 2) - (mob.x + MOB_SIZE / 2);
+      const dy = (p.y + PLAYER_SIZE / 2) - (mob.y + MOB_SIZE / 2);
+      const dist = Math.sqrt(dx * dx + dy * dy);
+      if (dist < closestDist) { closestDist = dist; closestPlayer = p; }
+    }
+
+    let moving = false;
+
+    if (closestPlayer && closestDist < SLIME_CHASE_RANGE) {
+      // CHASE
+      mob.state = 'chase';
+      mob.targetPlayerId = closestPlayer.id;
+      const dx = (closestPlayer.x + PLAYER_SIZE / 2) - (mob.x + MOB_SIZE / 2);
+      const dy = (closestPlayer.y + PLAYER_SIZE / 2) - (mob.y + MOB_SIZE / 2);
+      const dist = Math.sqrt(dx * dx + dy * dy);
+      if (dist > 1) {
+        const nx = dx / dist;
+        const ny = dy / dist;
+        mob.x += nx * mob.chaseSpeed;
+        mob.y += ny * mob.chaseSpeed;
+        moving = true;
+        // Dirección para sprite
+        if (Math.abs(dx) > Math.abs(dy)) {
+          mob.direction = dx > 0 ? 'right' : 'left';
+        } else {
+          mob.direction = dy > 0 ? 'down' : 'up';
+        }
+      }
+    } else {
+      // IDLE / WANDER
+      mob.state = 'idle';
+      mob.targetPlayerId = null;
+      mob.moveTimer--;
+      if (mob.moveTimer <= 0) {
+        const dirs = [[-1,0,'left'],[1,0,'right'],[0,-1,'up'],[0,1,'down'],[0,0,'down']];
+        const chosen = dirs[Math.floor(Math.random() * dirs.length)];
+        mob.moveDirX = chosen[0];
+        mob.moveDirY = chosen[1];
+        mob.direction = chosen[2];
+        mob.moveTimer = 50 + Math.floor(Math.random() * 100);
+      }
+      if (mob.moveDirX !== 0 || mob.moveDirY !== 0) {
+        mob.x += mob.moveDirX * mob.speed;
+        mob.y += mob.moveDirY * mob.speed;
+        moving = true;
+      }
+    }
+
+    // Limites del mapa
+    mob.x = Math.max(0, Math.min(WORLD_WIDTH - MOB_SIZE, mob.x));
+    mob.y = Math.max(0, Math.min(WORLD_HEIGHT - MOB_SIZE, mob.y));
+
+    // Animacion frame
+    if (shouldAdvanceFrame) {
+      mob.frame = moving ? ((mob.frame === 0 ? 1 : mob.frame % 3) + (mob.frame >= 1 ? 1 : 0)) : 0;
+      if (mob.frame > 3) mob.frame = 1;
+    }
+
+    // Colision con jugadores
+    for (const pid of playerIds) {
+      const player = state.players[pid];
+      if (!player) continue;
+
+      const mc = { x: mob.x + MOB_SIZE / 2, y: mob.y + MOB_SIZE / 2 };
+      const pc = { x: player.x + PLAYER_SIZE / 2, y: player.y + PLAYER_SIZE / 2 };
+      const dx = pc.x - mc.x;
+      const dy = pc.y - mc.y;
+      const dist = Math.sqrt(dx * dx + dy * dy);
+
+      if (dist < (MOB_SIZE + PLAYER_SIZE) / 2) {
+        const nx = dist === 0 ? 1 : dx / dist;
+        const ny = dist === 0 ? 0 : dy / dist;
+
+        // Knockback
+        mob.x -= nx * 10;
+        mob.y -= ny * 10;
+        player.x += nx * 10;
+        player.y += ny * 10;
+
+        // Daño
+        const dmgToPlayer = Math.max(1, mob.attack - Math.floor(player.statsTotal.defense * 0.5));
+        const dmgToMob = Math.max(1, player.statsTotal.attack - Math.floor(mob.defense * 0.5));
+
+        player.hp -= dmgToPlayer;
+        mob.hp -= dmgToMob;
+
+        io.emit('playerHit', { px: (mc.x + pc.x) / 2, py: (mc.y + pc.y) / 2 });
+
+        // Muerte del jugador por slime
+        if (player.hp <= 0 && state.players[pid]) {
+          const keepRPG = {
+            level: player.level, exp: player.exp, expToNext: player.expToNext,
+            gold: 0, statsBase: { ...player.statsBase }
+          };
+          const s = player.score;
+          delete state.players[pid];
+          io.to(pid).emit('playerDied', { respawnTime: RESPAWN_TIME });
+          io.emit('notification', { message: `💀 Un slime mató a ${pid.substring(0,4)}`, type: 'error' });
+          if (respawnTimers[pid]) clearTimeout(respawnTimers[pid]);
+          respawnTimers[pid] = setTimeout(() => spawnPlayer(pid, s, keepRPG), RESPAWN_TIME);
+        }
+
+        // Muerte del slime
+        if (mob.hp <= 0 && mob.alive) {
+          mob.alive = false;
+          mob.hp = 0;
+          // Recompensar al jugador si sigue vivo
+          if (state.players[pid]) {
+            state.players[pid].gold += mob.goldDrop;
+            syncInventory(pid);
+            io.to(pid).emit('notification', { message: `¡Mataste un slime! +${mob.goldDrop}g`, type: 'success' });
+            addExp(pid, mob.expDrop);
+          }
+          // Respawn del slime
+          const mobId = mob.id;
+          if (mobRespawnTimers[mobId]) clearTimeout(mobRespawnTimers[mobId]);
+          mobRespawnTimers[mobId] = setTimeout(() => {
+            const idx = state.mobs.findIndex(m => m.id === mobId);
+            if (idx !== -1) {
+              state.mobs[idx] = spawnSlime(mobId);
+            }
+          }, SLIME_RESPAWN_TIME);
+        }
+
+        break; // Un slime solo choca con un jugador por tick
       }
     }
   }

@@ -36,11 +36,19 @@ export default function App() {
     socketRef.current = socket;
 
     let myId = null;
-    let serverWorld = { players: {} };
+    let serverWorld = { players: {}, mobs: [] };
     let renderPlayers = {};
     let inputs = { x: 0, y: 0 };
     let targetPos = null;
     let deadUntil = 0;
+
+    // Load slime sprite
+    const slimeImg = new Image();
+    slimeImg.src = '/sprites/slime.png';
+    let slimeImgReady = false;
+    slimeImg.onload = () => { slimeImgReady = true; };
+
+    const DIRECTION_ROW = { down: 0, up: 1, right: 2, left: 3 };
 
     socket.on('connect', () => setIsConnected(true));
     socket.on('disconnect', () => setIsConnected(false));
@@ -221,8 +229,47 @@ export default function App() {
         }
       }
 
-      // Cleanup disconnected
+      // Cleanup disconnected players
       for (const id in renderPlayers) { if (!serverWorld.players[id]) delete renderPlayers[id]; }
+
+      // --- Draw Mobs (Slimes) ---
+      const mobs = serverWorld.mobs || [];
+      for (const mob of mobs) {
+        if (!mob.alive) continue;
+
+        if (slimeImgReady) {
+          const row = DIRECTION_ROW[mob.direction] ?? 0;
+          const col = mob.frame || 0;
+          const srcX = col * 100;
+          const srcY = row * 100;
+          ctx.drawImage(slimeImg, srcX, srcY, 100, 100, mob.x - 10, mob.y - 10, 40, 40);
+        } else {
+          // Fallback: verde circle while image loads
+          ctx.fillStyle = '#22c55e';
+          ctx.beginPath();
+          ctx.arc(mob.x + 10, mob.y + 10, 12, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.strokeStyle = '#15803d';
+          ctx.lineWidth = 2;
+          ctx.stroke();
+        }
+
+        // HP bar
+        const mobHpPct = Math.max(0, mob.hp / mob.maxHp);
+        ctx.fillStyle = '#550000';
+        ctx.fillRect(mob.x - 10, mob.y - 18, 40, 4);
+        ctx.fillStyle = mobHpPct > 0.5 ? '#00dd00' : mobHpPct > 0.25 ? '#ffaa00' : '#ff2200';
+        ctx.fillRect(mob.x - 10, mob.y - 18, 40 * mobHpPct, 4);
+        ctx.strokeStyle = '#000';
+        ctx.lineWidth = 1;
+        ctx.strokeRect(mob.x - 10, mob.y - 18, 40, 4);
+
+        // "Slime" label
+        ctx.fillStyle = '#22c55e';
+        ctx.font = 'bold 9px Arial';
+        ctx.textAlign = 'center';
+        ctx.fillText('Slime', mob.x + 10, mob.y - 20);
+      }
 
       // Death overlay
       if (Date.now() < deadUntil) {
