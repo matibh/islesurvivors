@@ -48,6 +48,8 @@ export default function App() {
     let slimeImgReady = false;
     slimeImg.onload = () => { slimeImgReady = true; };
 
+    // Spritesheet: 4 rows x 4 cols, 25x25px each (total 100x100)
+    // Row 0=down, 1=up, 2=right, 3=left | Col 0=idle, 1-3=walk frames
     const DIRECTION_ROW = { down: 0, up: 1, right: 2, left: 3 };
 
     socket.on('connect', () => setIsConnected(true));
@@ -238,16 +240,14 @@ export default function App() {
         if (!mob.alive) continue;
 
         if (slimeImgReady) {
-          ctx.save();
-          // Flip horizontally when going left
-          if (mob.direction === 'left') {
-            ctx.translate(mob.x + 20, mob.y);
-            ctx.scale(-1, 1);
-            ctx.drawImage(slimeImg, -10, -10, 40, 40);
-          } else {
-            ctx.drawImage(slimeImg, mob.x - 10, mob.y - 10, 40, 40);
-          }
-          ctx.restore();
+          const row = DIRECTION_ROW[mob.direction] ?? 0;
+          const col = mob.frame || 0; // 0 = idle, 1-3 = walk frames
+          const FRAME_SIZE = 25; // 100px / 4 frames = 25px each
+          ctx.drawImage(
+            slimeImg,
+            col * FRAME_SIZE, row * FRAME_SIZE, FRAME_SIZE, FRAME_SIZE,
+            mob.x - 10, mob.y - 10, 40, 40
+          );
         } else {
           // Fallback: verde circle while image loads
           ctx.fillStyle = '#22c55e';
