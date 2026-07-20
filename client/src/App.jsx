@@ -417,7 +417,7 @@ export default function App() {
             ctx.drawImage(
               ghostImg,
               col * FRAME_SIZE, row * FRAME_SIZE, FRAME_SIZE, FRAME_SIZE,
-              mob.x - 2, mob.y - 2, 24, 24 // Draw slightly larger than 20x20 hitbox
+              mob.x - 6, mob.y - 6, 32, 32 // Visual size 32x32, offset to center over 20x20 hitbox
             );
           } else {
             // Fallback: purple circle while image loads
