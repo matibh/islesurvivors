@@ -49,8 +49,8 @@ export default function App() {
     slimeImg.onload = () => { slimeImgReady = true; };
 
     // Spritesheet: 4 rows x 4 cols, 25x25px each (total 100x100)
-    // Row 0=down, 1=up, 2=left (looks right?), 3=right (looks left?)
-    const DIRECTION_ROW = { down: 0, up: 1, right: 3, left: 2 };
+    // Fila 0 = S (abajo), Fila 1 = W (arriba), Fila 2 = Derecha, Fila 3 = Izquierda
+    const DIRECTION_ROW = { down: 0, up: 1, right: 2, left: 3 };
 
     socket.on('connect', () => setIsConnected(true));
     socket.on('disconnect', () => setIsConnected(false));

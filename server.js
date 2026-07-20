@@ -455,8 +455,12 @@ setInterval(() => {
 
     // Animacion frame
     if (shouldAdvanceFrame) {
-      mob.frame = moving ? ((mob.frame === 0 ? 1 : mob.frame % 3) + (mob.frame >= 1 ? 1 : 0)) : 0;
-      if (mob.frame > 3) mob.frame = 1;
+      if (moving) {
+        mob.frame++;
+        if (mob.frame > 3 || mob.frame < 1) mob.frame = 1;
+      } else {
+        mob.frame = 0;
+      }
     }
 
     // Colision con jugadores
