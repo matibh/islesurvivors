@@ -131,24 +131,41 @@ function generateIsland() {
         }
       }
     }
-    // 2 entradas garantizadas en lados opuestos
-    const topWall = walls.filter(w => w.y === r && w.x > c && w.x < c+w-1);
-    const botWall = walls.filter(w => w.y === r+h-1 && w.x > c && w.x < c+w-1);
-    const leftWall = walls.filter(w => w.x === c && w.y > r && w.y < r+h-1);
-    const rightWall = walls.filter(w => w.x === c+w-1 && w.y > r && w.y < r+h-1);
-    const sides = [topWall, botWall, leftWall, rightWall].filter(s => s.length > 0);
-    // Abrir al menos 2 lados
-    for (let i = 0; i < Math.min(2, sides.length); i++) {
-      const side = sides[i];
-      const mid = side[Math.floor(side.length/2)];
-      worldMap[mid.y][mid.x] = 6;
+    // 2 entradas garantizadas: top y bottom (o left y right si es mas ancho)
+    // Abrir en el CENTRO de cada lado para que no choque con esquinas
+    const openings = [
+      { wy: r,     wx: c + Math.floor(w/2) }, // top-center
+      { wy: r+h-1, wx: c + Math.floor(w/2) }, // bot-center
+    ];
+    for (const op of openings) {
+      if (op.wy >= 0 && op.wy < ROWS && op.wx >= 0 && op.wx < COLS) {
+        worldMap[op.wy][op.wx] = 6; // Abrir puerta
+        // Garantizar que el tile exterior sea accesible (no otra pared)
+        const exteriorR = op.wy === r ? op.wy - 1 : op.wy + 1;
+        if (exteriorR >= 0 && exteriorR < ROWS && worldMap[exteriorR][op.wx] === 5) {
+          worldMap[exteriorR][op.wx] = 6; // Limpiar pared ajena bloqueando
+        }
+      }
     }
     if (addChest) {
+      // Buscar tile de piso (6) mas cercano al centro de la habitacion
+      const cr = r + Math.floor(h/2);
+      const cc = c + Math.floor(w/2);
+      let chestR = cr, chestC = cc;
+      // Asegurarse que sea interior (no borde)
+      if (worldMap[cr] && worldMap[cr][cc] !== 6) {
+        outer: for (let dy = 1; dy < h; dy++) {
+          for (let dx = 1; dx < w; dx++) {
+            if (worldMap[cr+dy] && worldMap[cr+dy][cc+dx] === 6) { chestR = cr+dy; chestC = cc+dx; break outer; }
+            if (worldMap[cr-dy] && worldMap[cr-dy][cc-dx] === 6) { chestR = cr-dy; chestC = cc-dx; break outer; }
+          }
+        }
+      }
       const chestId = 'chest_' + nextChestId++;
       state.chests[chestId] = {
         id: chestId,
-        x: (c + Math.floor(w/2)) * TILE_SIZE + TILE_SIZE / 2,
-        y: (r + Math.floor(h/2)) * TILE_SIZE + TILE_SIZE / 2,
+        x: chestC * TILE_SIZE + TILE_SIZE / 2,
+        y: chestR * TILE_SIZE + TILE_SIZE / 2,
         hp: 3,
         lastHitBy: {}
       };
@@ -613,9 +630,22 @@ setInterval(() => {
             // PRE-EVALUAR: si el item es peor que lo que tiene el abridor, tirar oro en cambio
             let dropAsGold = false;
             if (openerPlayer) {
-              const currentEquip = openerPlayer.equipment[chosenSlot];
-              if (currentEquip && randItem.price <= currentEquip.price) {
-                dropAsGold = true;
+              let evalSlot = chosenSlot;
+              if (chosenSlot === 'ring') {
+                // Comparar contra el anillo más barato equipado
+                const r1 = openerPlayer.equipment.ring1;
+                const r2 = openerPlayer.equipment.ring2;
+                if (r1 && r2) {
+                  // Ambos ocupados: comparar con el peor
+                  const minRing = r1.price <= r2.price ? r1 : r2;
+                  if (randItem.price <= minRing.price) dropAsGold = true;
+                }
+                // Si uno está vacío, no tirar oro (siempre equipar)
+              } else {
+                const currentEquip = openerPlayer.equipment[evalSlot];
+                if (currentEquip && randItem.price <= currentEquip.price) {
+                  dropAsGold = true;
+                }
               }
             }
             
@@ -681,16 +711,29 @@ setInterval(() => {
           io.to(id).emit('notification', { message: '¡Recogiste ' + drop.item.amount + ' Oro! 💰', type: 'success' });
           io.to(id).emit('inventoryUpdate', { equipment: player.equipment, gold: player.gold });
         } else {
-          const currentItem = player.equipment[slot];
+          // Manejar rings: el slot del item es 'ring', pero el equipo tiene ring1/ring2
+          let equipSlot = slot;
+          if (slot === 'ring') {
+            // Buscar el primer slot de anillo libre, o el con el anillo mas barato
+            if (!player.equipment.ring1) {
+              equipSlot = 'ring1';
+            } else if (!player.equipment.ring2) {
+              equipSlot = 'ring2';
+            } else {
+              // Ambos ocupados: comparar precios
+              const r1price = player.equipment.ring1 ? player.equipment.ring1.price : 0;
+              const r2price = player.equipment.ring2 ? player.equipment.ring2.price : 0;
+              equipSlot = r1price <= r2price ? 'ring1' : 'ring2';
+            }
+          }
+          const currentItem = player.equipment[equipSlot];
           
           if (!currentItem || drop.item.price > currentItem.price) {
-            // Equipar porque es mejor o está vacío
-            player.equipment[slot] = drop.item;
+            player.equipment[equipSlot] = drop.item;
             player.statsTotal = calculateTotalStats(player);
             io.to(id).emit('notification', { message: 'Equipaste: ' + drop.item.name, type: 'success' });
             io.to(id).emit('inventoryUpdate', { equipment: player.equipment, gold: player.gold });
           } else {
-            // Convertir en oro
             const goldVal = Math.floor(drop.item.price * 0.5);
             player.gold += goldVal;
             io.to(id).emit('notification', { message: 'Loot convertido en ' + goldVal + ' Oro', type: 'info' });
