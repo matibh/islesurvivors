@@ -246,7 +246,7 @@ export default function App() {
           ctx.drawImage(
             slimeImg,
             col * FRAME_SIZE, row * FRAME_SIZE, FRAME_SIZE, FRAME_SIZE,
-            mob.x - 10, mob.y - 10, 40, 40
+            mob.x - 2, mob.y - 2, 24, 24
           );
         } else {
           // Fallback: verde circle while image loads
@@ -258,6 +258,16 @@ export default function App() {
           ctx.lineWidth = 2;
           ctx.stroke();
         }
+
+        // Draw debug visuals: hitbox (MOB_SIZE=20) and chase radius (200)
+        ctx.strokeStyle = 'rgba(255, 0, 0, 0.5)';
+        ctx.lineWidth = 1;
+        ctx.strokeRect(mob.x, mob.y, 20, 20); // hitbox
+
+        ctx.strokeStyle = 'rgba(255, 255, 0, 0.2)';
+        ctx.beginPath();
+        ctx.arc(mob.x + 10, mob.y + 10, 200, 0, Math.PI * 2); // detection radius
+        ctx.stroke();
 
         // HP bar
         const mobHpPct = Math.max(0, mob.hp / mob.maxHp);

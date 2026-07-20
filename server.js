@@ -530,6 +530,32 @@ setInterval(() => {
     }
   }
 
+  // --- Fase 4: Colisiones entre Mobs ---
+  for (let i = 0; i < state.mobs.length; i++) {
+    for (let j = i + 1; j < state.mobs.length; j++) {
+      const m1 = state.mobs[i];
+      const m2 = state.mobs[j];
+      if (!m1.alive || !m2.alive) continue;
+
+      const c1 = { x: m1.x + MOB_SIZE / 2, y: m1.y + MOB_SIZE / 2 };
+      const c2 = { x: m2.x + MOB_SIZE / 2, y: m2.y + MOB_SIZE / 2 };
+      const dx = c2.x - c1.x;
+      const dy = c2.y - c1.y;
+      const distance = Math.sqrt(dx * dx + dy * dy);
+
+      if (distance < MOB_SIZE) {
+        const nx = distance === 0 ? 1 : dx / distance;
+        const ny = distance === 0 ? 0 : dy / distance;
+        const pushForce = 2; // Repulsión suave para que no se superpongan
+
+        m1.x -= nx * pushForce;
+        m1.y -= ny * pushForce;
+        m2.x += nx * pushForce;
+        m2.y += ny * pushForce;
+      }
+    }
+  }
+
   io.emit('world', state);
 }, 50);
 
