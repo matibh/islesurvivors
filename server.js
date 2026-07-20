@@ -372,12 +372,12 @@ function spawnGhost(id) {
     moveDirX: 0,
     moveDirY: 0,
     targetPlayerId: null,
-    hp: 60,
-    maxHp: 60,
-    attack: 7,
-    defense: 2,
-    speed: 1.5,
-    chaseSpeed: 3.2,
+    hp: 20,
+    maxHp: 20,
+    attack: 2,
+    defense: 0,
+    speed: 1.8,
+    chaseSpeed: 3.5,
     goldDrop: 25,
     expDrop: 50,
     alive: true,
@@ -1066,7 +1066,7 @@ setInterval(() => {
 
         io.emit('playerHit', { px: (mc.x + pc.x) / 2, py: (mc.y + pc.y) / 2 });
 
-        // Muerte del jugador por slime
+        // Muerte del jugador por mob
         if (player.hp <= 0 && state.players[pid]) {
           const keepRPG = {
             level: player.level, exp: player.exp, expToNext: player.expToNext,
@@ -1075,29 +1075,36 @@ setInterval(() => {
           const s = player.score;
           delete state.players[pid];
           io.to(pid).emit('playerDied', { respawnTime: RESPAWN_TIME });
-          io.emit('notification', { message: `💀 Un slime mató a ${pid.substring(0,4)}`, type: 'error' });
+          const mobName = mob.type === 'ghost' ? 'fantasma' : 'slime';
+          io.emit('notification', { message: `💀 Un ${mobName} mató a ${pid.substring(0,4)}`, type: 'error' });
           if (respawnTimers[pid]) clearTimeout(respawnTimers[pid]);
           respawnTimers[pid] = setTimeout(() => spawnPlayer(pid, s, keepRPG), RESPAWN_TIME);
         }
 
-        // Muerte del slime
+        // Muerte del mob
         if (mob.hp <= 0 && mob.alive) {
           mob.alive = false;
           mob.hp = 0;
+          const mobName = mob.type === 'ghost' ? 'fantasma' : 'slime';
           // Recompensar al jugador si sigue vivo
           if (state.players[pid]) {
             state.players[pid].gold += mob.goldDrop;
             syncInventory(pid);
-            io.to(pid).emit('notification', { message: `¡Mataste un slime! +${mob.goldDrop}g`, type: 'success' });
+            io.to(pid).emit('notification', { message: `¡Mataste un ${mobName}! +${mob.goldDrop}g`, type: 'success' });
             addExp(pid, mob.expDrop);
           }
-          // Respawn del slime
+          // Respawn del mob
           const mobId = mob.id;
+          const mobType = mob.type;
           if (mobRespawnTimers[mobId]) clearTimeout(mobRespawnTimers[mobId]);
           mobRespawnTimers[mobId] = setTimeout(() => {
             const idx = state.mobs.findIndex(m => m.id === mobId);
             if (idx !== -1) {
-              state.mobs[idx] = spawnSlime(mobId);
+              if (mobType === 'ghost') {
+                state.mobs[idx] = spawnGhost(mobId);
+              } else {
+                state.mobs[idx] = spawnSlime(mobId);
+              }
             }
           }, SLIME_RESPAWN_TIME);
         }
