@@ -567,7 +567,7 @@ setInterval(() => {
       const dist = Math.sqrt(dx*dx + dy*dy);
       
       // Radio de recolección
-      if (dist < 35) {
+      if (dist < 18) {
         // Recoger
         const slot = drop.item.slot;
         

@@ -318,7 +318,7 @@ export default function App() {
           ctx.beginPath();
           ctx.strokeStyle = 'rgba(138, 43, 226, 0.6)'; // Violeta translúcido
           ctx.lineWidth = 1;
-          ctx.arc(rPlayer.x + 10, rPlayer.y + 10, 35, 0, Math.PI * 2);
+          ctx.arc(rPlayer.x + 10, rPlayer.y + 10, 18, 0, Math.PI * 2);
           ctx.stroke();
         }
 
