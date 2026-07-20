@@ -491,6 +491,28 @@ setInterval(() => {
              [availableSlots[i], availableSlots[j]] = [availableSlots[j], availableSlots[i]];
           }
 
+          // 1. Botín Garantizado: ORO
+          const goldDropId = 'drop_' + nextDropId++;
+          let goldX = chest.x;
+          let goldY = chest.y;
+          for(let tries=0; tries<15; tries++) {
+            const angle = Math.random() * Math.PI * 2;
+            const dist = 30 + Math.random() * 30;
+            const tx = chest.x + Math.cos(angle) * dist;
+            const ty = chest.y + Math.sin(angle) * dist;
+            if (isWalkable(tx, ty, 20)) { goldX = tx; goldY = ty; break; }
+          }
+          state.droppedItems[goldDropId] = {
+            id: goldDropId,
+            item: { slot: 'gold', amount: Math.floor(50 + Math.random() * 100) }, // 50 a 150 oro
+            x: goldX,
+            y: goldY,
+            spawnX: chest.x,
+            spawnY: chest.y,
+            spawnTime: Date.now()
+          };
+
+          // 2. Botín Aleatorio: Equipamiento
           for (let i = 0; i < dropCount; i++) {
             const chosenSlot = availableSlots[i];
             const slotItems = SHOP_ITEMS.filter(item => item.slot === chosenSlot || item.type === chosenSlot);
@@ -538,20 +560,27 @@ setInterval(() => {
       if (dist < 45) {
         // Recoger
         const slot = drop.item.slot;
-        const currentItem = player.equipment[slot];
         
-        if (!currentItem || drop.item.price > currentItem.price) {
-          // Equipar porque es mejor o está vacío
-          player.equipment[slot] = drop.item;
-          player.statsTotal = calculateTotalStats(player);
-          io.to(id).emit('notification', { message: 'Equipaste: ' + drop.item.name, type: 'success' });
+        if (slot === 'gold') {
+          player.gold += drop.item.amount;
+          io.to(id).emit('notification', { message: '¡Recogiste ' + drop.item.amount + ' Oro! 💰', type: 'success' });
           io.to(id).emit('inventoryUpdate', { equipment: player.equipment, gold: player.gold });
         } else {
-          // Convertir en oro
-          const goldVal = Math.floor(drop.item.price * 0.5);
-          player.gold += goldVal;
-          io.to(id).emit('notification', { message: 'Loot convertido en ' + goldVal + ' Oro', type: 'info' });
-          io.to(id).emit('inventoryUpdate', { equipment: player.equipment, gold: player.gold });
+          const currentItem = player.equipment[slot];
+          
+          if (!currentItem || drop.item.price > currentItem.price) {
+            // Equipar porque es mejor o está vacío
+            player.equipment[slot] = drop.item;
+            player.statsTotal = calculateTotalStats(player);
+            io.to(id).emit('notification', { message: 'Equipaste: ' + drop.item.name, type: 'success' });
+            io.to(id).emit('inventoryUpdate', { equipment: player.equipment, gold: player.gold });
+          } else {
+            // Convertir en oro
+            const goldVal = Math.floor(drop.item.price * 0.5);
+            player.gold += goldVal;
+            io.to(id).emit('notification', { message: 'Loot convertido en ' + goldVal + ' Oro', type: 'info' });
+            io.to(id).emit('inventoryUpdate', { equipment: player.equipment, gold: player.gold });
+          }
         }
         delete state.droppedItems[did];
       }

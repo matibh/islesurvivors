@@ -232,7 +232,8 @@ export default function App() {
         weapon: '⚔️',
         helmet: '⛑️',
         chestplate: '🛡️',
-        ring: '💍'
+        ring: '💍',
+        gold: '💰'
       };
 
       if (serverWorld.chests) {
