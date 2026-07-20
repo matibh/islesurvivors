@@ -8,13 +8,63 @@ body {
   height: 100vh;
   color: #eeeeee;
   font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+  overflow: hidden; /* Prevent pull-to-refresh on mobile */
 }
-h2 { margin-bottom: 5px; color: #4ade80; }
-p { margin-top: 0; color: #aaaaaa; }
+
+.container {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  max-width: 100vw;
+}
+
+.header {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  margin-bottom: 10px;
+}
+
+.header h2 { 
+  margin: 0 0 5px 0; 
+  color: #4ade80; 
+  text-align: center;
+}
+
+.info-bar {
+  display: flex;
+  gap: 20px;
+  background: rgba(0, 0, 0, 0.5);
+  padding: 5px 15px;
+  border-radius: 20px;
+}
+
+.info-bar p { 
+  margin: 0; 
+  color: #aaaaaa; 
+}
+
 canvas {
-  background-color: #000000;
+  background-color: #f4e4b5;
   border: 3px solid #333333;
   border-radius: 8px;
   box-shadow: 0 0 20px rgba(74, 222, 128, 0.2);
   cursor: crosshair;
+  max-width: 100%;
+  max-height: 70vh;
+  object-fit: contain;
+}
+
+.instructions {
+  margin-top: 15px;
+  text-align: center;
+  background: rgba(255,255,255,0.1);
+  padding: 10px;
+  border-radius: 8px;
+}
+
+.instructions p {
+  margin: 5px 0;
+  color: #dddddd;
+  font-size: 14px;
 }

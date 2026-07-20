@@ -18,15 +18,14 @@ app.use(express.static(path.join(__dirname, 'client/dist')));
 // Estado global del mundo
 const state = {
   players: {},
-  bullets: []
 };
 
 const WORLD_WIDTH = 800;
 const WORLD_HEIGHT = 600;
 const PLAYER_SIZE = 20;
-const PLAYER_SPEED = 4;
-const BULLET_RADIUS = 5;
-const BULLET_SPEED = 6;
+const ACCELERATION = 1.5;
+const FRICTION = 0.85; // Para que frene suavemente
+const KNOCKBACK_FORCE = 15;
 
 function getRandomColor() {
   const letters = '0123456789ABCDEF';
@@ -37,32 +36,45 @@ function getRandomColor() {
   return color;
 }
 
-io.on('connection', (socket) => {
-  state.players[socket.id] = {
+// Tirar N dados de D caras
+function rollDice(n, d) {
+  let total = 0;
+  for (let i = 0; i < n; i++) {
+    total += Math.floor(Math.random() * d) + 1;
+  }
+  return total;
+}
+
+function spawnPlayer(socketId) {
+  const maxHp = rollDice(2, 10) + 10;
+  state.players[socketId] = {
+    id: socketId,
     x: Math.random() * (WORLD_WIDTH - PLAYER_SIZE),
     y: Math.random() * (WORLD_HEIGHT - PLAYER_SIZE),
-    color: getRandomColor(),
-    inputs: { up: false, down: false, left: false, right: false }
+    vx: 0,
+    vy: 0,
+    color: state.players[socketId]?.color || getRandomColor(),
+    inputs: { x: 0, y: 0 },
+    hp: maxHp,
+    maxHp: maxHp,
+    score: state.players[socketId]?.score || 0
   };
+}
+
+io.on('connection', (socket) => {
+  spawnPlayer(socket.id);
   socket.emit('yourId', socket.id);
 
+  // Manejo de inputs (ahora es analógico {x, y})
   socket.on('input', (inputs) => {
     if (state.players[socket.id]) {
       state.players[socket.id].inputs = inputs;
     }
   });
 
-  socket.on('shoot', (angle) => {
-    const player = state.players[socket.id];
-    if (player) {
-      state.bullets.push({
-        x: player.x + PLAYER_SIZE / 2,
-        y: player.y + PLAYER_SIZE / 2,
-        vx: Math.cos(angle) * BULLET_SPEED,
-        vy: Math.sin(angle) * BULLET_SPEED,
-        ownerId: socket.id
-      });
-    }
+  // Ping visual
+  socket.on('ping', (timestamp) => {
+    socket.emit('pong', timestamp);
   });
 
   socket.on('disconnect', () => {
@@ -71,43 +83,79 @@ io.on('connection', (socket) => {
 });
 
 setInterval(() => {
-  for (const id in state.players) {
-    const player = state.players[id];
-    if (player.inputs.up) player.y -= PLAYER_SPEED;
-    if (player.inputs.down) player.y += PLAYER_SPEED;
-    if (player.inputs.left) player.x -= PLAYER_SPEED;
-    if (player.inputs.right) player.x += PLAYER_SPEED;
+  const playerIds = Object.keys(state.players);
 
-    player.x = Math.max(0, Math.min(WORLD_WIDTH - PLAYER_SIZE, player.x));
-    player.y = Math.max(0, Math.min(WORLD_HEIGHT - PLAYER_SIZE, player.y));
+  // Fase 1: Movimiento
+  for (let id of playerIds) {
+    const player = state.players[id];
+    
+    // Aceleración basada en inputs
+    player.vx += player.inputs.x * ACCELERATION;
+    player.vy += player.inputs.y * ACCELERATION;
+
+    // Fricción
+    player.vx *= FRICTION;
+    player.vy *= FRICTION;
+
+    // Aplicar velocidad
+    player.x += player.vx;
+    player.y += player.vy;
+
+    // Límites de mapa
+    if (player.x < 0) { player.x = 0; player.vx *= -1; }
+    if (player.y < 0) { player.y = 0; player.vy *= -1; }
+    if (player.x > WORLD_WIDTH - PLAYER_SIZE) { player.x = WORLD_WIDTH - PLAYER_SIZE; player.vx *= -1; }
+    if (player.y > WORLD_HEIGHT - PLAYER_SIZE) { player.y = WORLD_HEIGHT - PLAYER_SIZE; player.vy *= -1; }
   }
 
-  for (let i = state.bullets.length - 1; i >= 0; i--) {
-    const bullet = state.bullets[i];
-    bullet.x += bullet.vx;
-    bullet.y += bullet.vy;
+  // Fase 2: Colisiones (Combate Melee)
+  for (let i = 0; i < playerIds.length; i++) {
+    for (let j = i + 1; j < playerIds.length; j++) {
+      const p1 = state.players[playerIds[i]];
+      const p2 = state.players[playerIds[j]];
 
-    if (bullet.x < 0 || bullet.x > WORLD_WIDTH || bullet.y < 0 || bullet.y > WORLD_HEIGHT) {
-      state.bullets.splice(i, 1);
-      continue;
-    }
+      if (!p1 || !p2) continue;
 
-    let hit = false;
-    for (const id in state.players) {
-      if (id === bullet.ownerId) continue;
-      const player = state.players[id];
-      if (
-        bullet.x > player.x && bullet.x < player.x + PLAYER_SIZE &&
-        bullet.y > player.y && bullet.y < player.y + PLAYER_SIZE
-      ) {
-        player.x = Math.random() * (WORLD_WIDTH - PLAYER_SIZE);
-        player.y = Math.random() * (WORLD_HEIGHT - PLAYER_SIZE);
-        hit = true;
-        break;
+      // Cajas de colisión simples (AABB expandido o usando centros)
+      const c1 = { x: p1.x + PLAYER_SIZE / 2, y: p1.y + PLAYER_SIZE / 2 };
+      const c2 = { x: p2.x + PLAYER_SIZE / 2, y: p2.y + PLAYER_SIZE / 2 };
+
+      const dx = c2.x - c1.x;
+      const dy = c2.y - c1.y;
+      const distance = Math.sqrt(dx * dx + dy * dy);
+
+      // Si colisionan (la distancia es menor que el tamaño del jugador)
+      if (distance < PLAYER_SIZE) {
+        // Calcular dirección de empuje
+        const nx = distance === 0 ? 1 : dx / distance;
+        const ny = distance === 0 ? 0 : dy / distance;
+
+        // Aplicar Knockback
+        p1.vx = -nx * KNOCKBACK_FORCE;
+        p1.vy = -ny * KNOCKBACK_FORCE;
+        p2.vx = nx * KNOCKBACK_FORCE;
+        p2.vy = ny * KNOCKBACK_FORCE;
+
+        // Daño 1d4
+        const damage1 = rollDice(1, 4);
+        const damage2 = rollDice(1, 4);
+        
+        p1.hp -= damage2;
+        p2.hp -= damage1;
+
+        // Check muertes
+        if (p1.hp <= 0) {
+          p2.score += 1;
+          spawnPlayer(p1.id);
+        }
+        if (p2.hp <= 0) {
+          p1.score += 1;
+          spawnPlayer(p2.id);
+        }
+        
+        // Emitir evento visual de golpe
+        io.emit('playerHit', { px: (c1.x+c2.x)/2, py: (c1.y+c2.y)/2 });
       }
-    }
-    if (hit) {
-      state.bullets.splice(i, 1);
     }
   }
 
