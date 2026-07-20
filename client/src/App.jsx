@@ -344,12 +344,12 @@ export default function App() {
         if (playerImgReady) {
           const row = DIRECTION_ROW[sPlayer.direction || 'down'] ?? 0;
           const col = sPlayer.frame || 0; // 0 = idle, 1-3 = walk frames
-          const FRAME_SIZE = 36; // 144px / 4 frames = 36px each
+          const FRAME_SIZE = 32; // 128px / 4 frames = 32px each
           
           ctx.drawImage(
             playerImg,
             col * FRAME_SIZE, row * FRAME_SIZE, FRAME_SIZE, FRAME_SIZE,
-            rPlayer.x - 8, rPlayer.y - 14, 36, 36 // Draw centered and slightly above the 20x20 hitbox
+            rPlayer.x - 6, rPlayer.y - 12, 32, 32 // Draw centered and slightly above the 20x20 hitbox
           );
           
           // Opcional: dibujar un pequeño círculo con el color del jugador en los pies para distinguirlos
