@@ -23,8 +23,7 @@ const state = {
 const WORLD_WIDTH = 800;
 const WORLD_HEIGHT = 600;
 const PLAYER_SIZE = 20;
-const ACCELERATION = 1.5;
-const FRICTION = 0.85; // Para que frene suavemente
+const PLAYER_SPEED = 4.5;
 const KNOCKBACK_FORCE = 15;
 
 function getRandomColor() {
@@ -51,8 +50,6 @@ function spawnPlayer(socketId) {
     id: socketId,
     x: Math.random() * (WORLD_WIDTH - PLAYER_SIZE),
     y: Math.random() * (WORLD_HEIGHT - PLAYER_SIZE),
-    vx: 0,
-    vy: 0,
     color: state.players[socketId]?.color || getRandomColor(),
     inputs: { x: 0, y: 0 },
     hp: maxHp,
@@ -89,23 +86,13 @@ setInterval(() => {
   for (let id of playerIds) {
     const player = state.players[id];
     
-    // Aceleración basada en inputs
-    player.vx += player.inputs.x * ACCELERATION;
-    player.vy += player.inputs.y * ACCELERATION;
-
-    // Fricción
-    player.vx *= FRICTION;
-    player.vy *= FRICTION;
-
-    // Aplicar velocidad
-    player.x += player.vx;
-    player.y += player.vy;
+    // Movimiento directo (instantáneo)
+    player.x += player.inputs.x * PLAYER_SPEED;
+    player.y += player.inputs.y * PLAYER_SPEED;
 
     // Límites de mapa
-    if (player.x < 0) { player.x = 0; player.vx *= -1; }
-    if (player.y < 0) { player.y = 0; player.vy *= -1; }
-    if (player.x > WORLD_WIDTH - PLAYER_SIZE) { player.x = WORLD_WIDTH - PLAYER_SIZE; player.vx *= -1; }
-    if (player.y > WORLD_HEIGHT - PLAYER_SIZE) { player.y = WORLD_HEIGHT - PLAYER_SIZE; player.vy *= -1; }
+    player.x = Math.max(0, Math.min(WORLD_WIDTH - PLAYER_SIZE, player.x));
+    player.y = Math.max(0, Math.min(WORLD_HEIGHT - PLAYER_SIZE, player.y));
   }
 
   // Fase 2: Colisiones (Combate Melee)
@@ -130,11 +117,11 @@ setInterval(() => {
         const nx = distance === 0 ? 1 : dx / distance;
         const ny = distance === 0 ? 0 : dy / distance;
 
-        // Aplicar Knockback
-        p1.vx = -nx * KNOCKBACK_FORCE;
-        p1.vy = -ny * KNOCKBACK_FORCE;
-        p2.vx = nx * KNOCKBACK_FORCE;
-        p2.vy = ny * KNOCKBACK_FORCE;
+        // Aplicar Knockback posicional (instantáneo)
+        p1.x -= nx * KNOCKBACK_FORCE;
+        p1.y -= ny * KNOCKBACK_FORCE;
+        p2.x += nx * KNOCKBACK_FORCE;
+        p2.y += ny * KNOCKBACK_FORCE;
 
         // Daño 1d4
         const damage1 = rollDice(1, 4);
