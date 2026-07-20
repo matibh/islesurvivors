@@ -25,6 +25,9 @@ const WORLD_HEIGHT = 600;
 const PLAYER_SIZE = 20;
 const PLAYER_SPEED = 4.5;
 const KNOCKBACK_FORCE = 15;
+const RESPAWN_TIME = 3000;
+
+const respawnTimers = {};
 
 function getRandomColor() {
   const letters = '0123456789ABCDEF';
@@ -44,7 +47,7 @@ function rollDice(n, d) {
   return total;
 }
 
-function spawnPlayer(socketId) {
+function spawnPlayer(socketId, initialScore = 0) {
   const maxHp = rollDice(2, 10) + 10;
   state.players[socketId] = {
     id: socketId,
@@ -54,7 +57,7 @@ function spawnPlayer(socketId) {
     inputs: { x: 0, y: 0 },
     hp: maxHp,
     maxHp: maxHp,
-    score: state.players[socketId]?.score || 0
+    score: state.players[socketId]?.score || initialScore
   };
 }
 
@@ -76,6 +79,10 @@ io.on('connection', (socket) => {
 
   socket.on('disconnect', () => {
     delete state.players[socket.id];
+    if (respawnTimers[socket.id]) {
+      clearTimeout(respawnTimers[socket.id]);
+      delete respawnTimers[socket.id];
+    }
   });
 });
 
@@ -133,11 +140,17 @@ setInterval(() => {
         // Check muertes
         if (p1.hp <= 0) {
           p2.score += 1;
-          spawnPlayer(p1.id);
+          const s = p1.score;
+          delete state.players[p1.id];
+          if (respawnTimers[p1.id]) clearTimeout(respawnTimers[p1.id]);
+          respawnTimers[p1.id] = setTimeout(() => spawnPlayer(p1.id, s), RESPAWN_TIME);
         }
         if (p2.hp <= 0) {
           p1.score += 1;
-          spawnPlayer(p2.id);
+          const s = p2.score;
+          delete state.players[p2.id];
+          if (respawnTimers[p2.id]) clearTimeout(respawnTimers[p2.id]);
+          respawnTimers[p2.id] = setTimeout(() => spawnPlayer(p2.id, s), RESPAWN_TIME);
         }
         
         // Emitir evento visual de golpe
