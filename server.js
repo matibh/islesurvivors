@@ -492,20 +492,20 @@ setInterval(() => {
       if (dist < 25) {
         // Recoger
         const slot = drop.item.slot;
-        const currentItem = player.inventory[slot];
+        const currentItem = player.equipment[slot];
         
         if (!currentItem || drop.item.price > currentItem.price) {
           // Equipar porque es mejor o está vacío
-          player.inventory[slot] = drop.item;
-          calcStats(player);
+          player.equipment[slot] = drop.item;
+          player.statsTotal = calculateTotalStats(player);
           io.to(id).emit('notification', { message: 'Equipaste: ' + drop.item.name, type: 'success' });
-          io.to(id).emit('inventoryUpdate', { equipment: player.inventory, gold: player.gold });
+          io.to(id).emit('inventoryUpdate', { equipment: player.equipment, gold: player.gold });
         } else {
           // Convertir en oro
           const goldVal = Math.floor(drop.item.price * 0.5);
           player.gold += goldVal;
           io.to(id).emit('notification', { message: 'Loot convertido en ' + goldVal + ' Oro', type: 'info' });
-          io.to(id).emit('inventoryUpdate', { equipment: player.inventory, gold: player.gold });
+          io.to(id).emit('inventoryUpdate', { equipment: player.equipment, gold: player.gold });
         }
         delete state.droppedItems[did];
       }
