@@ -350,22 +350,22 @@ export default function App() {
           ctx.drawImage(
             playerImg,
             col * FRAME_SIZE, row * FRAME_SIZE, FRAME_SIZE, FRAME_SIZE,
-            rPlayer.x - 6, rPlayer.y - 12, 32, 32 // Draw centered and slightly above the 20x20 hitbox
+            rPlayer.x - 11, rPlayer.y - 22, 32, 32 // Draw centered over the 10x10 hitbox, resting on feet
           );
           
           // Opcional: dibujar un pequeño círculo con el color del jugador en los pies para distinguirlos
           ctx.fillStyle = sPlayer.color;
           ctx.beginPath();
-          ctx.ellipse(rPlayer.x + 10, rPlayer.y + 18, 8, 4, 0, 0, Math.PI * 2);
+          ctx.ellipse(rPlayer.x + 5, rPlayer.y + 8, 8, 4, 0, 0, Math.PI * 2);
           ctx.fill();
         } else {
           // Fallback: rectángulo de color
           ctx.fillStyle = sPlayer.color;
           ctx.beginPath();
-          ctx.roundRect(rPlayer.x, rPlayer.y, 20, 20, 5);
+          ctx.roundRect(rPlayer.x, rPlayer.y, 10, 10, 2);
           ctx.fill();
           ctx.strokeStyle = id === myId ? '#fff' : '#000';
-          ctx.lineWidth = id === myId ? 3 : 2;
+          ctx.lineWidth = id === myId ? 2 : 1;
           ctx.stroke();
         }
 
@@ -374,13 +374,13 @@ export default function App() {
           ctx.fillStyle = '#fff';
           ctx.font = 'bold 11px Arial';
           ctx.textAlign = 'center';
-          ctx.fillText('Tú', rPlayer.x + 10, rPlayer.y - 14);
+          ctx.fillText('Tú', rPlayer.x + 5, rPlayer.y - 32);
           
           // Radio de recolección (Violeta)
           ctx.beginPath();
           ctx.strokeStyle = 'rgba(138, 43, 226, 0.6)'; // Violeta translúcido
           ctx.lineWidth = 1;
-          ctx.arc(rPlayer.x + 10, rPlayer.y + 10, 18, 0, Math.PI * 2);
+          ctx.arc(rPlayer.x + 5, rPlayer.y + 5, 18, 0, Math.PI * 2);
           ctx.stroke();
         }
 
@@ -388,23 +388,23 @@ export default function App() {
         const lvl = sPlayer.level || 1;
         ctx.fillStyle = 'rgba(0,0,0,0.65)';
         ctx.beginPath();
-        ctx.roundRect(rPlayer.x + 11, rPlayer.y + 11, 18, 12, 3);
+        ctx.roundRect(rPlayer.x + 15, rPlayer.y - 36, 18, 12, 3);
         ctx.fill();
         ctx.fillStyle = '#ffd700';
         ctx.font = 'bold 8px Arial';
         ctx.textAlign = 'center';
-        ctx.fillText('L' + lvl, rPlayer.x + 20, rPlayer.y + 21);
+        ctx.fillText('L' + lvl, rPlayer.x + 24, rPlayer.y - 26);
 
         // HP bar
         const maxHp = (sPlayer.statsTotal && sPlayer.statsTotal.maxHp) || sPlayer.maxHp || 100;
         const hpPercent = Math.max(0, sPlayer.hp / maxHp);
         ctx.fillStyle = '#550000';
-        ctx.fillRect(rPlayer.x, rPlayer.y - 8, 20, 4);
+        ctx.fillRect(rPlayer.x - 5, rPlayer.y - 26, 20, 4);
         ctx.fillStyle = hpPercent > 0.5 ? '#00dd00' : hpPercent > 0.25 ? '#ffaa00' : '#ff2200';
-        ctx.fillRect(rPlayer.x, rPlayer.y - 8, 20 * hpPercent, 4);
+        ctx.fillRect(rPlayer.x - 5, rPlayer.y - 26, 20 * hpPercent, 4);
         ctx.strokeStyle = '#000';
         ctx.lineWidth = 1;
-        ctx.strokeRect(rPlayer.x, rPlayer.y - 8, 20, 4);
+        ctx.strokeRect(rPlayer.x - 5, rPlayer.y - 26, 20, 4);
       }
 
       // Hit effects

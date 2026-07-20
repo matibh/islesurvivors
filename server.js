@@ -21,7 +21,7 @@ const TILE_SIZE = 40;
 const COLS = Math.floor(WORLD_WIDTH / TILE_SIZE);
 const ROWS = Math.floor(WORLD_HEIGHT / TILE_SIZE);
 
-const PLAYER_SIZE = 20;
+const PLAYER_SIZE = 10;
 const PLAYER_SPEED = 5.5;
 const KNOCKBACK_FORCE = 15;
 const RESPAWN_TIME = 3000;
