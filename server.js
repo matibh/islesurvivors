@@ -118,41 +118,59 @@ function generateIsland() {
 
   // Helper: crear habitación con paredes y puertas
   function buildRoom(r, c, w, h, addChest) {
-    let walls = [];
+    // Primero poner piso interior
+    for (let y = 1; y < h-1; y++) {
+      for (let x = 1; x < w-1; x++) {
+        if (r+y < ROWS && c+x < COLS) {
+          worldMap[r+y][c+x] = 6;
+        }
+      }
+    }
+
+    // Paredes con grandes huecos aleatorios (estilo ruinas)
     for (let y = 0; y < h; y++) {
       for (let x = 0; x < w; x++) {
-        if (r+y < ROWS && c+x < COLS) {
-          if (y===0 || y===h-1 || x===0 || x===w-1) {
-            worldMap[r+y][c+x] = 5;
-            walls.push({y: r+y, x: c+x});
+        if (r+y >= ROWS || c+x >= COLS) continue;
+        if (y===0 || y===h-1 || x===0 || x===w-1) {
+          const isCorner = (y===0||y===h-1) && (x===0||x===w-1);
+          const wallChance = isCorner ? 0.5 : 0.45; // 55% chance de hueco
+          if (Math.random() < wallChance) {
+            worldMap[r+y][c+x] = 5; // Pared
           } else {
-            worldMap[r+y][c+x] = 6;
+            worldMap[r+y][c+x] = 6; // Hueco (entrada rota)
           }
         }
       }
     }
-    // 2 entradas garantizadas: top y bottom (o left y right si es mas ancho)
-    // Abrir en el CENTRO de cada lado para que no choque con esquinas
-    const openings = [
-      { wy: r,     wx: c + Math.floor(w/2) }, // top-center
-      { wy: r+h-1, wx: c + Math.floor(w/2) }, // bot-center
-    ];
-    for (const op of openings) {
-      if (op.wy >= 0 && op.wy < ROWS && op.wx >= 0 && op.wx < COLS) {
-        worldMap[op.wy][op.wx] = 6; // Abrir puerta
-        // Garantizar que el tile exterior sea accesible (no otra pared)
-        const exteriorR = op.wy === r ? op.wy - 1 : op.wy + 1;
-        if (exteriorR >= 0 && exteriorR < ROWS && worldMap[exteriorR][op.wx] === 5) {
-          worldMap[exteriorR][op.wx] = 6; // Limpiar pared ajena bloqueando
+
+    // Añadir escombros sueltos
+    const debrisCount = 1 + Math.floor(Math.random() * 3);
+    for (let d = 0; d < debrisCount; d++) {
+      const dy = 2 + Math.floor(Math.random() * (h-4));
+      const dx = 2 + Math.floor(Math.random() * (w-4));
+      if (r+dy < ROWS && c+dx < COLS && worldMap[r+dy][c+dx] === 6) {
+        worldMap[r+dy][c+dx] = 5;
+      }
+    }
+
+    // Piso extendido alrededor
+    const rubbleRadius = 1;
+    for (let ry = r-rubbleRadius; ry < r+h+rubbleRadius; ry++) {
+      for (let cx = c-rubbleRadius; cx < c+w+rubbleRadius; cx++) {
+        if (ry < 0 || ry >= ROWS || cx < 0 || cx >= COLS) continue;
+        if (ry >= r && ry < r+h && cx >= c && cx < c+w) continue;
+        if (worldMap[ry][cx] === 1 && Math.random() < 0.4) {
+          worldMap[ry][cx] = 6;
         }
       }
     }
+
     if (addChest) {
       // Buscar tile de piso (6) mas cercano al centro de la habitacion
       const cr = r + Math.floor(h/2);
       const cc = c + Math.floor(w/2);
       let chestR = cr, chestC = cc;
-      // Asegurarse que sea interior (no borde)
+      // Asegurarse que sea interior (no borde) y libre de escombros
       if (worldMap[cr] && worldMap[cr][cc] !== 6) {
         outer: for (let dy = 1; dy < h; dy++) {
           for (let dx = 1; dx < w; dx++) {
@@ -224,66 +242,6 @@ function generateIsland() {
     }
   }
 
-  // --- Generar 15 Ruinas ---
-  // Las ruinas son estructuras más grandes con paredes rotas, entradas amplias y escombros
-  function buildRuin(r, c) {
-    const w = 10 + Math.floor(Math.random() * 6); // 10-15 de ancho
-    const h = 10 + Math.floor(Math.random() * 6); // 10-15 de alto
-
-    // Primero poner piso interior
-    for (let y = 1; y < h-1; y++) {
-      for (let x = 1; x < w-1; x++) {
-        if (r+y < ROWS && c+x < COLS) {
-          worldMap[r+y][c+x] = 6;
-        }
-      }
-    }
-
-    // Paredes con grandes huecos aleatorios
-    for (let y = 0; y < h; y++) {
-      for (let x = 0; x < w; x++) {
-        if (r+y >= ROWS || c+x >= COLS) continue;
-        if (y===0 || y===h-1 || x===0 || x===w-1) {
-          // Solo poner pared si pasa el dado -- más huecos en la pared
-          const isCorner = (y===0||y===h-1) && (x===0||x===w-1);
-          const wallChance = isCorner ? 0.5 : 0.45; // 55% chance de hueco en esquinas, 55% en paredes
-          if (Math.random() < wallChance) {
-            worldMap[r+y][c+x] = 5; // Pared
-          } else {
-            worldMap[r+y][c+x] = 6; // Hueco (entrada rota)
-          }
-        }
-      }
-    }
-
-    // Añadir escombros (pilares/rocas) sueltos DENTRO de la ruina
-    const debrisCount = 2 + Math.floor(Math.random() * 4);
-    for (let d = 0; d < debrisCount; d++) {
-      const dy = 2 + Math.floor(Math.random() * (h-4));
-      const dx = 2 + Math.floor(Math.random() * (w-4));
-      if (r+dy < ROWS && c+dx < COLS) {
-        worldMap[r+dy][c+dx] = 5; // Pilar/escombro
-      }
-    }
-
-    // Piso extendido alrededor (restos del edificio colapsado)
-    const rubbleRadius = 2;
-    for (let ry = r-rubbleRadius; ry < r+h+rubbleRadius; ry++) {
-      for (let cx = c-rubbleRadius; cx < c+w+rubbleRadius; cx++) {
-        if (ry < 0 || ry >= ROWS || cx < 0 || cx >= COLS) continue;
-        if (ry >= r && ry < r+h && cx >= c && cx < c+w) continue; // ya hecho
-        if (worldMap[ry][cx] === 1 && Math.random() < 0.4) {
-          worldMap[ry][cx] = 6; // Piso exterior como escombros
-        }
-      }
-    }
-  }
-
-  for (let i = 0; i < 15; i++) {
-    let r = Math.floor(ROWS * 0.1 + Math.random() * ROWS * 0.8);
-    let c = Math.floor(COLS * 0.1 + Math.random() * COLS * 0.8);
-    if (worldMap[r][c] === 1) {
-      buildRuin(r, c);
     }
   }
 }
