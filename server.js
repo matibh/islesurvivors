@@ -105,10 +105,10 @@ function generateIsland() {
     }
   }
 
-  // Generar algunas cabañas rotas
-  for (let i = 0; i < 5; i++) {
-    let r = Math.floor(ROWS * 0.2 + Math.random() * ROWS * 0.6);
-    let c = Math.floor(COLS * 0.2 + Math.random() * COLS * 0.6);
+  // Generar muchas cabañas rotas
+  for (let i = 0; i < 40; i++) {
+    let r = Math.floor(ROWS * 0.1 + Math.random() * ROWS * 0.8);
+    let c = Math.floor(COLS * 0.1 + Math.random() * COLS * 0.8);
     if (worldMap[r][c] === 1) {
       // Cabaña 5x5
       for (let y = 0; y < 5; y++) {
@@ -440,43 +440,46 @@ setInterval(() => {
     player.x = Math.max(0, Math.min(WORLD_WIDTH - PLAYER_SIZE, player.x));
     player.y = Math.max(0, Math.min(WORLD_HEIGHT - PLAYER_SIZE, player.y));
     
-    // --- Colisión con Cofres ---
+    // --- Colisión con Cofres (Square Hitbox) ---
     for (const cid in state.chests) {
       const chest = state.chests[cid];
+      // Hitbox de 24x24 (square)
+      const size = 12;
       const dx = (player.x + PLAYER_SIZE/2) - chest.x;
       const dy = (player.y + PLAYER_SIZE/2) - chest.y;
-      const dist = Math.sqrt(dx*dx + dy*dy);
       
-      if (dist < 18) {
+      if (Math.abs(dx) < size + PLAYER_SIZE/2 && Math.abs(dy) < size + PLAYER_SIZE/2) {
         // Choca con cofre
+        const dist = Math.sqrt(dx*dx + dy*dy) || 1;
         const nx = dx / dist;
         const ny = dy / dist;
-        player.x += nx * 10; // Knockback al chocar
-        player.y += ny * 10;
+        
+        // Mayor knockback y seguro contra paredes
+        const pushX = player.x + nx * 20;
+        const pushY = player.y + ny * 20;
+        if (isWalkable(pushX, player.y, PLAYER_SIZE)) player.x = pushX;
+        if (isWalkable(player.x, pushY, PLAYER_SIZE)) player.y = pushY;
         
         const now = Date.now();
-        if (!chest.lastHitBy[id] || now - chest.lastHitBy[id] > 500) {
-          chest.hp -= 1;
-          chest.lastHitBy[id] = now;
-          io.emit('notification', { message: '¡Golpeaste un cofre! (HP: ' + chest.hp + ')', type: 'info' });
+        // Sin cooldown para abrir rápido
+        chest.hp -= 1;
+        io.emit('notification', { message: '¡Golpeaste un cofre! (HP: ' + chest.hp + ')', type: 'info' });
+        
+        if (chest.hp <= 0) {
+          delete state.chests[cid];
+          io.emit('notification', { message: '¡Cofre abierto!', type: 'success' });
           
-          if (chest.hp <= 0) {
-            // Eliminar cofre y spawn loot
-            delete state.chests[cid];
-            io.emit('notification', { message: '¡Cofre abierto!', type: 'success' });
-            
-            // 1 a 3 items
-            const dropCount = 1 + Math.floor(Math.random() * 3);
-            for (let i = 0; i < dropCount; i++) {
-              const randItem = SHOP_ITEMS[Math.floor(Math.random() * SHOP_ITEMS.length)];
-              const dropId = 'drop_' + nextDropId++;
-              state.droppedItems[dropId] = {
-                id: dropId,
-                item: randItem,
-                x: chest.x + (Math.random() * 40 - 20),
-                y: chest.y + (Math.random() * 40 - 20)
-              };
-            }
+          const dropCount = 1 + Math.floor(Math.random() * 3);
+          for (let i = 0; i < dropCount; i++) {
+            const randItem = SHOP_ITEMS[Math.floor(Math.random() * SHOP_ITEMS.length)];
+            const dropId = 'drop_' + nextDropId++;
+            state.droppedItems[dropId] = {
+              id: dropId,
+              item: randItem,
+              // Evitar que caigan muy lejos o en paredes
+              x: chest.x + (Math.random() * 20 - 10),
+              y: chest.y + (Math.random() * 20 - 10)
+            };
           }
         }
       }
@@ -489,7 +492,8 @@ setInterval(() => {
       const dy = (player.y + PLAYER_SIZE/2) - drop.y;
       const dist = Math.sqrt(dx*dx + dy*dy);
       
-      if (dist < 25) {
+      // Aumentar radio de recolección para no perder items
+      if (dist < 45) {
         // Recoger
         const slot = drop.item.slot;
         const currentItem = player.equipment[slot];
@@ -700,16 +704,19 @@ setInterval(() => {
       const dist = Math.sqrt(dx * dx + dy * dy);
 
       if (dist < (MOB_SIZE + PLAYER_SIZE) / 2) {
-        const nx = dist === 0 ? 1 : dx / dist;
-        const ny = dist === 0 ? 0 : dy / dist;
-
         // Knockback
-        mob.x -= nx * 10;
-        mob.y -= ny * 10;
-        player.x += nx * 10;
-        player.y += ny * 10;
-
-        // Daño
+        // Bump recoil seguro
+        const angle = Math.atan2(dy, dx);
+        const pushPx = player.x + Math.cos(angle) * 15;
+        const pushPy = player.y + Math.sin(angle) * 15;
+        if (isWalkable(pushPx, player.y, PLAYER_SIZE)) player.x = pushPx;
+        if (isWalkable(player.x, pushPy, PLAYER_SIZE)) player.y = pushPy;
+        
+        const pushMx = mob.x - Math.cos(angle) * 15;
+        const pushMy = mob.y - Math.sin(angle) * 15;
+        if (isWalkable(pushMx, mob.y, MOB_SIZE)) mob.x = pushMx;
+        if (isWalkable(mob.x, pushMy, MOB_SIZE)) mob.y = pushMy;
+        
         const dmgToPlayer = Math.max(1, mob.attack - Math.floor(player.statsTotal.defense * 0.5));
         const dmgToMob = Math.max(1, player.statsTotal.attack - Math.floor(mob.defense * 0.5));
 
