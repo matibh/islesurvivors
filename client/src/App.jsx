@@ -406,6 +406,16 @@ export default function App() {
                   <div className="stat-row"><span className="stat-label">🎯 Crit Chance</span><span className="stat-value">{playerStats.critChance}%</span></div>
                   <div className="stat-row"><span className="stat-label">💥 Crit Daño</span><span className="stat-value">x{playerStats.critDamage}</span></div>
                 </div>
+                {/* XP Bar */}
+                <div className="stats-exp-section">
+                  <div className="stats-exp-label">
+                    <span>✨ Experiencia</span>
+                    <span>{playerStats.exp} / {playerStats.expToNext} EXP</span>
+                  </div>
+                  <div className="stats-exp-bar-bg">
+                    <div className="stats-exp-bar-fill" style={{ width: Math.min(100, (playerStats.exp / playerStats.expToNext) * 100) + '%' }}></div>
+                  </div>
+                </div>
               </div>
               <h3 style={{ color: '#a78bfa', fontSize: '14px', marginTop: '14px', borderBottom: '1px solid rgba(167,139,250,0.3)', paddingBottom: '5px' }}>🎒 Slots de Equipo</h3>
               <div className="inventory-grid">
