@@ -414,10 +414,11 @@ export default function App() {
             const row = DIRECTION_ROW[mob.direction] ?? 0;
             const col = mob.frame || 0; // 0 = idle, 1-3 = walk frames
             const FRAME_SIZE = 256; // 1024px / 4 frames = 256px each
+            const bobOffset = Math.sin(Date.now() / 300 + mob.x) * 4; // Bob up/down by 4px
             ctx.drawImage(
               ghostImg,
               col * FRAME_SIZE, row * FRAME_SIZE, FRAME_SIZE, FRAME_SIZE,
-              mob.x - 6, mob.y - 6, 32, 32 // Visual size 32x32, offset to center over 20x20 hitbox
+              mob.x - 6, (mob.y - 6) + bobOffset, 32, 32 // Visual size 32x32, floating offset
             );
           } else {
             // Fallback: purple circle while image loads
