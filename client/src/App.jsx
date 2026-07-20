@@ -172,10 +172,21 @@ export default function App() {
       ctx.fillStyle = '#0d2c4c';
       ctx.fillRect(0, 0, canvas.width, canvas.height);
 
+      // 1. Interpolar posiciones de jugadores primero
+      const lerpFactor = 0.3;
+      for (const id in serverWorld.players) {
+        const sPlayer = serverWorld.players[id];
+        if (!renderPlayers[id]) renderPlayers[id] = { x: sPlayer.x, y: sPlayer.y };
+        const rPlayer = renderPlayers[id];
+        rPlayer.x += (sPlayer.x - rPlayer.x) * lerpFactor;
+        rPlayer.y += (sPlayer.y - rPlayer.y) * lerpFactor;
+      }
+
+      // 2. Calcular cámara basada en la posición interpolada
       let cameraX = 0;
       let cameraY = 0;
-      if (myId && serverWorld.players[myId]) {
-         const p = serverWorld.players[myId];
+      if (myId && renderPlayers[myId]) {
+         const p = renderPlayers[myId];
          cameraX = p.x - canvas.width / 2;
          cameraY = p.y - canvas.height / 2;
       }
@@ -211,13 +222,10 @@ export default function App() {
 
       if (targetPos) updateTargetInput();
 
-      const lerpFactor = 0.3;
+      // 3. Dibujar jugadores
       for (const id in serverWorld.players) {
         const sPlayer = serverWorld.players[id];
-        if (!renderPlayers[id]) renderPlayers[id] = { x: sPlayer.x, y: sPlayer.y };
         const rPlayer = renderPlayers[id];
-        rPlayer.x += (sPlayer.x - rPlayer.x) * lerpFactor;
-        rPlayer.y += (sPlayer.y - rPlayer.y) * lerpFactor;
 
         // Player body
         ctx.fillStyle = sPlayer.color;
