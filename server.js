@@ -22,7 +22,7 @@ const COLS = Math.floor(WORLD_WIDTH / TILE_SIZE);
 const ROWS = Math.floor(WORLD_HEIGHT / TILE_SIZE);
 
 const PLAYER_SIZE = 20;
-const PLAYER_SPEED = 4.5;
+const PLAYER_SPEED = 5.5;
 const KNOCKBACK_FORCE = 15;
 const RESPAWN_TIME = 3000;
 
@@ -93,50 +93,57 @@ function generateIsland() {
 
   // Generar un río cruzando la isla (de arriba a abajo)
   const riverCol = Math.floor(cx + (Math.random() * 20 - 10));
+  // Primero hacer todo el río de agua
   for (let r = 0; r < ROWS; r++) {
     if (worldMap[r][riverCol] === 1 || worldMap[r][riverCol] === 2) {
-      worldMap[r][riverCol] = 0; // Rio
+      worldMap[r][riverCol] = 0;
       worldMap[r][riverCol-1] = 0;
-      // Puente aleatorio
-      if (Math.random() < 0.1 && worldMap[r][riverCol+1] === 1) {
-        worldMap[r][riverCol] = 4; // Puente
-        worldMap[r][riverCol-1] = 4;
+    }
+  }
+  // Luego colocar puentes garantizados que lleguen a tierra caminable
+  let bridgeCount = 0;
+  for (let r = 3; r < ROWS - 3; r++) {
+    if (bridgeCount >= 3) break;
+    if (Math.random() < 0.08) {
+      // Verificar que ambos lados del río tengan pasto (tiles caminables)
+      const leftOk = worldMap[r][riverCol-2] === 1 || worldMap[r][riverCol-2] === 2;
+      const rightOk = worldMap[r][riverCol+1] === 1 || worldMap[r][riverCol+1] === 2;
+      if (leftOk && rightOk) {
+        worldMap[r][riverCol] = 4;   // Puente
+        worldMap[r][riverCol-1] = 4; // Puente
+        bridgeCount++;
       }
     }
   }
 
-  // Generar muchas cabañas rotas (Mas grandes y con puertas)
-  for (let i = 0; i < 40; i++) {
-    let r = Math.floor(ROWS * 0.1 + Math.random() * ROWS * 0.8);
-    let c = Math.floor(COLS * 0.1 + Math.random() * COLS * 0.8);
-    if (worldMap[r][c] === 1) {
-      const w = 7 + Math.floor(Math.random() * 4); // 7 a 10 de ancho
-      const h = 7 + Math.floor(Math.random() * 4); // 7 a 10 de alto
-      
-      let walls = [];
-      for (let y = 0; y < h; y++) {
-        for (let x = 0; x < w; x++) {
-          if (r+y < ROWS && c+x < COLS) {
-            if (y===0 || y===h-1 || x===0 || x===w-1) {
-              worldMap[r+y][c+x] = 5; // Pared
-              walls.push({y: r+y, x: c+x});
-            } else {
-              worldMap[r+y][c+x] = 6; // Piso
-            }
+  // Helper: crear habitación con paredes y puertas
+  function buildRoom(r, c, w, h, addChest) {
+    let walls = [];
+    for (let y = 0; y < h; y++) {
+      for (let x = 0; x < w; x++) {
+        if (r+y < ROWS && c+x < COLS) {
+          if (y===0 || y===h-1 || x===0 || x===w-1) {
+            worldMap[r+y][c+x] = 5;
+            walls.push({y: r+y, x: c+x});
+          } else {
+            worldMap[r+y][c+x] = 6;
           }
         }
       }
-      
-      // Asegurar al menos 2 entradas (agujeros en la pared)
-      for(let holes=0; holes<2; holes++) {
-        if(walls.length > 0) {
-          const randIndex = Math.floor(Math.random() * walls.length);
-          const hole = walls.splice(randIndex, 1)[0];
-          worldMap[hole.y][hole.x] = 6; // Convertir en piso
-        }
-      }
-
-      // Añadir cofre en el centro
+    }
+    // 2 entradas garantizadas en lados opuestos
+    const topWall = walls.filter(w => w.y === r && w.x > c && w.x < c+w-1);
+    const botWall = walls.filter(w => w.y === r+h-1 && w.x > c && w.x < c+w-1);
+    const leftWall = walls.filter(w => w.x === c && w.y > r && w.y < r+h-1);
+    const rightWall = walls.filter(w => w.x === c+w-1 && w.y > r && w.y < r+h-1);
+    const sides = [topWall, botWall, leftWall, rightWall].filter(s => s.length > 0);
+    // Abrir al menos 2 lados
+    for (let i = 0; i < Math.min(2, sides.length); i++) {
+      const side = sides[i];
+      const mid = side[Math.floor(side.length/2)];
+      worldMap[mid.y][mid.x] = 6;
+    }
+    if (addChest) {
       const chestId = 'chest_' + nextChestId++;
       state.chests[chestId] = {
         id: chestId,
@@ -145,6 +152,41 @@ function generateIsland() {
         hp: 3,
         lastHitBy: {}
       };
+    }
+    return { r, c, w, h };
+  }
+
+  // Generar 30 cabañas simples
+  for (let i = 0; i < 30; i++) {
+    let r = Math.floor(ROWS * 0.1 + Math.random() * ROWS * 0.8);
+    let c = Math.floor(COLS * 0.1 + Math.random() * COLS * 0.8);
+    if (worldMap[r][c] === 1) {
+      const w = 7 + Math.floor(Math.random() * 4);
+      const h = 7 + Math.floor(Math.random() * 4);
+      buildRoom(r, c, w, h, true);
+    }
+  }
+
+  // Generar 8 mini-dungeons (2-3 cuartos conectados)
+  for (let i = 0; i < 8; i++) {
+    let r = Math.floor(ROWS * 0.1 + Math.random() * ROWS * 0.8);
+    let c = Math.floor(COLS * 0.1 + Math.random() * COLS * 0.8);
+    if (worldMap[r][c] === 1) {
+      const w1 = 7 + Math.floor(Math.random() * 3);
+      const h1 = 7 + Math.floor(Math.random() * 3);
+      buildRoom(r, c, w1, h1, false); // Sala entrada
+      // Sala 2 a la derecha
+      const c2 = c + w1 - 1;
+      if (c2 + 8 < COLS && worldMap[r+1][c2+1] !== 0) {
+        const w2 = 6 + Math.floor(Math.random() * 3);
+        const h2 = 6 + Math.floor(Math.random() * 3);
+        buildRoom(r, c2, w2, h2, false);
+        // Sala del tesoro debajo
+        const r3 = r + h2 - 1;
+        if (r3 + 6 < ROWS) {
+          buildRoom(r3, c2, 5, 5, true); // Sala con cofre
+        }
+      }
     }
   }
 }
@@ -490,6 +532,18 @@ setInterval(() => {
              const j = Math.floor(Math.random() * (i + 1));
              [availableSlots[i], availableSlots[j]] = [availableSlots[j], availableSlots[i]];
           }
+          
+          // Encontrar al jugador que abrió el cofre (el que está más cerca)
+          let openerPlayer = null;
+          let openerDist = Infinity;
+          for (const pid of playerIds) {
+            const p = state.players[pid];
+            if (!p) continue;
+            const odx = (p.x + PLAYER_SIZE/2) - chest.x;
+            const ody = (p.y + PLAYER_SIZE/2) - chest.y;
+            const od = Math.sqrt(odx*odx + ody*ody);
+            if (od < openerDist) { openerDist = od; openerPlayer = p; }
+          }
 
           // 1. Botín Garantizado: ORO
           const goldDropId = 'drop_' + nextDropId++;
@@ -524,6 +578,15 @@ setInterval(() => {
             const chosenSlot = availableSlots[i];
             const slotItems = SHOP_ITEMS.filter(item => item.slot === chosenSlot || item.type === chosenSlot);
             const randItem = slotItems[Math.floor(Math.random() * slotItems.length)];
+
+            // PRE-EVALUAR: si el item es peor que lo que tiene el abridor, tirar oro en cambio
+            let dropAsGold = false;
+            if (openerPlayer) {
+              const currentEquip = openerPlayer.equipment[chosenSlot];
+              if (currentEquip && randItem.price <= currentEquip.price) {
+                dropAsGold = true;
+              }
+            }
             
             const dropId = 'drop_' + nextDropId++;
             
@@ -532,17 +595,28 @@ setInterval(() => {
             let finalY = chest.y;
             for(let tries=0; tries<25; tries++) {
               const angle = Math.random() * Math.PI * 2;
-              const dist = 50 + Math.random() * 30;
+              const dist = 35 + Math.random() * 20; // 35 a 55px
               const tx = chest.x + Math.cos(angle) * dist;
               const ty = chest.y + Math.sin(angle) * dist;
               
               const dxP = (player.x + PLAYER_SIZE/2) - tx;
               const dyP = (player.y + PLAYER_SIZE/2) - ty;
-              if (Math.sqrt(dxP*dxP + dyP*dyP) > 48 && isWalkable(tx, ty, 20)) {
+              if (Math.sqrt(dxP*dxP + dyP*dyP) > 20 && isWalkable(tx, ty, 20)) {
                 finalX = tx;
                 finalY = ty;
                 break;
               }
+            }
+            
+            if (dropAsGold) {
+              // Tirar oro en lugar del item
+              state.droppedItems[dropId] = {
+                id: dropId,
+                item: { slot: 'gold', amount: Math.floor(randItem.price * 0.5) },
+                x: finalX, y: finalY,
+                spawnX: chest.x, spawnY: chest.y, spawnTime: Date.now()
+              };
+              continue;
             }
 
             state.droppedItems[dropId] = {
@@ -750,8 +824,26 @@ setInterval(() => {
         
         // Si choca contra la pared al hacer wander, que cambie de dirección antes
         if (!isWalkable(nXPos, mob.y, MOB_SIZE) || !isWalkable(mob.x, nYPos, MOB_SIZE)) {
-          mob.moveTimer = 0; 
+          mob.moveTimer = 0;
+          mob.stuckFrames = (mob.stuckFrames || 0) + 1;
+          // Anti-stuck: si lleva muchos frames bloqueado, teletransportar a zona segura
+          if (mob.stuckFrames > 30) {
+            mob.stuckFrames = 0;
+            // Buscar posición libre alrededor
+            for (let attempt = 0; attempt < 12; attempt++) {
+              const ang = (attempt / 12) * Math.PI * 2;
+              const nx = mob.x + Math.cos(ang) * 60;
+              const ny = mob.y + Math.sin(ang) * 60;
+              if (isWalkable(nx, ny, MOB_SIZE)) {
+                mob.x = nx;
+                mob.y = ny;
+                mob.moveTimer = 0;
+                break;
+              }
+            }
+          }
         } else {
+          mob.stuckFrames = 0;
           mob.x = nXPos;
           mob.y = nYPos;
           moving = true;
