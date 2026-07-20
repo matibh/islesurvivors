@@ -208,19 +208,49 @@ export default function App() {
         for (let r = startR; r <= endR; r++) {
           for (let c = startC; c <= endC; c++) {
             const tile = worldMap[r][c];
-            if (tile === 0) continue; 
+            if (tile === 0) continue;
             
-            let color = '';
+            const tx = c * TILE_SIZE;
+            const ty = r * TILE_SIZE;
+            
             switch(tile) {
-              case 1: color = '#22c55e'; break; // Pasto
-              case 2: color = '#fde047'; break; // Arena
-              case 3: color = '#4b5563'; break; // Roca
-              case 4: color = '#92400e'; break; // Puente
-              case 5: color = '#3f3f46'; break; // Pared cabaña
-              case 6: color = '#78716c'; break; // Piso cabaña
+              case 1: // Pasto - con variación sutil
+                ctx.fillStyle = (c + r) % 2 === 0 ? '#22c55e' : '#20b55a';
+                ctx.fillRect(tx, ty, TILE_SIZE, TILE_SIZE);
+                break;
+              case 2: // Arena
+                ctx.fillStyle = '#fde047';
+                ctx.fillRect(tx, ty, TILE_SIZE, TILE_SIZE);
+                break;
+              case 3: // Roca
+                ctx.fillStyle = '#4b5563';
+                ctx.fillRect(tx, ty, TILE_SIZE, TILE_SIZE);
+                ctx.fillStyle = '#374151';
+                ctx.fillRect(tx+2, ty+2, TILE_SIZE-4, TILE_SIZE-4);
+                break;
+              case 4: // Puente
+                ctx.fillStyle = '#92400e';
+                ctx.fillRect(tx, ty, TILE_SIZE, TILE_SIZE);
+                ctx.fillStyle = '#7c3410';
+                ctx.fillRect(tx, ty + 14, TILE_SIZE, 3);
+                ctx.fillRect(tx, ty + 24, TILE_SIZE, 3);
+                break;
+              case 5: // Pared cabaña/ruina - con borde interno
+                ctx.fillStyle = '#3f3f46';
+                ctx.fillRect(tx, ty, TILE_SIZE, TILE_SIZE);
+                ctx.fillStyle = '#52525b';
+                ctx.fillRect(tx+1, ty+1, TILE_SIZE-2, TILE_SIZE-2);
+                ctx.fillStyle = '#3f3f46';
+                ctx.fillRect(tx+4, ty+4, TILE_SIZE-8, TILE_SIZE-8);
+                break;
+              case 6: // Piso cabaña - con juntas entre losetas
+                ctx.fillStyle = '#78716c';
+                ctx.fillRect(tx, ty, TILE_SIZE, TILE_SIZE);
+                ctx.strokeStyle = '#57534e';
+                ctx.lineWidth = 0.5;
+                ctx.strokeRect(tx+1, ty+1, TILE_SIZE-2, TILE_SIZE-2);
+                break;
             }
-            ctx.fillStyle = color;
-            ctx.fillRect(c * TILE_SIZE, r * TILE_SIZE, TILE_SIZE, TILE_SIZE);
           }
         }
       }

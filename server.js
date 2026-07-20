@@ -223,6 +223,69 @@ function generateIsland() {
       }
     }
   }
+
+  // --- Generar 15 Ruinas ---
+  // Las ruinas son estructuras más grandes con paredes rotas, entradas amplias y escombros
+  function buildRuin(r, c) {
+    const w = 10 + Math.floor(Math.random() * 6); // 10-15 de ancho
+    const h = 10 + Math.floor(Math.random() * 6); // 10-15 de alto
+
+    // Primero poner piso interior
+    for (let y = 1; y < h-1; y++) {
+      for (let x = 1; x < w-1; x++) {
+        if (r+y < ROWS && c+x < COLS) {
+          worldMap[r+y][c+x] = 6;
+        }
+      }
+    }
+
+    // Paredes con grandes huecos aleatorios
+    for (let y = 0; y < h; y++) {
+      for (let x = 0; x < w; x++) {
+        if (r+y >= ROWS || c+x >= COLS) continue;
+        if (y===0 || y===h-1 || x===0 || x===w-1) {
+          // Solo poner pared si pasa el dado -- más huecos en la pared
+          const isCorner = (y===0||y===h-1) && (x===0||x===w-1);
+          const wallChance = isCorner ? 0.5 : 0.45; // 55% chance de hueco en esquinas, 55% en paredes
+          if (Math.random() < wallChance) {
+            worldMap[r+y][c+x] = 5; // Pared
+          } else {
+            worldMap[r+y][c+x] = 6; // Hueco (entrada rota)
+          }
+        }
+      }
+    }
+
+    // Añadir escombros (pilares/rocas) sueltos DENTRO de la ruina
+    const debrisCount = 2 + Math.floor(Math.random() * 4);
+    for (let d = 0; d < debrisCount; d++) {
+      const dy = 2 + Math.floor(Math.random() * (h-4));
+      const dx = 2 + Math.floor(Math.random() * (w-4));
+      if (r+dy < ROWS && c+dx < COLS) {
+        worldMap[r+dy][c+dx] = 5; // Pilar/escombro
+      }
+    }
+
+    // Piso extendido alrededor (restos del edificio colapsado)
+    const rubbleRadius = 2;
+    for (let ry = r-rubbleRadius; ry < r+h+rubbleRadius; ry++) {
+      for (let cx = c-rubbleRadius; cx < c+w+rubbleRadius; cx++) {
+        if (ry < 0 || ry >= ROWS || cx < 0 || cx >= COLS) continue;
+        if (ry >= r && ry < r+h && cx >= c && cx < c+w) continue; // ya hecho
+        if (worldMap[ry][cx] === 1 && Math.random() < 0.4) {
+          worldMap[ry][cx] = 6; // Piso exterior como escombros
+        }
+      }
+    }
+  }
+
+  for (let i = 0; i < 15; i++) {
+    let r = Math.floor(ROWS * 0.1 + Math.random() * ROWS * 0.8);
+    let c = Math.floor(COLS * 0.1 + Math.random() * COLS * 0.8);
+    if (worldMap[r][c] === 1) {
+      buildRuin(r, c);
+    }
+  }
 }
 
 generateIsland();
