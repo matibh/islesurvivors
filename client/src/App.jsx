@@ -192,17 +192,12 @@ export default function App() {
         ctx.lineWidth = 2;
         ctx.stroke();
 
-        // Identificador "Tú" y Kills
+        // Identificador "Tú"
         if (id === myId) {
           ctx.fillStyle = '#333';
           ctx.font = 'bold 12px Arial';
           ctx.textAlign = 'center';
           ctx.fillText('Tú', rPlayer.x + 10, rPlayer.y - 12);
-        } else {
-          ctx.fillStyle = '#333';
-          ctx.font = 'bold 10px Arial';
-          ctx.textAlign = 'center';
-          ctx.fillText(`Kills: ${sPlayer.score}`, rPlayer.x + 10, rPlayer.y - 12);
         }
 
         // Barra de Vida
