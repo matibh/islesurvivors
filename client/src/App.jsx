@@ -15,7 +15,10 @@ export default function App() {
 
   const [isConnected, setIsConnected] = useState(false);
   const [ping, setPing] = useState(0);
-  const [playerStats, setPlayerStats] = useState({ level: 1, exp: 0, expToNext: 100, gold: 0, hp: 100, maxHp: 100 });
+  const [playerStats, setPlayerStats] = useState({
+    level: 1, exp: 0, expToNext: 100, gold: 0, hp: 100, maxHp: 100,
+    attack: 5, defense: 0, speed: 4.5, critChance: 0.05, critDamage: 1.5
+  });
   const [inventory, setInventory] = useState({ weapon: null, helmet: null, chestplate: null, ring1: null, ring2: null });
   const [shopItems, setShopItems] = useState([]);
   const [showShop, setShowShop] = useState(false);
@@ -54,6 +57,11 @@ export default function App() {
           gold: me.gold || 0,
           hp: me.hp || 0,
           maxHp: (me.statsTotal && me.statsTotal.maxHp) || me.maxHp || 100,
+          attack: (me.statsTotal && me.statsTotal.attack) || 5,
+          defense: (me.statsTotal && me.statsTotal.defense) || 0,
+          speed: me.statsTotal ? parseFloat(me.statsTotal.speed.toFixed(2)) : 4.5,
+          critChance: me.statsTotal ? parseFloat((me.statsTotal.critChance * 100).toFixed(1)) : 5,
+          critDamage: me.statsTotal ? parseFloat(me.statsTotal.critDamage.toFixed(2)) : 1.5,
         });
       }
     });
@@ -386,6 +394,20 @@ export default function App() {
               <button className="modal-close" onClick={() => setShowInventory(false)}>✕</button>
             </div>
             <div className="modal-body">
+              {/* ── STATS PANEL ── */}
+              <div className="stats-panel">
+                <h3>📊 Stats Totales (Base + Equipo)</h3>
+                <div className="stats-grid">
+                  <div className="stat-row"><span className="stat-label">⭐ Nivel</span><span className="stat-value">{playerStats.level}</span></div>
+                  <div className="stat-row"><span className="stat-label">❤️ HP</span><span className="stat-value">{Math.ceil(playerStats.hp)} / {playerStats.maxHp}</span></div>
+                  <div className="stat-row"><span className="stat-label">⚔️ Ataque</span><span className="stat-value">{playerStats.attack}</span></div>
+                  <div className="stat-row"><span className="stat-label">🛡️ Defensa</span><span className="stat-value">{playerStats.defense}</span></div>
+                  <div className="stat-row"><span className="stat-label">💨 Velocidad</span><span className="stat-value">{playerStats.speed}</span></div>
+                  <div className="stat-row"><span className="stat-label">🎯 Crit Chance</span><span className="stat-value">{playerStats.critChance}%</span></div>
+                  <div className="stat-row"><span className="stat-label">💥 Crit Daño</span><span className="stat-value">x{playerStats.critDamage}</span></div>
+                </div>
+              </div>
+              <h3 style={{ color: '#a78bfa', fontSize: '14px', marginTop: '14px', borderBottom: '1px solid rgba(167,139,250,0.3)', paddingBottom: '5px' }}>🎒 Slots de Equipo</h3>
               <div className="inventory-grid">
                 {Object.entries(SLOT_LABELS).map(([slot, label]) => {
                   const item = inventory[slot];
