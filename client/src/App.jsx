@@ -24,6 +24,10 @@ export default function App() {
   const [showShop, setShowShop] = useState(false);
   const [showInventory, setShowInventory] = useState(false);
   const [notifications, setNotifications] = useState([]);
+  const [chatMessages, setChatMessages] = useState([]);
+  const [chatInput, setChatInput] = useState('');
+  const [chatFocused, setChatFocused] = useState(false);
+  const chatEndRef = useRef(null);
 
   const addNotification = (message, type = 'info') => {
     const id = Date.now() + Math.random();
@@ -113,6 +117,12 @@ export default function App() {
 
     let hits = [];
     socket.on('playerHit', (hit) => { hits.push({ ...hit, time: Date.now() }); });
+    socket.on('chatMessage', (msg) => {
+      setChatMessages(prev => {
+        const next = [...prev, msg];
+        return next.slice(-20);
+      });
+    });
 
     // --- Keyboard controls ---
     const keys = { w: false, a: false, s: false, d: false, ArrowUp: false, ArrowDown: false, ArrowLeft: false, ArrowRight: false };
@@ -474,13 +484,6 @@ export default function App() {
           ctx.strokeStyle = '#000';
           ctx.lineWidth = 1;
           ctx.strokeRect(mob.x - 5, mob.y - 28, 24, 4);
-
-          // Nombre del mob
-          const mobLabel = mob.type === 'ghost' ? '👻' : '🟢';
-          ctx.font = '10px Arial';
-          ctx.fillStyle = mob.type === 'ghost' ? '#c084fc' : '#22c55e';
-          ctx.textAlign = 'center';
-          ctx.fillText(mobLabel, mob.x + 5, mob.y - 30);
         }
       }
 
@@ -733,6 +736,75 @@ export default function App() {
           </div>
         </div>
       )}
+
+      {/* ── CHAT GLOBAL ── */}
+      <div
+        id="chat-panel"
+        style={{
+          position: 'fixed', bottom: 8, left: 8,
+          width: 280, zIndex: 50,
+          fontFamily: 'Inter, sans-serif',
+          userSelect: chatFocused ? 'text' : 'none',
+        }}
+      >
+        {/* Messages */}
+        <div style={{
+          maxHeight: 130, overflowY: 'auto',
+          display: 'flex', flexDirection: 'column', gap: 2,
+          marginBottom: 4,
+          padding: '4px 6px',
+          background: 'rgba(0,0,0,0.45)',
+          borderRadius: 6,
+        }} ref={chatEndRef}>
+          {chatMessages.map((m, i) => (
+            <div key={i} style={{ fontSize: 12, color: '#e2e8f0', lineHeight: '1.4' }}>
+              <span style={{ color: '#a5b4fc', fontWeight: 700 }}>{m.name}: </span>
+              <span>{m.text}</span>
+            </div>
+          ))}
+        </div>
+        {/* Input */}
+        <div style={{ display: 'flex', gap: 4 }}>
+          <input
+            id="chat-input"
+            type="text"
+            placeholder="Presioná T para chatear..."
+            value={chatInput}
+            onFocus={() => setChatFocused(true)}
+            onBlur={() => setChatFocused(false)}
+            onChange={e => setChatInput(e.target.value)}
+            onKeyDown={e => {
+              if (e.key === 'Enter' && chatInput.trim()) {
+                socketRef.current?.emit('chat', { text: chatInput.trim() });
+                setChatInput('');
+                e.target.blur();
+                setChatFocused(false);
+              }
+              if (e.key === 'Escape') { e.target.blur(); setChatFocused(false); }
+            }}
+            style={{
+              flex: 1, padding: '4px 8px', borderRadius: 5,
+              border: '1px solid rgba(255,255,255,0.2)',
+              background: 'rgba(15,15,30,0.85)', color: '#fff',
+              fontSize: 12, outline: 'none',
+            }}
+          />
+          <button
+            onClick={() => {
+              if (chatInput.trim()) {
+                socketRef.current?.emit('chat', { text: chatInput.trim() });
+                setChatInput('');
+                setChatFocused(false);
+              }
+            }}
+            style={{
+              padding: '4px 10px', borderRadius: 5, border: 'none',
+              background: '#4f46e5', color: '#fff', fontSize: 12,
+              cursor: 'pointer', fontWeight: 700,
+            }}
+          >↩</button>
+        </div>
+      </div>
 
       {/* ── TOAST NOTIFICATIONS ── */}
       <div className="toast-container">

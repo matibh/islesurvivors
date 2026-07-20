@@ -21,7 +21,8 @@ const TILE_SIZE = 40;
 const COLS = Math.floor(WORLD_WIDTH / TILE_SIZE);
 const ROWS = Math.floor(WORLD_HEIGHT / TILE_SIZE);
 
-const PLAYER_SIZE = 10;
+const PLAYER_SIZE = 10;          // Hitbox físico real (colisión con paredes)
+const PLAYER_ATTRACT_SIZE = 22;   // Hitbox imán (zona blanda de proximidad)
 const PLAYER_SPEED = 5.5;
 const KNOCKBACK_FORCE = 15;
 const RESPAWN_TIME = 3000;
@@ -31,6 +32,7 @@ const state = {
   mobs: [],
   chests: {},
   droppedItems: {},
+  chat: [],  // últimos 20 mensajes
 };
 
 let nextChestId = 1;
@@ -572,6 +574,17 @@ io.on('connection', (socket) => {
     socket.emit('pong', timestamp);
   });
 
+  // Chat global
+  socket.on('chat', ({ text }) => {
+    if (!text || typeof text !== 'string') return;
+    const p = state.players[socket.id];
+    const name = p ? (socket.id.slice(0, 5)) : 'Anon';
+    const msg = { name, text: text.slice(0, 120), ts: Date.now() };
+    state.chat.push(msg);
+    if (state.chat.length > 20) state.chat.shift();
+    io.emit('chatMessage', msg);
+  });
+
   socket.on('disconnect', () => {
     delete state.players[socket.id];
     if (respawnTimers[socket.id]) {
@@ -584,21 +597,35 @@ io.on('connection', (socket) => {
 setInterval(() => {
   const playerIds = Object.keys(state.players);
 
-  // Fase 1: Movimiento
+  // Fase 1: Movimiento con slow por paredes y proximidad
   for (let id of playerIds) {
     const player = state.players[id];
-    const spd = player.statsTotal.speed || PLAYER_SPEED;
+    const baseSpd = player.statsTotal.speed || PLAYER_SPEED;
     
+    // Slow multiplicador: 1.0 = normal, <1.0 = más lento
+    let slowMult = player.proximitySlowMult ?? 1.0;
+    // Reset para este tick (se recalcula al final del loop de colisiones)
+    player.proximitySlowMult = 1.0;
+    
+    const spd = baseSpd * slowMult;
+    const moving = player.inputs.x !== 0 || player.inputs.y !== 0;
+
+    // Movimiento X con detección de choque con pared
     let nextX = player.x + player.inputs.x * spd;
-    let nextY = player.y;
-    if (isWalkable(nextX, nextY, PLAYER_SIZE)) {
+    if (isWalkable(nextX, player.y, PLAYER_SIZE)) {
       player.x = nextX;
+    } else if (moving && player.inputs.x !== 0) {
+      // Chocó con pared lateral → aplica slow al próximo tick
+      player.proximitySlowMult = Math.min(player.proximitySlowMult, 0.55);
     }
     
-    nextX = player.x;
-    nextY = player.y + player.inputs.y * spd;
-    if (isWalkable(nextX, nextY, PLAYER_SIZE)) {
+    // Movimiento Y con detección de choque con pared
+    let nextY = player.y + player.inputs.y * spd;
+    if (isWalkable(player.x, nextY, PLAYER_SIZE)) {
       player.y = nextY;
+    } else if (moving && player.inputs.y !== 0) {
+      // Chocó con pared vertical → aplica slow al próximo tick
+      player.proximitySlowMult = Math.min(player.proximitySlowMult, 0.55);
     }
 
     player.x = Math.max(0, Math.min(WORLD_WIDTH - PLAYER_SIZE, player.x));
@@ -610,16 +637,14 @@ setInterval(() => {
     else if (player.inputs.y > 0) player.direction = 'down';
     else if (player.inputs.y < 0) player.direction = 'up';
 
-    // Animación (usa mobFrameTick que se incrementa cada tick de servidor)
-    const moving = player.inputs.x !== 0 || player.inputs.y !== 0;
+    // Animación
     if (moving) {
-      // Avanzamos el frame cada 2-3 ticks para una velocidad agradable
       if (mobFrameTick % MOB_FRAME_TICKS === 0) {
         player.frame++;
-        if (player.frame > 3 || player.frame < 1) player.frame = 1; // 1-3 = frames de caminata
+        if (player.frame > 3 || player.frame < 1) player.frame = 1;
       }
     } else {
-      player.frame = 0; // 0 = idle
+      player.frame = 0;
     }
     
     // --- Colisión con Cofres (Square Hitbox) ---
@@ -1019,7 +1044,7 @@ setInterval(() => {
       }
     }
 
-    // Colision con jugadores
+    // Colision con jugadores (doble hitbox: imán exterior + colisión interior)
     for (const pid of playerIds) {
       const player = state.players[pid];
       if (!player) continue;
@@ -1030,9 +1055,28 @@ setInterval(() => {
       const dy = pc.y - mc.y;
       const dist = Math.sqrt(dx * dx + dy * dy);
 
-      if (dist < (MOB_SIZE + PLAYER_SIZE) / 2) {
-        // Knockback
-        // Bump recoil seguro
+      // Zona imán (ATTRACT): reduce velocidad y empuja suavemente hacia la colisión
+      const attractDist = (MOB_SIZE + PLAYER_ATTRACT_SIZE) / 2;
+      const hardDist = (MOB_SIZE + PLAYER_SIZE) / 2;
+
+      if (dist < attractDist) {
+        // Aplicar slow en la zona imán
+        player.proximitySlowMult = Math.min(player.proximitySlowMult ?? 1.0, 0.65);
+        
+        // Imán suave: empujar levemente al jugador hacia el mob (para forzar colisión real)
+        if (dist > hardDist && dist > 0.1) {
+          const pullStrength = 0.8; // px por tick de atracción
+          const nx = dx / dist;
+          const ny = dy / dist;
+          const pullX = player.x - nx * pullStrength;
+          const pullY = player.y - ny * pullStrength;
+          if (isWalkable(pullX, player.y, PLAYER_SIZE)) player.x = pullX;
+          if (isWalkable(player.x, pullY, PLAYER_SIZE)) player.y = pullY;
+        }
+      }
+
+      if (dist < hardDist) {
+        // Colisión real: knockback y daño
         const angle = Math.atan2(dy, dx);
         const pushPx = player.x + Math.cos(angle) * 15;
         const pushPy = player.y + Math.sin(angle) * 15;
@@ -1043,6 +1087,9 @@ setInterval(() => {
         const pushMy = mob.y - Math.sin(angle) * 15;
         if (isWalkable(pushMx, mob.y, MOB_SIZE)) mob.x = pushMx;
         if (isWalkable(mob.x, pushMy, MOB_SIZE)) mob.y = pushMy;
+        
+        // Slow por impacto
+        player.proximitySlowMult = Math.min(player.proximitySlowMult ?? 1.0, 0.4);
         
         const dmgToPlayer = Math.max(1, mob.attack - Math.floor(player.statsTotal.defense * 0.5));
         const dmgToMob = Math.max(1, player.statsTotal.attack - Math.floor(mob.defense * 0.5));
