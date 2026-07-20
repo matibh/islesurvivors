@@ -167,7 +167,7 @@ function generateIsland() {
     }
   }
 
-  // Generar 8 mini-dungeons (2-3 cuartos conectados)
+  // Generar 8 mini-dungeons (2-3 cuartos conectados con corredores)
   for (let i = 0; i < 8; i++) {
     let r = Math.floor(ROWS * 0.1 + Math.random() * ROWS * 0.8);
     let c = Math.floor(COLS * 0.1 + Math.random() * COLS * 0.8);
@@ -175,16 +175,33 @@ function generateIsland() {
       const w1 = 7 + Math.floor(Math.random() * 3);
       const h1 = 7 + Math.floor(Math.random() * 3);
       buildRoom(r, c, w1, h1, false); // Sala entrada
-      // Sala 2 a la derecha
-      const c2 = c + w1 - 1;
-      if (c2 + 8 < COLS && worldMap[r+1][c2+1] !== 0) {
+
+      // Sala 2 a la derecha, conectada con corredor
+      const c2 = c + w1 + 1; // dejar 2 tiles de gap entre salas
+      if (c2 + 10 < COLS && worldMap[r+1] && worldMap[r+1][c2]) {
         const w2 = 6 + Math.floor(Math.random() * 3);
         const h2 = 6 + Math.floor(Math.random() * 3);
         buildRoom(r, c2, w2, h2, false);
-        // Sala del tesoro debajo
-        const r3 = r + h2 - 1;
+
+        // Corredor horizontal entre sala 1 y sala 2 (a la altura del centro)
+        const corridorR = r + Math.floor(Math.min(h1, h2) / 2);
+        for (let cx = c + w1 - 1; cx <= c2 + 1; cx++) {
+          if (corridorR >= 0 && corridorR < ROWS && cx >= 0 && cx < COLS) {
+            worldMap[corridorR][cx] = 6; // piso de pasillo
+          }
+        }
+
+        // Sala del tesoro debajo de sala 2, conectada con corredor
+        const r3 = r + h2 + 1;
         if (r3 + 6 < ROWS) {
           buildRoom(r3, c2, 5, 5, true); // Sala con cofre
+          // Corredor vertical entre sala 2 y sala tesoro
+          const corridorC = c2 + Math.floor(w2 / 2);
+          for (let ry = r + h2 - 1; ry <= r3 + 1; ry++) {
+            if (ry >= 0 && ry < ROWS && corridorC >= 0 && corridorC < COLS) {
+              worldMap[ry][corridorC] = 6;
+            }
+          }
         }
       }
     }
@@ -210,14 +227,28 @@ function isWalkable(x, y, size) {
   return true;
 }
 
-function getValidSpawnPoint() {
+function getValidSpawnPoint(forPlayer = false) {
   let r, c;
+  let attempts = 0;
   while (true) {
+    attempts++;
     r = Math.floor(Math.random() * ROWS);
     c = Math.floor(Math.random() * COLS);
     const tile = worldMap[r][c];
-    if (tile === 1 || tile === 2 || tile === 6) { // Pasto, arena, o piso
-      return { x: c * TILE_SIZE + TILE_SIZE / 2, y: r * TILE_SIZE + TILE_SIZE / 2 };
+    // Para jugadores: solo pasto o arena (nunca dentro de una casa)
+    // Para mobs: pasto, arena o piso de cabaña
+    if (forPlayer) {
+      if (tile === 1 || tile === 2) {
+        return { x: c * TILE_SIZE + TILE_SIZE / 2, y: r * TILE_SIZE + TILE_SIZE / 2 };
+      }
+    } else {
+      if (tile === 1 || tile === 2 || tile === 6) {
+        return { x: c * TILE_SIZE + TILE_SIZE / 2, y: r * TILE_SIZE + TILE_SIZE / 2 };
+      }
+    }
+    if (attempts > 10000) {
+      // Fallback al centro del mapa
+      return { x: WORLD_WIDTH / 2, y: WORLD_HEIGHT / 2 };
     }
   }
 }
@@ -357,7 +388,7 @@ function spawnPlayer(socketId, initialScore = 0, keepRPG = null) {
     };
   }
 
-  const spawn = getValidSpawnPoint();
+  const spawn = getValidSpawnPoint(true); // Solo pasto/arena para jugadores
   const newPlayer = {
     id: socketId,
     x: spawn.x,
