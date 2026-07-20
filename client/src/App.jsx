@@ -179,6 +179,11 @@ export default function App() {
     socket.on('disconnect', () => setIsConnected(false));
     socket.on('initMap', (map) => { worldMap = map; });
     socket.on('yourId', (id) => { myId = id; });
+    socket.on('authError', (msg) => {
+      alert('Error: ' + msg);
+      setGamePhase('characters');
+      setIsConnected(false);
+    });
 
     socket.on('world', (world) => {
       serverWorld = world;

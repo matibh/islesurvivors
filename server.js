@@ -674,12 +674,14 @@ io.on('connection', async (socket) => {
     const { data: userData, error: authErr } = await supabase.auth.getUser(token);
     if (!authErr && userData.user) {
       // Cargar personaje de DB
-      const { data: charData } = await supabase
+      const { data: charData, error: charErr } = await supabase
         .from('characters')
         .select('*')
         .eq('id', characterId)
         .eq('user_id', userData.user.id)
         .single();
+
+      console.log('Socket connect char fetch:', { characterId, userId: userData.user.id, charData, charErr });
 
       if (charData) {
         // Spawn con datos de DB
