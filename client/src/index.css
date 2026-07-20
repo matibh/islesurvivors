@@ -1,0 +1,20 @@
+body {
+  margin: 0;
+  background-color: #1a1a1a;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  align-items: center;
+  height: 100vh;
+  color: #eeeeee;
+  font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+}
+h2 { margin-bottom: 5px; color: #4ade80; }
+p { margin-top: 0; color: #aaaaaa; }
+canvas {
+  background-color: #000000;
+  border: 3px solid #333333;
+  border-radius: 8px;
+  box-shadow: 0 0 20px rgba(74, 222, 128, 0.2);
+  cursor: crosshair;
+}
