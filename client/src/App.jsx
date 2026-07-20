@@ -409,16 +409,16 @@ export default function App() {
             ctx.drawImage(
               playerImg,
               col * FRAME_SIZE, row * FRAME_SIZE, FRAME_SIZE, FRAME_SIZE,
-              rPlayer.x - 11, rPlayer.y - 22, 32, 32
+              rPlayer.x - 9, rPlayer.y - 18, 32, 32
             );
-            // Debug: hitbox de colisión (10x10 en los pies)
+            // Debug: hitbox de colisión (14x14 en los pies)
             ctx.strokeStyle = 'rgba(255, 80, 80, 0.85)';
             ctx.lineWidth = 1.5;
-            ctx.strokeRect(rPlayer.x, rPlayer.y, 10, 10);
+            ctx.strokeRect(rPlayer.x, rPlayer.y, 14, 14);
           } else {
             ctx.fillStyle = sPlayer.color;
             ctx.beginPath();
-            ctx.roundRect(rPlayer.x, rPlayer.y, 10, 10, 2);
+            ctx.roundRect(rPlayer.x, rPlayer.y, 14, 14, 2);
             ctx.fill();
           }
 
@@ -427,12 +427,12 @@ export default function App() {
             ctx.fillStyle = '#fff';
             ctx.font = 'bold 11px Arial';
             ctx.textAlign = 'center';
-            ctx.fillText('Tú', rPlayer.x + 5, rPlayer.y - 32);
+            ctx.fillText('Tú', rPlayer.x + 7, rPlayer.y - 32);
             // Radio de recolección (Violeta) — centrado en la cintura del sprite
             ctx.beginPath();
             ctx.strokeStyle = 'rgba(138, 43, 226, 0.6)';
             ctx.lineWidth = 1;
-            ctx.arc(rPlayer.x + 5, rPlayer.y - 6, 14, 0, Math.PI * 2);
+            ctx.arc(rPlayer.x + 7, rPlayer.y - 4, 16, 0, Math.PI * 2);
             ctx.stroke();
           }
 
@@ -466,16 +466,14 @@ export default function App() {
               const row = DIRECTION_ROW[mob.direction] ?? 0;
               const col = mob.frame || 0;
               const FRAME_SIZE = 256;
-              // Sprite: 32x32, hitbox 10x10 en la mitad inferior
-              // El hitbox está en mob.x, mob.y (10x10). El sprite se dibuja centrado arriba.
               ctx.drawImage(ghostImg,
                 col * FRAME_SIZE, row * FRAME_SIZE, FRAME_SIZE, FRAME_SIZE,
-                mob.x - 11, mob.y - 22, 32, 32
+                mob.x - 9, mob.y - 18, 32, 32
               );
             } else {
               ctx.fillStyle = '#9333ea';
               ctx.beginPath();
-              ctx.arc(mob.x + 5, mob.y + 5, 8, 0, Math.PI * 2);
+              ctx.arc(mob.x + 7, mob.y + 7, 8, 0, Math.PI * 2);
               ctx.fill();
             }
           } else {
@@ -484,23 +482,22 @@ export default function App() {
               const row = DIRECTION_ROW[mob.direction] ?? 0;
               const col = mob.frame || 0;
               const FRAME_SIZE = 25;
-              // hitbox 10x10 en la base, sprite 30x30 centrado arriba
               ctx.drawImage(slimeImg,
                 col * FRAME_SIZE, row * FRAME_SIZE, FRAME_SIZE, FRAME_SIZE,
-                mob.x - 10, mob.y - 20, 30, 30
+                mob.x - 8, mob.y - 16, 30, 30
               );
             } else {
               ctx.fillStyle = '#22c55e';
               ctx.beginPath();
-              ctx.arc(mob.x + 5, mob.y + 5, 8, 0, Math.PI * 2);
+              ctx.arc(mob.x + 7, mob.y + 7, 8, 0, Math.PI * 2);
               ctx.fill();
             }
           }
 
-          // Debug hitbox: 10x10 en la parte de abajo del sprite
+          // Debug hitbox
           ctx.strokeStyle = 'rgba(255, 0, 0, 0.6)';
           ctx.lineWidth = 1;
-          ctx.strokeRect(mob.x, mob.y, 10, 10);
+          ctx.strokeRect(mob.x, mob.y, 14, 14);
 
           // HP bar sobre el sprite
           const mobHpPct = Math.max(0, mob.hp / mob.maxHp);

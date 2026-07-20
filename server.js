@@ -21,8 +21,8 @@ const TILE_SIZE = 40;
 const COLS = Math.floor(WORLD_WIDTH / TILE_SIZE);
 const ROWS = Math.floor(WORLD_HEIGHT / TILE_SIZE);
 
-const PLAYER_SIZE = 10;          // Hitbox físico real (colisión con paredes)
-const PLAYER_ATTRACT_SIZE = 22;   // Hitbox imán (zona blanda de proximidad)
+const PLAYER_SIZE = 14;          // Hitbox físico real (colisión con paredes)
+const PLAYER_ATTRACT_SIZE = 26;   // Hitbox imán (zona blanda de proximidad)
 const PLAYER_SPEED = 5.5;
 const KNOCKBACK_FORCE = 15;
 const RESPAWN_TIME = 3000;
@@ -42,7 +42,7 @@ const respawnTimers = {};
 const mobRespawnTimers = {};
 
 // --- MOB CONSTANTS ---
-const MOB_SIZE = 10;
+const MOB_SIZE = 14;
 const SLIME_CHASE_RANGE = 120;
 const SLIME_LOSE_RANGE = 150;
 const SLIME_RESPAWN_TIME = 10000;
