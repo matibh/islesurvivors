@@ -364,21 +364,23 @@ for (let i = 0; i < 20; i++) {
 
 // --- SHOP ITEMS ---
 const SHOP_ITEMS = [
-  { id: 'sword', name: 'Espada', slot: 'weapon', type: 'weapon', price: 100, stats: { attack: 8, critChance: 0.05, critDamage: 0.2 }, rarity: 1 },
-  { id: 'axe', name: 'Hacha', slot: 'weapon', type: 'weapon', price: 120, stats: { attack: 12, critChance: 0.02, critDamage: 0.3 }, rarity: 1 },
-  { id: 'spear', name: 'Lanza', slot: 'weapon', type: 'weapon', price: 80, stats: { attack: 5, critChance: 0.10, critDamage: 0.1 }, rarity: 1 },
-  { id: 'dagger', name: 'Daga', slot: 'weapon', type: 'weapon', price: 60, stats: { attack: 3, critChance: 0.15, critDamage: 0.15 }, rarity: 1 },
-  { id: 'bow', name: 'Arco Corto', slot: 'weapon', type: 'weapon', price: 90, stats: { attack: 6, critChance: 0.08, critDamage: 0.2 }, rarity: 1 },
-  { id: 'leather_armor', name: 'Armadura de Cuero', slot: 'chestplate', type: 'chestplate', price: 80, stats: { defense: 3, maxHp: 10 }, rarity: 1 },
-  { id: 'chainmail', name: 'Cota de Malla', slot: 'chestplate', type: 'chestplate', price: 150, stats: { defense: 6, maxHp: 20 }, rarity: 1 },
-  { id: 'plate_armor', name: 'Armadura de Placas', slot: 'chestplate', type: 'chestplate', price: 250, stats: { defense: 10, maxHp: 30 }, rarity: 1 },
-  { id: 'leather_helmet', name: 'Casco de Cuero', slot: 'helmet', type: 'helmet', price: 50, stats: { defense: 2 }, rarity: 1 },
-  { id: 'iron_helmet', name: 'Casco de Hierro', slot: 'helmet', type: 'helmet', price: 100, stats: { defense: 4 }, rarity: 1 },
-  { id: 'steel_helmet', name: 'Casco de Acero', slot: 'helmet', type: 'helmet', price: 180, stats: { defense: 7 }, rarity: 1 },
-  { id: 'ring_str', name: 'Anillo de Fuerza', slot: 'ring', type: 'ring', price: 120, stats: { attack: 4 }, rarity: 1 },
-  { id: 'ring_def', name: 'Anillo de Defensa', slot: 'ring', type: 'ring', price: 120, stats: { defense: 3 }, rarity: 1 },
-  { id: 'ring_hp', name: 'Anillo de Vida', slot: 'ring', type: 'ring', price: 150, stats: { maxHp: 15 }, rarity: 1 },
-  { id: 'ring_crit', name: 'Anillo de Crítico', slot: 'ring', type: 'ring', price: 200, stats: { critChance: 0.05, critDamage: 0.1 }, rarity: 1 },
+  { id: 'sword',        name: 'Espada',               slot: 'weapon',     type: 'weapon',     price: 100, stats: { attack: 8,  critChance: 0.05, critDamage: 0.2  }, rarity: 1 },
+  { id: 'axe',         name: 'Hacha',                slot: 'weapon',     type: 'weapon',     price: 120, stats: { attack: 12, critChance: 0.02, critDamage: 0.3  }, rarity: 1 },
+  { id: 'spear',       name: 'Lanza',                slot: 'weapon',     type: 'weapon',     price: 80,  stats: { attack: 5,  critChance: 0.10, critDamage: 0.1  }, rarity: 1 },
+  { id: 'dagger',      name: 'Daga',                 slot: 'weapon',     type: 'weapon',     price: 60,  stats: { attack: 3,  critChance: 0.15, critDamage: 0.15 }, rarity: 1 },
+  { id: 'leather_armor',name: 'Armadura de Cuero',   slot: 'chestplate', type: 'chestplate', price: 80,  stats: { defense: 3,  maxHp: 10 }, rarity: 1 },
+  { id: 'chainmail',   name: 'Cota de Malla',        slot: 'chestplate', type: 'chestplate', price: 150, stats: { defense: 6,  maxHp: 20 }, rarity: 1 },
+  { id: 'plate_armor', name: 'Armadura de Placas',   slot: 'chestplate', type: 'chestplate', price: 250, stats: { defense: 10, maxHp: 30 }, rarity: 1 },
+  { id: 'leather_helmet',name: 'Casco de Cuero',     slot: 'helmet',     type: 'helmet',     price: 50,  stats: { defense: 2  }, rarity: 1 },
+  { id: 'iron_helmet', name: 'Casco de Hierro',      slot: 'helmet',     type: 'helmet',     price: 100, stats: { defense: 4  }, rarity: 1 },
+  { id: 'steel_helmet',name: 'Casco de Acero',       slot: 'helmet',     type: 'helmet',     price: 180, stats: { defense: 7  }, rarity: 1 },
+  { id: 'ring_str',    name: 'Anillo de Fuerza',     slot: 'ring',       type: 'ring',       price: 120, stats: { attack: 4   }, rarity: 1 },
+  { id: 'ring_def',    name: 'Anillo de Defensa',    slot: 'ring',       type: 'ring',       price: 120, stats: { defense: 3  }, rarity: 1 },
+  { id: 'ring_hp',     name: 'Anillo de Vida',       slot: 'ring',       type: 'ring',       price: 150, stats: { maxHp: 15   }, rarity: 1 },
+  { id: 'ring_crit',   name: 'Anillo de Crítico',   slot: 'ring',       type: 'ring',       price: 200, stats: { critChance: 0.05, critDamage: 0.1 }, rarity: 1 },
+  { id: 'ring_regen',  name: 'Anillo de Regeneración', slot: 'ring',    type: 'ring',       price: 350, stats: { regen: 2    }, rarity: 1 },
+  { id: 'ring_speed',  name: 'Anillo de Velocidad',  slot: 'ring',       type: 'ring',       price: 300, stats: { speed: 1.5  }, rarity: 1 },
+  { id: 'ring_speed_ex',name:'Anillo de Velocidad Extrema', slot:'ring', type: 'ring',       price: 600, stats: { speed: 3.5  }, rarity: 1 },
 ];
 
 function getRandomColor() {
@@ -402,6 +404,7 @@ function calculateTotalStats(player) {
     speed: player.statsBase.speed,
     critChance: player.statsBase.critChance,
     critDamage: player.statsBase.critDamage,
+    regen: 0, // HP regen per second (ticks applied in game loop)
   };
 
   for (const slot in player.equipment) {
@@ -654,6 +657,12 @@ setInterval(() => {
       player.frame = 0;
     }
     
+    // HP Regen (applied every tick, rate is HP/second, game loop is 50ms)
+    const regenRate = player.statsTotal.regen || 0;
+    if (regenRate > 0 && player.hp < player.statsTotal.maxHp) {
+      player.hp = Math.min(player.statsTotal.maxHp, player.hp + regenRate * (50 / 1000));
+    }
+
     // --- Colisión con Cofres (Square Hitbox) ---
     for (const cid in state.chests) {
       const chest = state.chests[cid];

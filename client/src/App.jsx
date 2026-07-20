@@ -547,6 +547,91 @@ export default function App() {
 
       ctx.restore(); // Restaurar translate de cámara
 
+      // ─────────── MINIMAPA ───────────
+      if (worldMap && worldMap.length > 0) {
+        const MMAP_SIZE   = Math.min(canvas.width, canvas.height) < 500 ? 120 : 160;
+        const MMAP_ROWS   = worldMap.length;
+        const MMAP_COLS   = worldMap[0].length;
+        const MMAP_MARGIN = 10;
+        const mx = canvas.width  - MMAP_SIZE - MMAP_MARGIN;
+        const my = canvas.height - MMAP_SIZE - MMAP_MARGIN;
+        const cellW = MMAP_SIZE / MMAP_COLS;
+        const cellH = MMAP_SIZE / MMAP_ROWS;
+
+        // Fondo + borde
+        ctx.fillStyle   = 'rgba(0,0,0,0.65)';
+        ctx.strokeStyle = 'rgba(255,255,255,0.3)';
+        ctx.lineWidth   = 1.5;
+        ctx.beginPath();
+        ctx.roundRect(mx - 2, my - 2, MMAP_SIZE + 4, MMAP_SIZE + 4, 6);
+        ctx.fill();
+        ctx.stroke();
+
+        // Tiles
+        const TILE_COLORS = { 1:'#2d6a2d', 2:'#c8b560', 3:'#555566', 4:'#7c5c30', 5:'#3a3a4a', 6:'#1c3a1c' };
+        for (let r = 0; r < MMAP_ROWS; r++) {
+          for (let c = 0; c < MMAP_COLS; c++) {
+            const color = TILE_COLORS[worldMap[r][c]];
+            if (!color) continue;
+            ctx.fillStyle = color;
+            ctx.fillRect(mx + c * cellW, my + r * cellH, Math.max(1, cellW), Math.max(1, cellH));
+          }
+        }
+
+        // Cofres (amarillo)
+        if (serverWorld.chests) {
+          for (const cid in serverWorld.chests) {
+            const ch = serverWorld.chests[cid];
+            const cx2 = mx + (ch.x / (MMAP_COLS * 40)) * MMAP_SIZE;
+            const cy2 = my + (ch.y / (MMAP_ROWS * 40)) * MMAP_SIZE;
+            ctx.fillStyle = '#ffd700';
+            ctx.fillRect(cx2 - 2, cy2 - 2, 4, 4);
+          }
+        }
+
+        // Mobs
+        for (const mob of serverWorld.mobs || []) {
+          if (!mob.alive) continue;
+          const cx2 = mx + (mob.x / (MMAP_COLS * 40)) * MMAP_SIZE;
+          const cy2 = my + (mob.y / (MMAP_ROWS * 40)) * MMAP_SIZE;
+          ctx.fillStyle = mob.type === 'ghost' ? '#c084fc' : '#22c55e';
+          ctx.fillRect(cx2 - 1.5, cy2 - 1.5, 3, 3);
+        }
+
+        // Jugadores
+        for (const pid in serverWorld.players) {
+          const p = serverWorld.players[pid];
+          const cx2 = mx + (p.x / (MMAP_COLS * 40)) * MMAP_SIZE;
+          const cy2 = my + (p.y / (MMAP_ROWS * 40)) * MMAP_SIZE;
+          const isMe = pid === myId;
+          ctx.fillStyle = isMe ? '#ffffff' : (p.color || '#ff8844');
+          ctx.beginPath();
+          ctx.arc(cx2, cy2, isMe ? 4 : 3, 0, Math.PI * 2);
+          ctx.fill();
+          if (isMe) {
+            ctx.strokeStyle = '#a5b4fc';
+            ctx.lineWidth = 1.5;
+            ctx.stroke();
+          }
+        }
+
+        // Area de camara visible
+        const vx = mx + (cameraX / (MMAP_COLS * 40)) * MMAP_SIZE;
+        const vy = my + (cameraY / (MMAP_ROWS * 40)) * MMAP_SIZE;
+        const vw = (canvas.width  / (MMAP_COLS * 40)) * MMAP_SIZE;
+        const vh = (canvas.height / (MMAP_ROWS * 40)) * MMAP_SIZE;
+        ctx.strokeStyle = 'rgba(255,255,255,0.5)';
+        ctx.lineWidth = 1;
+        ctx.strokeRect(vx, vy, vw, vh);
+
+        // Etiqueta
+        ctx.fillStyle = 'rgba(255,255,255,0.7)';
+        ctx.font = 'bold 9px Arial';
+        ctx.textAlign = 'left';
+        ctx.fillText('MAPA', mx + 3, my - 3);
+      }
+      // ────────────────────────────────
+
       // Death overlay
       if (Date.now() < deadUntil) {
         const remaining = ((deadUntil - Date.now()) / 1000).toFixed(1);
