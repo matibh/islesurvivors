@@ -574,6 +574,12 @@ export default function App() {
     };
   }, []);
 
+  useEffect(() => {
+    if (chatEndRef.current) {
+      chatEndRef.current.scrollTop = chatEndRef.current.scrollHeight;
+    }
+  }, [chatMessages, showChatMsgs]);
+
   const getPingColor = () => {
     if (ping < 100) return '#4ade80';
     if (ping < 200) return '#facc15';
