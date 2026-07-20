@@ -353,11 +353,10 @@ export default function App() {
             rPlayer.x - 11, rPlayer.y - 22, 32, 32 // Draw centered over the 10x10 hitbox, resting on feet
           );
           
-          // Opcional: dibujar un pequeño círculo con el color del jugador en los pies para distinguirlos
-          ctx.fillStyle = sPlayer.color;
-          ctx.beginPath();
-          ctx.ellipse(rPlayer.x + 5, rPlayer.y + 8, 8, 4, 0, 0, Math.PI * 2);
-          ctx.fill();
+          // Debug: hitbox de colisión del jugador (10x10, rojo)
+          ctx.strokeStyle = 'rgba(255, 80, 80, 0.85)';
+          ctx.lineWidth = 1.5;
+          ctx.strokeRect(rPlayer.x, rPlayer.y, 10, 10);
         } else {
           // Fallback: rectángulo de color
           ctx.fillStyle = sPlayer.color;
@@ -376,11 +375,11 @@ export default function App() {
           ctx.textAlign = 'center';
           ctx.fillText('Tú', rPlayer.x + 5, rPlayer.y - 32);
           
-          // Radio de recolección (Violeta)
+          // Radio de recolección (Violeta) — centrado en la cintura del sprite
           ctx.beginPath();
-          ctx.strokeStyle = 'rgba(138, 43, 226, 0.6)'; // Violeta translúcido
+          ctx.strokeStyle = 'rgba(138, 43, 226, 0.6)';
           ctx.lineWidth = 1;
-          ctx.arc(rPlayer.x + 5, rPlayer.y + 5, 18, 0, Math.PI * 2);
+          ctx.arc(rPlayer.x + 5, rPlayer.y - 6, 14, 0, Math.PI * 2);
           ctx.stroke();
         }
 
@@ -464,7 +463,7 @@ export default function App() {
             ctx.drawImage(
               slimeImg,
               col * FRAME_SIZE, row * FRAME_SIZE, FRAME_SIZE, FRAME_SIZE,
-              mob.x - 2, mob.y - 2, 24, 24
+              mob.x - 2, mob.y - 2, 30, 30
             );
           } else {
             // Fallback: green circle while image loads
