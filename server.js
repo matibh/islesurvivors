@@ -15,8 +15,12 @@ const io = new Server(server, {
 app.use(express.static(path.join(__dirname, 'client/dist')));
 
 // --- GAME CONSTANTS ---
-const WORLD_WIDTH = 800;
-const WORLD_HEIGHT = 600;
+const WORLD_WIDTH = 4000;
+const WORLD_HEIGHT = 4000;
+const TILE_SIZE = 40;
+const COLS = Math.floor(WORLD_WIDTH / TILE_SIZE);
+const ROWS = Math.floor(WORLD_HEIGHT / TILE_SIZE);
+
 const PLAYER_SIZE = 20;
 const PLAYER_SPEED = 4.5;
 const KNOCKBACK_FORCE = 15;
@@ -40,11 +44,121 @@ const MOB_FRAME_TICKS = 3; // ticks por frame de animación
 let mobFrameTick = 0;
 let nextMobId = 1;
 
+// --- MAP GENERATION ---
+// 0: Agua profunda (impassable)
+// 1: Pasto
+// 2: Arena
+// 3: Roca (impassable)
+// 4: Puente/Camino
+// 5: Pared cabaña (impassable)
+// 6: Piso cabaña
+
+let worldMap = [];
+
+function generateIsland() {
+  worldMap = new Array(ROWS).fill(0).map(() => new Array(COLS).fill(0));
+  const cx = COLS / 2;
+  const cy = ROWS / 2;
+  const maxRadius = Math.min(cx, cy) - 5; // Dejar margen de agua
+
+  for (let r = 0; r < ROWS; r++) {
+    for (let c = 0; c < COLS; c++) {
+      const dx = c - cx;
+      const dy = r - cy;
+      const dist = Math.sqrt(dx * dx + dy * dy);
+      
+      // Forma irregular basada en ruido simple
+      const noise = Math.sin(c * 0.2) * 5 + Math.cos(r * 0.2) * 5;
+      const effectiveRadius = maxRadius + noise;
+
+      if (dist > effectiveRadius) {
+        worldMap[r][c] = 0; // Agua
+      } else if (dist > effectiveRadius - 4) {
+        worldMap[r][c] = 2; // Arena
+      } else {
+        // Pasto por defecto, chance de rocas
+        if (Math.random() < 0.05) {
+          worldMap[r][c] = 3; // Rocas
+        } else {
+          worldMap[r][c] = 1; // Pasto
+        }
+      }
+    }
+  }
+
+  // Generar un río cruzando la isla (de arriba a abajo)
+  const riverCol = Math.floor(cx + (Math.random() * 20 - 10));
+  for (let r = 0; r < ROWS; r++) {
+    if (worldMap[r][riverCol] === 1 || worldMap[r][riverCol] === 2) {
+      worldMap[r][riverCol] = 0; // Rio
+      worldMap[r][riverCol-1] = 0;
+      // Puente aleatorio
+      if (Math.random() < 0.1 && worldMap[r][riverCol+1] === 1) {
+        worldMap[r][riverCol] = 4; // Puente
+        worldMap[r][riverCol-1] = 4;
+      }
+    }
+  }
+
+  // Generar algunas cabañas rotas
+  for (let i = 0; i < 5; i++) {
+    let r = Math.floor(ROWS * 0.2 + Math.random() * ROWS * 0.6);
+    let c = Math.floor(COLS * 0.2 + Math.random() * COLS * 0.6);
+    if (worldMap[r][c] === 1) {
+      // Cabaña 5x5
+      for (let y = 0; y < 5; y++) {
+        for (let x = 0; x < 5; x++) {
+          if (r+y < ROWS && c+x < COLS) {
+            if (y===0 || y===4 || x===0 || x===4) {
+              // Paredes rotas aleatoriamente
+              worldMap[r+y][c+x] = Math.random() > 0.2 ? 5 : 6;
+            } else {
+              worldMap[r+y][c+x] = 6; // Piso
+            }
+          }
+        }
+      }
+    }
+  }
+}
+
+generateIsland();
+
+function isWalkable(x, y, size) {
+  const points = [
+    {cx: x, cy: y},
+    {cx: x + size, cy: y},
+    {cx: x, cy: y + size},
+    {cx: x + size, cy: y + size}
+  ];
+  for (let p of points) {
+    const c = Math.floor(p.cx / TILE_SIZE);
+    const r = Math.floor(p.cy / TILE_SIZE);
+    if (r < 0 || r >= ROWS || c < 0 || c >= COLS) return false; // Fuera del mundo
+    const tile = worldMap[r][c];
+    if (tile === 0 || tile === 3 || tile === 5) return false; // Agua, Roca, Pared (impassable)
+  }
+  return true;
+}
+
+function getValidSpawnPoint() {
+  let r, c;
+  while (true) {
+    r = Math.floor(Math.random() * ROWS);
+    c = Math.floor(Math.random() * COLS);
+    const tile = worldMap[r][c];
+    if (tile === 1 || tile === 2 || tile === 6) { // Pasto, arena, o piso
+      return { x: c * TILE_SIZE + TILE_SIZE / 2, y: r * TILE_SIZE + TILE_SIZE / 2 };
+    }
+  }
+}
+
 function spawnSlime(id) {
+  const spawn = getValidSpawnPoint();
   return {
     id: id || ('slime_' + nextMobId++),
-    x: PLAYER_SIZE + Math.random() * (WORLD_WIDTH - PLAYER_SIZE * 2),
-    y: PLAYER_SIZE + Math.random() * (WORLD_HEIGHT - PLAYER_SIZE * 2),
+    x: spawn.x,
+    y: spawn.y,
     direction: 'down',
     frame: 0,
     state: 'idle',
@@ -65,9 +179,9 @@ function spawnSlime(id) {
 }
 
 // Spawn initial slimes
-for (let i = 0; i < SLIME_COUNT; i++) {
+for (let i = 0; i < SLIME_COUNT * 4; i++) { // Más slimes por el mapa grande
   state.mobs.push(spawnSlime('slime_' + (i + 1)));
-  nextMobId = SLIME_COUNT + 1;
+  nextMobId = (SLIME_COUNT * 4) + 1;
 }
 
 // --- SHOP ITEMS ---
@@ -174,10 +288,11 @@ function spawnPlayer(socketId, initialScore = 0, keepRPG = null) {
     };
   }
 
+  const spawn = getValidSpawnPoint();
   const newPlayer = {
     id: socketId,
-    x: Math.random() * (WORLD_WIDTH - PLAYER_SIZE),
-    y: Math.random() * (WORLD_HEIGHT - PLAYER_SIZE),
+    x: spawn.x,
+    y: spawn.y,
     color: state.players[socketId]?.color || getRandomColor(),
     inputs: { x: 0, y: 0 },
     score: state.players[socketId]?.score || initialScore,
@@ -213,6 +328,7 @@ function syncInventory(socketId) {
 }
 
 io.on('connection', (socket) => {
+  socket.emit('initMap', worldMap);
   spawnPlayer(socket.id);
   socket.emit('yourId', socket.id);
 
@@ -295,8 +411,17 @@ setInterval(() => {
     const player = state.players[id];
     const spd = player.statsTotal.speed || PLAYER_SPEED;
     
-    player.x += player.inputs.x * spd;
-    player.y += player.inputs.y * spd;
+    let nextX = player.x + player.inputs.x * spd;
+    let nextY = player.y;
+    if (isWalkable(nextX, nextY, PLAYER_SIZE)) {
+      player.x = nextX;
+    }
+    
+    nextX = player.x;
+    nextY = player.y + player.inputs.y * spd;
+    if (isWalkable(nextX, nextY, PLAYER_SIZE)) {
+      player.y = nextY;
+    }
 
     player.x = Math.max(0, Math.min(WORLD_WIDTH - PLAYER_SIZE, player.x));
     player.y = Math.max(0, Math.min(WORLD_HEIGHT - PLAYER_SIZE, player.y));
@@ -419,8 +544,12 @@ setInterval(() => {
       if (dist > 1) {
         const nx = dx / dist;
         const ny = dy / dist;
-        mob.x += nx * mob.chaseSpeed;
-        mob.y += ny * mob.chaseSpeed;
+        const nXPos = mob.x + nx * mob.chaseSpeed;
+        const nYPos = mob.y + ny * mob.chaseSpeed;
+        
+        if (isWalkable(nXPos, mob.y, MOB_SIZE)) mob.x = nXPos;
+        if (isWalkable(mob.x, nYPos, MOB_SIZE)) mob.y = nYPos;
+        
         moving = true;
         // Dirección para sprite
         if (Math.abs(dx) > Math.abs(dy)) {
@@ -446,9 +575,17 @@ setInterval(() => {
         mob.moveTimer = 50 + Math.floor(Math.random() * 100);
       }
       if (mob.moveDirX !== 0 || mob.moveDirY !== 0) {
-        mob.x += mob.moveDirX * mob.speed;
-        mob.y += mob.moveDirY * mob.speed;
-        moving = true;
+        const nXPos = mob.x + mob.moveDirX * mob.speed;
+        const nYPos = mob.y + mob.moveDirY * mob.speed;
+        
+        // Si choca contra la pared al hacer wander, que cambie de dirección antes
+        if (!isWalkable(nXPos, mob.y, MOB_SIZE) || !isWalkable(mob.x, nYPos, MOB_SIZE)) {
+          mob.moveTimer = 0; 
+        } else {
+          mob.x = nXPos;
+          mob.y = nYPos;
+          moving = true;
+        }
       }
     }
 

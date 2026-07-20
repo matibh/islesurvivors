@@ -41,6 +41,8 @@ export default function App() {
     let inputs = { x: 0, y: 0 };
     let targetPos = null;
     let deadUntil = 0;
+    let worldMap = null;
+    const TILE_SIZE = 40;
 
     // Load slime sprite
     const slimeImg = new Image();
@@ -54,6 +56,7 @@ export default function App() {
 
     socket.on('connect', () => setIsConnected(true));
     socket.on('disconnect', () => setIsConnected(false));
+    socket.on('initMap', (map) => { worldMap = map; });
     socket.on('yourId', (id) => { myId = id; });
 
     socket.on('world', (world) => {
@@ -131,10 +134,12 @@ export default function App() {
     };
     const handlePointer = (e) => {
       if (!canvasRef.current) return;
-      const rect = canvasRef.current.getBoundingClientRect();
-      const scaleX = canvasRef.current.width / rect.width;
-      const scaleY = canvasRef.current.height / rect.height;
-      targetPos = { x: (e.clientX - rect.left) * scaleX, y: (e.clientY - rect.top) * scaleY };
+      let cx = 0, cy = 0;
+      if (myId && serverWorld.players[myId]) {
+        cx = serverWorld.players[myId].x - canvasRef.current.width / 2;
+        cy = serverWorld.players[myId].y - canvasRef.current.height / 2;
+      }
+      targetPos = { x: e.clientX + cx, y: e.clientY + cy };
       updateTargetInput();
     };
     const handlePointerUp = () => { targetPos = null; inputs.x = 0; inputs.y = 0; socket.emit('input', inputs); };
@@ -147,19 +152,62 @@ export default function App() {
       canvas.addEventListener('pointerleave', handlePointerUp);
     }
 
+    const resizeCanvas = () => {
+      if (canvasRef.current) {
+        canvasRef.current.width = window.innerWidth;
+        canvasRef.current.height = window.innerHeight;
+      }
+    };
+    window.addEventListener('resize', resizeCanvas);
+    resizeCanvas();
+
     // --- Render loop (60 FPS) ---
     let animationFrameId;
     const render = () => {
       if (!canvasRef.current) return;
-      const ctx = canvasRef.current.getContext('2d');
-      ctx.clearRect(0, 0, canvasRef.current.width, canvasRef.current.height);
+      const canvas = canvasRef.current;
+      const ctx = canvas.getContext('2d');
+      
+      // Limpiar con agua profunda
+      ctx.fillStyle = '#0d2c4c';
+      ctx.fillRect(0, 0, canvas.width, canvas.height);
 
-      // Background
-      ctx.fillStyle = '#f4e4b5';
-      ctx.fillRect(0, 0, canvasRef.current.width, canvasRef.current.height);
-      ctx.strokeStyle = '#4da3ff';
-      ctx.lineWidth = 15;
-      ctx.strokeRect(0, 0, canvasRef.current.width, canvasRef.current.height);
+      let cameraX = 0;
+      let cameraY = 0;
+      if (myId && serverWorld.players[myId]) {
+         const p = serverWorld.players[myId];
+         cameraX = p.x - canvas.width / 2;
+         cameraY = p.y - canvas.height / 2;
+      }
+
+      ctx.save();
+      ctx.translate(-cameraX, -cameraY);
+
+      if (worldMap) {
+        const startC = Math.max(0, Math.floor(cameraX / TILE_SIZE));
+        const startR = Math.max(0, Math.floor(cameraY / TILE_SIZE));
+        const endC = Math.min(worldMap[0].length - 1, Math.floor((cameraX + canvas.width) / TILE_SIZE));
+        const endR = Math.min(worldMap.length - 1, Math.floor((cameraY + canvas.height) / TILE_SIZE));
+
+        for (let r = startR; r <= endR; r++) {
+          for (let c = startC; c <= endC; c++) {
+            const tile = worldMap[r][c];
+            if (tile === 0) continue; 
+            
+            let color = '';
+            switch(tile) {
+              case 1: color = '#22c55e'; break; // Pasto
+              case 2: color = '#fde047'; break; // Arena
+              case 3: color = '#4b5563'; break; // Roca
+              case 4: color = '#92400e'; break; // Puente
+              case 5: color = '#3f3f46'; break; // Pared cabaña
+              case 6: color = '#78716c'; break; // Piso cabaña
+            }
+            ctx.fillStyle = color;
+            ctx.fillRect(c * TILE_SIZE, r * TILE_SIZE, TILE_SIZE, TILE_SIZE);
+          }
+        }
+      }
 
       if (targetPos) updateTargetInput();
 
@@ -286,6 +334,8 @@ export default function App() {
         ctx.fillText('Slime', mob.x + 10, mob.y - 20);
       }
 
+      ctx.restore(); // Restaurar translate de cámara
+
       // Death overlay
       if (Date.now() < deadUntil) {
         const remaining = ((deadUntil - Date.now()) / 1000).toFixed(1);
@@ -312,6 +362,7 @@ export default function App() {
       clearInterval(pingInterval);
       window.removeEventListener('keydown', onKeyDown);
       window.removeEventListener('keyup', onKeyUp);
+      window.removeEventListener('resize', resizeCanvas);
       if (canvas) {
         canvas.removeEventListener('pointerdown', handlePointer);
         canvas.removeEventListener('pointermove', handlePointerMove);

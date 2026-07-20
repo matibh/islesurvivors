@@ -16,15 +16,20 @@ body {
 
 .game-wrapper {
   display: flex;
-  flex-direction: column;
+  justify-content: center;
   align-items: center;
-  width: 100%;
-  max-width: 820px;
+  width: 100vw;
+  height: 100vh;
   position: relative;
+  overflow: hidden;
 }
 
 /* ───────────── TOP HUD ───────────── */
 .hud-top {
+  position: absolute;
+  top: 0;
+  left: 50%;
+  transform: translateX(-50%);
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -32,10 +37,12 @@ body {
   max-width: 800px;
   background: rgba(0, 0, 0, 0.7);
   border: 1px solid rgba(255,255,255,0.1);
-  border-radius: 10px 10px 0 0;
+  border-top: none;
+  border-radius: 0 0 10px 10px;
   padding: 8px 14px;
   gap: 10px;
   flex-wrap: wrap;
+  z-index: 10;
 }
 
 .hud-left {
@@ -149,26 +156,26 @@ body {
 
 /* ───────────── CANVAS ───────────── */
 canvas {
-  background-color: #f4e4b5;
-  border: 3px solid #2d3748;
-  border-top: none;
+  background-color: #0d2c4c; /* Fondo base de agua profunda */
   cursor: crosshair;
-  max-width: 100%;
-  max-height: 65vh;
-  object-fit: contain;
+  width: 100vw;
+  height: 100vh;
   display: block;
 }
 
 /* ───────────── INSTRUCTIONS ───────────── */
 .instructions {
-  width: 100%;
-  max-width: 800px;
+  position: absolute;
+  bottom: 10px;
+  left: 50%;
+  transform: translateX(-50%);
   text-align: center;
   background: rgba(0,0,0,0.5);
-  padding: 6px 10px;
-  border-radius: 0 0 8px 8px;
+  padding: 6px 12px;
+  border-radius: 8px;
   border: 1px solid rgba(255,255,255,0.08);
-  border-top: none;
+  pointer-events: none;
+  z-index: 10;
 }
 
 .instructions p {
