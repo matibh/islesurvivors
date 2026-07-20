@@ -431,6 +431,9 @@ setInterval(() => {
       }
     } else {
       // IDLE / WANDER
+      if (mob.state === 'chase') {
+        mob.moveTimer = 0; // Forzar nuevo wander inmediatamente para arreglar dirección
+      }
       mob.state = 'idle';
       mob.targetPlayerId = null;
       mob.moveTimer--;
