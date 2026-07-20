@@ -438,7 +438,7 @@ setInterval(() => {
       mob.targetPlayerId = null;
       mob.moveTimer--;
       if (mob.moveTimer <= 0) {
-        const dirs = [[-1,0,'left'],[1,0,'right'],[0,-1,'up'],[0,1,'down'],[0,0,'down']];
+        const dirs = [[-1,0,'left'],[1,0,'right'],[0,-1,'up'],[0,1,'down']]; // Sin opción de quedarse quieto
         const chosen = dirs[Math.floor(Math.random() * dirs.length)];
         mob.moveDirX = chosen[0];
         mob.moveDirY = chosen[1];
