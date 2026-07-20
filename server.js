@@ -483,16 +483,27 @@ setInterval(() => {
           io.emit('notification', { message: '¡Cofre abierto!', type: 'success' });
           
           const dropCount = 1 + Math.floor(Math.random() * 3);
+          
+          // Elegir tipos de objetos únicos (sin repetir slot)
+          const availableSlots = ['weapon', 'helmet', 'chestplate', 'ring'];
+          for(let i = availableSlots.length - 1; i > 0; i--) {
+             const j = Math.floor(Math.random() * (i + 1));
+             [availableSlots[i], availableSlots[j]] = [availableSlots[j], availableSlots[i]];
+          }
+
           for (let i = 0; i < dropCount; i++) {
-            const randItem = SHOP_ITEMS[Math.floor(Math.random() * SHOP_ITEMS.length)];
+            const chosenSlot = availableSlots[i];
+            const slotItems = SHOP_ITEMS.filter(item => item.slot === chosenSlot || item.type === chosenSlot);
+            const randItem = slotItems[Math.floor(Math.random() * slotItems.length)];
+            
             const dropId = 'drop_' + nextDropId++;
             
-            // Buscar lugar caminable lejos del cofre
+            // Buscar lugar caminable más cerca del cofre
             let finalX = chest.x;
             let finalY = chest.y;
             for(let tries=0; tries<15; tries++) {
               const angle = Math.random() * Math.PI * 2;
-              const dist = 50 + Math.random() * 40; // 50 a 90 px lejos
+              const dist = 30 + Math.random() * 30; // 30 a 60 px lejos (no tan lejos)
               const tx = chest.x + Math.cos(angle) * dist;
               const ty = chest.y + Math.sin(angle) * dist;
               if (isWalkable(tx, ty, 20)) {
