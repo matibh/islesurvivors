@@ -2,17 +2,34 @@ const express = require('express');
 const http = require('http');
 const { Server } = require('socket.io');
 const path = require('path');
+const { createClient } = require('@supabase/supabase-js');
 
 const app = express();
 const server = http.createServer(app);
 const io = new Server(server, {
   cors: {
     origin: "*",
-    methods: ["GET", "POST"]
+    methods: ["GET", "POST", "DELETE"]
   }
 });
 
+// --- SUPABASE ---
+const supabase = createClient(
+  process.env.SUPABASE_URL || '',
+  process.env.SUPABASE_SERVICE_ROLE_KEY || ''
+);
+
+app.use(express.json());
 app.use(express.static(path.join(__dirname, 'client/dist')));
+
+// Allow CORS on API routes
+app.use('/api', (req, res, next) => {
+  res.setHeader('Access-Control-Allow-Origin', '*');
+  res.setHeader('Access-Control-Allow-Headers', 'Content-Type, Authorization');
+  res.setHeader('Access-Control-Allow-Methods', 'GET,POST,DELETE,OPTIONS');
+  if (req.method === 'OPTIONS') return res.sendStatus(204);
+  next();
+});
 
 // --- GAME CONSTANTS ---
 const WORLD_WIDTH = 4000;
@@ -469,30 +486,27 @@ function spawnPlayer(socketId, initialScore = 0, keepRPG = null) {
     };
   }
 
-  const spawn = getValidSpawnPoint(true); // Solo pasto/arena para jugadores
+  const spawn = getValidSpawnPoint(true);
   const newPlayer = {
     id: socketId,
-    name: state.players[socketId]?.name || 'Jugador_' + socketId.substring(0, 4),
+    characterId: keepRPG?.characterId || null,
+    name: keepRPG?.name || state.players[socketId]?.name || 'Aventurero_' + socketId.substring(0, 4),
     x: spawn.x,
     y: spawn.y,
     color: state.players[socketId]?.color || getRandomColor(),
     direction: 'down',
     frame: 0,
     inputs: { x: 0, y: 0 },
-    score: state.players[socketId]?.score || initialScore,
-    kills: state.players[socketId]?.kills || 0,
-    
-    level: rpgData.level,
-    exp: rpgData.exp,
+    score: keepRPG?.score || state.players[socketId]?.score || initialScore,
+    kills: keepRPG?.kills || state.players[socketId]?.kills || 0,
+
+    level:     rpgData.level,
+    exp:       rpgData.exp,
     expToNext: rpgData.expToNext,
-    gold: rpgData.gold,
+    gold:      rpgData.gold,
     statsBase: rpgData.statsBase,
-    equipment: {
-      weapon: null,
-      helmet: null,
-      chestplate: null,
-      ring1: null,
-      ring2: null
+    equipment: keepRPG?.equipment || {
+      weapon: null, helmet: null, chestplate: null, ring1: null, ring2: null
     },
     statsTotal: {}
   };
@@ -511,10 +525,194 @@ function syncInventory(socketId) {
   }
 }
 
-io.on('connection', (socket) => {
-  socket.emit('initMap', worldMap);
-  spawnPlayer(socket.id);
-  socket.emit('yourId', socket.id);
+// --- Helper: save character to DB ---
+async function saveCharacter(socketId) {
+  const p = state.players[socketId];
+  if (!p || !p.characterId) return; // sin personaje DB no guardamos
+  try {
+    await supabase.from('characters').update({
+      level:       p.level,
+      exp:         p.exp,
+      exp_to_next: p.expToNext,
+      gold:        p.gold,
+      stats_base:  p.statsBase,
+      equipment:   p.equipment,
+      kills:       p.kills,
+      score:       p.score,
+      last_seen:   new Date().toISOString(),
+    }).eq('id', p.characterId);
+  } catch (e) {
+    console.error('saveCharacter error:', e.message);
+  }
+}
+
+// ─────────── HTTP AUTH + CHARACTER ENDPOINTS ───────────
+
+// POST /api/register
+app.post('/api/register', async (req, res) => {
+  const { username, password } = req.body || {};
+  if (!username || !password)
+    return res.status(400).json({ error: 'username y password requeridos' });
+  if (username.length < 3 || username.length > 20)
+    return res.status(400).json({ error: 'username: 3-20 caracteres' });
+  if (password.length < 6)
+    return res.status(400).json({ error: 'password: mínimo 6 caracteres' });
+
+  // Usamos email fake para el sistema de auth de Supabase
+  const fakeEmail = `${username.toLowerCase().replace(/[^a-z0-9]/g,'_')}@islesurvivors.game`;
+  const { data, error } = await supabase.auth.admin.createUser({
+    email: fakeEmail,
+    password,
+    email_confirm: true,
+    user_metadata: { username },
+  });
+  if (error) {
+    if (error.message.includes('already registered') || error.code === 'email_exists')
+      return res.status(409).json({ error: 'El nombre de usuario ya existe' });
+    return res.status(400).json({ error: error.message });
+  }
+
+  // Login inmediato para obtener token
+  const { data: session, error: loginErr } = await supabase.auth.signInWithPassword({
+    email: fakeEmail, password
+  });
+  if (loginErr) return res.status(500).json({ error: loginErr.message });
+
+  return res.json({
+    token: session.session.access_token,
+    username: data.user.user_metadata.username,
+    userId: data.user.id,
+  });
+});
+
+// POST /api/login
+app.post('/api/login', async (req, res) => {
+  const { username, password } = req.body || {};
+  if (!username || !password)
+    return res.status(400).json({ error: 'username y password requeridos' });
+
+  const fakeEmail = `${username.toLowerCase().replace(/[^a-z0-9]/g,'_')}@islesurvivors.game`;
+  const { data, error } = await supabase.auth.signInWithPassword({
+    email: fakeEmail, password
+  });
+  if (error) return res.status(401).json({ error: 'Usuario o contraseña incorrectos' });
+
+  return res.json({
+    token: data.session.access_token,
+    username: data.user.user_metadata.username || username,
+    userId: data.user.id,
+  });
+});
+
+// Middleware para verificar token en rutas /api/characters
+async function requireAuth(req, res, next) {
+  const auth = req.headers.authorization || '';
+  const token = auth.replace('Bearer ', '');
+  if (!token) return res.status(401).json({ error: 'Sin token' });
+  const { data, error } = await supabase.auth.getUser(token);
+  if (error || !data.user) return res.status(401).json({ error: 'Token inválido' });
+  req.user = data.user;
+  next();
+}
+
+// GET /api/characters
+app.get('/api/characters', requireAuth, async (req, res) => {
+  const { data, error } = await supabase
+    .from('characters')
+    .select('*')
+    .eq('user_id', req.user.id)
+    .order('created_at', { ascending: true });
+  if (error) return res.status(500).json({ error: error.message });
+  return res.json(data);
+});
+
+// POST /api/characters — crear personaje
+app.post('/api/characters', requireAuth, async (req, res) => {
+  const { name } = req.body || {};
+  if (!name || name.trim().length < 2)
+    return res.status(400).json({ error: 'Nombre de al menos 2 caracteres' });
+
+  // Máximo 3 personajes
+  const { count } = await supabase
+    .from('characters')
+    .select('id', { count: 'exact', head: true })
+    .eq('user_id', req.user.id);
+  if (count >= 3)
+    return res.status(400).json({ error: 'Máximo 3 personajes por cuenta' });
+
+  const { data, error } = await supabase
+    .from('characters')
+    .insert({ user_id: req.user.id, name: name.trim().substring(0, 16) })
+    .select()
+    .single();
+  if (error) return res.status(500).json({ error: error.message });
+  return res.json(data);
+});
+
+// DELETE /api/characters/:id
+app.delete('/api/characters/:id', requireAuth, async (req, res) => {
+  const { error } = await supabase
+    .from('characters')
+    .delete()
+    .eq('id', req.params.id)
+    .eq('user_id', req.user.id);
+  if (error) return res.status(500).json({ error: error.message });
+  return res.json({ ok: true });
+});
+
+// ───────────────────────────────────────────────────────
+
+io.on('connection', async (socket) => {
+  // --- Auth + character load ---
+  const token       = socket.handshake.auth?.token;
+  const characterId = socket.handshake.auth?.characterId;
+
+  if (token && characterId) {
+    // Autenticar
+    const { data: userData, error: authErr } = await supabase.auth.getUser(token);
+    if (!authErr && userData.user) {
+      // Cargar personaje de DB
+      const { data: charData } = await supabase
+        .from('characters')
+        .select('*')
+        .eq('id', characterId)
+        .eq('user_id', userData.user.id)
+        .single();
+
+      if (charData) {
+        // Spawn con datos de DB
+        const keepRPG = {
+          level:     charData.level,
+          exp:       charData.exp,
+          expToNext: charData.exp_to_next,
+          gold:      charData.gold,
+          statsBase: charData.stats_base,
+          equipment: charData.equipment,
+          kills:     charData.kills || 0,
+          score:     charData.score || 0,
+          name:      charData.name,
+          characterId: charData.id,
+        };
+        socket.emit('initMap', worldMap);
+        spawnPlayer(socket.id, 0, keepRPG);
+        socket.emit('yourId', socket.id);
+        syncInventory(socket.id);
+      } else {
+        socket.emit('authError', 'Personaje no encontrado');
+        socket.disconnect();
+        return;
+      }
+    } else {
+      socket.emit('authError', 'Token inválido');
+      socket.disconnect();
+      return;
+    }
+  } else {
+    // Modo invitado (sin login) — permite jugar sin cuenta
+    socket.emit('initMap', worldMap);
+    spawnPlayer(socket.id);
+    socket.emit('yourId', socket.id);
+  }
 
   socket.on('openShop', () => {
     socket.emit('shopItems', SHOP_ITEMS);
@@ -595,7 +793,8 @@ io.on('connection', (socket) => {
     }
   });
 
-  socket.on('disconnect', () => {
+  socket.on('disconnect', async () => {
+    await saveCharacter(socket.id); // Guardar al desconectar
     delete state.players[socket.id];
     if (respawnTimers[socket.id]) {
       clearTimeout(respawnTimers[socket.id]);
@@ -603,6 +802,14 @@ io.on('connection', (socket) => {
     }
   });
 });
+
+// Auto-guardado cada 30 segundos
+setInterval(async () => {
+  const ids = Object.keys(state.players);
+  for (const id of ids) {
+    await saveCharacter(id);
+  }
+}, 30000);
 
 setInterval(() => {
   const playerIds = Object.keys(state.players);

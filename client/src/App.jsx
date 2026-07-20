@@ -13,6 +13,99 @@ export default function App() {
   const canvasRef = useRef(null);
   const socketRef = useRef(null);
 
+  // ─── Auth / game phase ───
+  const [gamePhase, setGamePhase]     = useState('login'); // 'login' | 'characters' | 'playing'
+  const [authSession, setAuthSession] = useState(null);    // { token, username, userId }
+  const [characters, setCharacters]   = useState([]);
+  const [selectedChar, setSelectedChar] = useState(null);
+  const [authForm, setAuthForm]       = useState({ username: '', password: '', mode: 'login' });
+  const [authError, setAuthError]     = useState('');
+  const [authLoading, setAuthLoading] = useState(false);
+  const [newCharName, setNewCharName] = useState('');
+  const [showNewChar, setShowNewChar] = useState(false);
+
+  const API = window.location.hostname === 'localhost' ? 'http://localhost:3000' : '';
+
+  // Recuperar sesión guardada al cargar
+  useEffect(() => {
+    const saved = localStorage.getItem('isle_session');
+    if (saved) {
+      try {
+        const session = JSON.parse(saved);
+        setAuthSession(session);
+        fetchCharacters(session.token);
+        setGamePhase('characters');
+      } catch { localStorage.removeItem('isle_session'); }
+    }
+  }, []);
+
+  async function fetchCharacters(token) {
+    try {
+      const r = await fetch(`${API}/api/characters`, {
+        headers: { Authorization: `Bearer ${token}` }
+      });
+      const data = await r.json();
+      if (Array.isArray(data)) setCharacters(data);
+    } catch {}
+  }
+
+  async function handleAuth(e) {
+    e.preventDefault();
+    setAuthError('');
+    setAuthLoading(true);
+    const { username, password, mode } = authForm;
+    try {
+      const r = await fetch(`${API}/api/${mode}`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ username, password }),
+      });
+      const data = await r.json();
+      if (!r.ok) { setAuthError(data.error || 'Error'); setAuthLoading(false); return; }
+      const session = { token: data.token, username: data.username, userId: data.userId };
+      localStorage.setItem('isle_session', JSON.stringify(session));
+      setAuthSession(session);
+      await fetchCharacters(data.token);
+      setGamePhase('characters');
+    } catch { setAuthError('Error de conexión'); }
+    setAuthLoading(false);
+  }
+
+  async function handleCreateChar(e) {
+    e.preventDefault();
+    if (!newCharName.trim()) return;
+    const r = await fetch(`${API}/api/characters`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${authSession.token}` },
+      body: JSON.stringify({ name: newCharName.trim() }),
+    });
+    const data = await r.json();
+    if (!r.ok) { alert(data.error); return; }
+    setCharacters(prev => [...prev, data]);
+    setNewCharName('');
+    setShowNewChar(false);
+  }
+
+  async function handleDeleteChar(id) {
+    if (!confirm('¿Eliminar este personaje? ¡Es permanente!')) return;
+    await fetch(`${API}/api/characters/${id}`, {
+      method: 'DELETE',
+      headers: { Authorization: `Bearer ${authSession.token}` },
+    });
+    setCharacters(prev => prev.filter(c => c.id !== id));
+    if (selectedChar?.id === id) setSelectedChar(null);
+  }
+
+  function logout() {
+    localStorage.removeItem('isle_session');
+    setAuthSession(null);
+    setGamePhase('login');
+    setCharacters([]);
+    setSelectedChar(null);
+    socketRef.current?.disconnect();
+  }
+
+  // ─── Game stats ───
   const [isConnected, setIsConnected] = useState(false);
   const [ping, setPing] = useState(0);
   const [playerStats, setPlayerStats] = useState({
@@ -41,7 +134,14 @@ export default function App() {
   };
 
   useEffect(() => {
-    const socket = io(window.location.hostname === 'localhost' ? 'http://localhost:3000' : '/');
+    if (gamePhase !== 'playing') return; // Solo conectar cuando se elige personaje
+    const socketUrl = window.location.hostname === 'localhost' ? 'http://localhost:3000' : '/';
+    const socket = io(socketUrl, {
+      auth: selectedChar ? {
+        token: authSession?.token,
+        characterId: selectedChar.id,
+      } : {}
+    });
     socketRef.current = socket;
 
     let myId = null;
@@ -708,6 +808,154 @@ export default function App() {
   return (
     <div className="game-wrapper">
 
+      {/* ── PANTALLA LOGIN ── */}
+      {gamePhase === 'login' && (
+        <div style={{
+          position:'fixed', inset:0, display:'flex', alignItems:'center', justifyContent:'center',
+          background:'linear-gradient(135deg,#0d1b2a 0%,#1a2a4a 50%,#0d2c4c 100%)'
+        }}>
+          <div style={{
+            background:'rgba(255,255,255,0.05)', border:'1px solid rgba(255,255,255,0.15)',
+            borderRadius:16, padding:'40px 36px', width:340, backdropFilter:'blur(12px)',
+            boxShadow:'0 20px 60px rgba(0,0,0,0.5)'
+          }}>
+            <h1 style={{ textAlign:'center', color:'#fff', marginBottom:8, fontSize:26 }}>⚔️ IsleSurvivors</h1>
+            <p style={{ textAlign:'center', color:'#94a3b8', marginBottom:28, fontSize:13 }}>
+              {authForm.mode === 'login' ? 'Inicia sesión para continuar' : 'Crea tu cuenta gratis'}
+            </p>
+            <form onSubmit={handleAuth}>
+              <input
+                placeholder="Nombre de usuario"
+                value={authForm.username}
+                onChange={e => setAuthForm(f => ({...f, username: e.target.value}))}
+                style={{ width:'100%', padding:'10px 12px', borderRadius:8, border:'1px solid rgba(255,255,255,0.2)',
+                  background:'rgba(0,0,0,0.3)', color:'#fff', fontSize:14, marginBottom:12, boxSizing:'border-box' }}
+                autoFocus required
+              />
+              <input
+                type="password" placeholder="Contraseña (mín. 6)"
+                value={authForm.password}
+                onChange={e => setAuthForm(f => ({...f, password: e.target.value}))}
+                style={{ width:'100%', padding:'10px 12px', borderRadius:8, border:'1px solid rgba(255,255,255,0.2)',
+                  background:'rgba(0,0,0,0.3)', color:'#fff', fontSize:14, marginBottom:16, boxSizing:'border-box' }}
+                required
+              />
+              {authError && <p style={{ color:'#f87171', fontSize:13, marginBottom:12, textAlign:'center' }}>{authError}</p>}
+              <button type="submit" disabled={authLoading} style={{
+                width:'100%', padding:'11px', borderRadius:8, border:'none', cursor:'pointer',
+                background: authLoading ? '#374151' : (authForm.mode==='login' ? '#4f46e5' : '#059669'),
+                color:'#fff', fontSize:15, fontWeight:'bold', transition:'background 0.2s'
+              }}>
+                {authLoading ? 'Cargando...' : (authForm.mode==='login' ? 'Iniciar Sesión' : 'Registrarse')}
+              </button>
+            </form>
+            <p style={{ textAlign:'center', marginTop:16, color:'#94a3b8', fontSize:13 }}>
+              {authForm.mode === 'login' ? '¿No tenés cuenta? ' : '¿Ya tenés cuenta? '}
+              <span
+                onClick={() => setAuthForm(f => ({...f, mode: f.mode==='login'?'register':'login'}))}
+                style={{ color:'#818cf8', cursor:'pointer', textDecoration:'underline' }}
+              >
+                {authForm.mode === 'login' ? 'Registrate' : 'Inicia sesión'}
+              </span>
+            </p>
+          </div>
+        </div>
+      )}
+
+      {/* ── PANTALLA SELECCIÓN DE PERSONAJE ── */}
+      {gamePhase === 'characters' && (
+        <div style={{
+          position:'fixed', inset:0, display:'flex', flexDirection:'column', alignItems:'center', justifyContent:'center',
+          background:'linear-gradient(135deg,#0d1b2a 0%,#1a2a4a 50%,#0d2c4c 100%)'
+        }}>
+          <h1 style={{ color:'#fff', marginBottom:4 }}>⚔️ IsleSurvivors</h1>
+          <p style={{ color:'#94a3b8', marginBottom:28 }}>Hola, <strong style={{color:'#a5b4fc'}}>{authSession?.username}</strong> — Elige tu personaje</p>
+
+          <div style={{ display:'flex', gap:16, flexWrap:'wrap', justifyContent:'center', marginBottom:24 }}>
+            {characters.map(char => (
+              <div key={char.id} style={{
+                background: selectedChar?.id===char.id ? 'rgba(79,70,229,0.3)' : 'rgba(255,255,255,0.05)',
+                border: selectedChar?.id===char.id ? '2px solid #4f46e5' : '2px solid rgba(255,255,255,0.1)',
+                borderRadius:12, padding:'20px 22px', width:180, cursor:'pointer',
+                backdropFilter:'blur(8px)', transition:'all 0.2s',
+                boxShadow: selectedChar?.id===char.id ? '0 0 20px rgba(79,70,229,0.5)' : 'none'
+              }}
+                onClick={() => setSelectedChar(char)}
+              >
+                <div style={{ fontSize:40, textAlign:'center', marginBottom:8 }}>🧙</div>
+                <h3 style={{ color:'#fff', margin:'0 0 4px', textAlign:'center' }}>{char.name}</h3>
+                <p style={{ color:'#94a3b8', fontSize:12, textAlign:'center', margin:0 }}>Nivel {char.level}</p>
+                <p style={{ color:'#fbbf24', fontSize:12, textAlign:'center', margin:'2px 0 10px' }}>🪙 {char.gold}</p>
+                <p style={{ color:'#6b7280', fontSize:11, textAlign:'center', margin:0 }}>{char.kills} kills</p>
+                <button
+                  onClick={e => { e.stopPropagation(); handleDeleteChar(char.id); }}
+                  style={{ marginTop:12, width:'100%', padding:'5px', borderRadius:6, border:'1px solid #ef4444',
+                    background:'transparent', color:'#ef4444', cursor:'pointer', fontSize:12 }}
+                >Eliminar</button>
+              </div>
+            ))}
+
+            {characters.length < 3 && !showNewChar && (
+              <div
+                onClick={() => setShowNewChar(true)}
+                style={{
+                  background:'rgba(255,255,255,0.03)', border:'2px dashed rgba(255,255,255,0.15)',
+                  borderRadius:12, padding:'20px 22px', width:180, cursor:'pointer',
+                  display:'flex', flexDirection:'column', alignItems:'center', justifyContent:'center', gap:8
+                }}
+              >
+                <span style={{ fontSize:36, color:'#4f46e5' }}>+</span>
+                <span style={{ color:'#94a3b8', fontSize:13 }}>Nueva Aventura</span>
+              </div>
+            )}
+
+            {showNewChar && (
+              <form onSubmit={handleCreateChar} style={{
+                background:'rgba(255,255,255,0.05)', border:'2px solid #4f46e5',
+                borderRadius:12, padding:'20px 22px', width:180,
+                display:'flex', flexDirection:'column', gap:8
+              }}>
+                <span style={{ color:'#fff', fontSize:13, fontWeight:'bold' }}>Nuevo personaje</span>
+                <input
+                  placeholder="Nombre..."
+                  value={newCharName}
+                  onChange={e => setNewCharName(e.target.value)}
+                  style={{ padding:'6px 8px', borderRadius:6, border:'1px solid #4f46e5',
+                    background:'rgba(0,0,0,0.4)', color:'#fff', fontSize:13 }}
+                  autoFocus maxLength={16} required
+                />
+                <button type="submit" style={{
+                  padding:'7px', borderRadius:6, border:'none', background:'#4f46e5',
+                  color:'#fff', cursor:'pointer', fontWeight:'bold' }}>Crear</button>
+                <button type="button" onClick={() => setShowNewChar(false)} style={{
+                  padding:'5px', borderRadius:6, border:'1px solid #374151',
+                  background:'transparent', color:'#94a3b8', cursor:'pointer', fontSize:12 }}>Cancelar</button>
+              </form>
+            )}
+          </div>
+
+          <div style={{ display:'flex', gap:12 }}>
+            <button
+              disabled={!selectedChar}
+              onClick={() => { if (selectedChar) setGamePhase('playing'); }}
+              style={{
+                padding:'12px 32px', borderRadius:10, border:'none', fontSize:16, fontWeight:'bold',
+                background: selectedChar ? '#4f46e5' : '#374151', color:'#fff', cursor: selectedChar ? 'pointer' : 'not-allowed',
+                transition:'background 0.2s', boxShadow: selectedChar ? '0 4px 20px rgba(79,70,229,0.4)' : 'none'
+              }}
+            >▶ Jugar</button>
+            <button onClick={logout} style={{
+              padding:'12px 20px', borderRadius:10, border:'1px solid rgba(255,255,255,0.15)',
+              background:'transparent', color:'#94a3b8', cursor:'pointer', fontSize:14
+            }}>Cerrar sesión</button>
+          </div>
+        </div>
+      )}
+
+      {/* ── JUEGO (solo se muestra en fase 'playing') ── */}
+      {gamePhase === 'playing' && (
+      <div className="game-wrapper" style={{ display: 'contents' }}>
+
       {/* ── TOP HUD ── */}
       <div className="hud-top">
         <div className="hud-left">
@@ -1013,6 +1261,8 @@ export default function App() {
           <div key={n.id} className={'toast toast-' + n.type}>{n.message}</div>
         ))}
       </div>
+    </div> // end game-wrapper playing
+      )}
     </div>
   );
 }
