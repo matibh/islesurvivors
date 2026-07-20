@@ -259,14 +259,14 @@ export default function App() {
           ctx.stroke();
         }
 
-        // Draw debug visuals: hitbox (MOB_SIZE=20) and chase radius (200)
+        // Draw debug visuals: hitbox (MOB_SIZE=20) and chase radius (80)
         ctx.strokeStyle = 'rgba(255, 0, 0, 0.5)';
         ctx.lineWidth = 1;
         ctx.strokeRect(mob.x, mob.y, 20, 20); // hitbox
 
-        ctx.strokeStyle = 'rgba(255, 255, 0, 0.2)';
+        ctx.strokeStyle = 'rgba(0, 100, 255, 0.4)';
         ctx.beginPath();
-        ctx.arc(mob.x + 10, mob.y + 10, 200, 0, Math.PI * 2); // detection radius
+        ctx.arc(mob.x + 10, mob.y + 10, 80, 0, Math.PI * 2); // detection radius
         ctx.stroke();
 
         // HP bar
