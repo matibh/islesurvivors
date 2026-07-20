@@ -28,6 +28,9 @@ export default function App() {
   const [chatInput, setChatInput] = useState('');
   const [chatFocused, setChatFocused] = useState(false);
   const [showChatMsgs, setShowChatMsgs] = useState(false);
+  const [playersList, setPlayersList] = useState([]);
+  const [showPlayersMenu, setShowPlayersMenu] = useState(false);
+  const [playerNameInput, setPlayerNameInput] = useState('');
   const chatHideTimer = useRef(null);
   const chatEndRef = useRef(null);
 
@@ -116,6 +119,14 @@ export default function App() {
 
     const pingInterval = setInterval(() => { socket.emit('ping', Date.now()); }, 1000);
     socket.on('pong', (timestamp) => { setPing(Date.now() - timestamp); });
+
+    const listInterval = setInterval(() => {
+      if (serverWorld && serverWorld.players) {
+        setPlayersList(Object.values(serverWorld.players).map(p => ({
+          id: p.id, name: p.name || p.id.substring(0,4), level: p.level, kills: p.kills
+        })));
+      }
+    }, 1000);
 
     let hits = [];
     socket.on('playerHit', (hit) => { hits.push({ ...hit, time: Date.now() }); });
@@ -422,13 +433,15 @@ export default function App() {
             ctx.fill();
           }
 
-          // "Tú" label y radio de recolección
+          // Nombre de jugador
+          ctx.fillStyle = id === myId ? '#a5b4fc' : '#ffffff';
+          ctx.font = id === myId ? 'bold 11px Arial' : '10px Arial';
+          ctx.textAlign = 'center';
+          const displayName = sPlayer.name || (id === myId ? 'Tú' : id.substring(0, 4));
+          ctx.fillText(displayName, rPlayer.x + 7, rPlayer.y - 32);
+
+          // Radio de recolección (solo para mi)
           if (id === myId) {
-            ctx.fillStyle = '#fff';
-            ctx.font = 'bold 11px Arial';
-            ctx.textAlign = 'center';
-            ctx.fillText('Tú', rPlayer.x + 7, rPlayer.y - 32);
-            // Radio de recolección (Violeta) — centrado en la cintura del sprite
             ctx.beginPath();
             ctx.strokeStyle = 'rgba(138, 43, 226, 0.6)';
             ctx.lineWidth = 1;
@@ -558,6 +571,7 @@ export default function App() {
     return () => {
       socket.disconnect();
       clearInterval(pingInterval);
+      clearInterval(listInterval);
       window.removeEventListener('keydown', onKeyDown);
       window.removeEventListener('keyup', onKeyUp);
       window.removeEventListener('resize', resizeCanvas);
@@ -634,6 +648,15 @@ export default function App() {
 
         <div className="hud-right">
           <span className="gold-display">🪙 {playerStats.gold}</span>
+          <button 
+            className="hud-btn shop-btn"
+            style={{ background: '#4f46e5' }}
+            onClick={() => {
+              setShowPlayersMenu(true);
+              const me = playersList.find(p => p.id === socketRef.current?.id);
+              if (me && !playerNameInput) setPlayerNameInput(me.name);
+            }}
+          >👥 Jugadores ({playersList.length})</button>
           <button className="hud-btn shop-btn" onClick={openShop}>🛒 Tienda</button>
           <button className="hud-btn inv-btn" onClick={() => { setShowInventory(true); setShowShop(false); }}>🎒 Equipo</button>
         </div>
@@ -696,6 +719,60 @@ export default function App() {
                   </div>
                 </div>
               ))}
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* ── PLAYERS MODAL ── */}
+      {showPlayersMenu && (
+        <div className="modal-overlay" onClick={() => setShowPlayersMenu(false)}>
+          <div className="modal-box" style={{ maxWidth: 400 }} onClick={e => e.stopPropagation()}>
+            <div className="modal-header">
+              <h2>👥 Jugadores Conectados</h2>
+              <button className="modal-close" onClick={() => setShowPlayersMenu(false)}>✕</button>
+            </div>
+            <div className="modal-body" style={{ display: 'flex', flexDirection: 'column', gap: 15 }}>
+              
+              {/* Cambiar Nombre */}
+              <div style={{ background: 'rgba(0,0,0,0.2)', padding: 10, borderRadius: 8 }}>
+                <h3 style={{ margin: '0 0 8px 0', fontSize: 14 }}>Tu Nombre</h3>
+                <div style={{ display: 'flex', gap: 8 }}>
+                  <input 
+                    type="text" 
+                    value={playerNameInput}
+                    onChange={e => setPlayerNameInput(e.target.value)}
+                    maxLength={16}
+                    placeholder="Escribe tu nombre..."
+                    style={{ flex: 1, padding: '6px 10px', borderRadius: 4, border: '1px solid #444', background: '#222', color: '#fff' }}
+                  />
+                  <button 
+                    onClick={() => {
+                      if (playerNameInput.trim()) {
+                        socketRef.current?.emit('setName', playerNameInput.trim());
+                        addNotification('Nombre actualizado', 'success');
+                      }
+                    }}
+                    style={{ padding: '6px 12px', background: '#4f46e5', color: '#fff', border: 'none', borderRadius: 4, cursor: 'pointer', fontWeight: 'bold' }}
+                  >Guardar</button>
+                </div>
+              </div>
+
+              {/* Lista de Jugadores */}
+              <div>
+                <h3 style={{ margin: '0 0 8px 0', fontSize: 14 }}>Lista ({playersList.length})</h3>
+                <div style={{ display: 'flex', flexDirection: 'column', gap: 4, maxHeight: 200, overflowY: 'auto' }}>
+                  {playersList.map(p => (
+                    <div key={p.id} style={{ display: 'flex', justifyContent: 'space-between', background: 'rgba(255,255,255,0.05)', padding: '6px 10px', borderRadius: 4 }}>
+                      <span style={{ fontWeight: 'bold', color: p.id === socketRef.current?.id ? '#a5b4fc' : '#fff' }}>
+                        {p.name} {p.id === socketRef.current?.id && '(Tú)'}
+                      </span>
+                      <span style={{ color: '#aaa', fontSize: 12 }}>Nivel {p.level} | {p.kills} Kills</span>
+                    </div>
+                  ))}
+                </div>
+              </div>
+
             </div>
           </div>
         </div>

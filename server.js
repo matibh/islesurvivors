@@ -469,6 +469,7 @@ function spawnPlayer(socketId, initialScore = 0, keepRPG = null) {
   const spawn = getValidSpawnPoint(true); // Solo pasto/arena para jugadores
   const newPlayer = {
     id: socketId,
+    name: state.players[socketId]?.name || 'Jugador_' + socketId.substring(0, 4),
     x: spawn.x,
     y: spawn.y,
     color: state.players[socketId]?.color || getRandomColor(),
@@ -575,14 +576,20 @@ io.on('connection', (socket) => {
   });
 
   // Chat global
-  socket.on('chat', ({ text }) => {
-    if (!text || typeof text !== 'string') return;
+  socket.on('chat', (data) => {
     const p = state.players[socket.id];
-    const name = p ? (socket.id.slice(0, 5)) : 'Anon';
-    const msg = { name, text: text.slice(0, 120), ts: Date.now() };
+    if (!p) return;
+    const msg = { name: p.name, text: data.text.substring(0, 100) };
     state.chat.push(msg);
     if (state.chat.length > 20) state.chat.shift();
     io.emit('chatMessage', msg);
+  });
+
+  socket.on('setName', (newName) => {
+    const p = state.players[socket.id];
+    if (p && newName && typeof newName === 'string') {
+      p.name = newName.substring(0, 16); // Max 16 chars
+    }
   });
 
   socket.on('disconnect', () => {
