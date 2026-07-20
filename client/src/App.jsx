@@ -49,8 +49,8 @@ export default function App() {
     slimeImg.onload = () => { slimeImgReady = true; };
 
     // Spritesheet: 4 rows x 4 cols, 25x25px each (total 100x100)
-    // Row 0=down, 1=up, 2=right, 3=left | Col 0=idle, 1-3=walk frames
-    const DIRECTION_ROW = { down: 0, up: 1, right: 2, left: 3 };
+    // Row 0=down, 1=up, 2=left (looks right?), 3=right (looks left?)
+    const DIRECTION_ROW = { down: 0, up: 1, right: 3, left: 2 };
 
     socket.on('connect', () => setIsConnected(true));
     socket.on('disconnect', () => setIsConnected(false));
@@ -266,7 +266,7 @@ export default function App() {
 
         ctx.strokeStyle = 'rgba(0, 100, 255, 0.4)';
         ctx.beginPath();
-        ctx.arc(mob.x + 10, mob.y + 10, 80, 0, Math.PI * 2); // detection radius
+        ctx.arc(mob.x + 10, mob.y + 10, 40, 0, Math.PI * 2); // detection radius
         ctx.stroke();
 
         // HP bar
@@ -281,7 +281,7 @@ export default function App() {
 
         // "Slime" label
         ctx.fillStyle = '#22c55e';
-        ctx.font = 'bold 9px Arial';
+        ctx.font = 'bold 12px Arial';
         ctx.textAlign = 'center';
         ctx.fillText('Slime', mob.x + 10, mob.y - 20);
       }
