@@ -63,18 +63,23 @@ export default function App() {
       serverWorld = world;
       if (myId && world.players[myId]) {
         const me = world.players[myId];
-        setPlayerStats({
-          level: me.level || 1,
-          exp: me.exp || 0,
-          expToNext: me.expToNext || 100,
-          gold: me.gold || 0,
-          hp: me.hp || 0,
-          maxHp: (me.statsTotal && me.statsTotal.maxHp) || me.maxHp || 100,
-          attack: (me.statsTotal && me.statsTotal.attack) || 5,
-          defense: (me.statsTotal && me.statsTotal.defense) || 0,
-          speed: me.statsTotal ? parseFloat(me.statsTotal.speed.toFixed(2)) : 4.5,
-          critChance: me.statsTotal ? parseFloat((me.statsTotal.critChance * 100).toFixed(1)) : 5,
-          critDamage: me.statsTotal ? parseFloat(me.statsTotal.critDamage.toFixed(2)) : 1.5,
+        setPlayerStats(prev => {
+          const next = {
+            level: me.level || 1,
+            exp: me.exp || 0,
+            expToNext: me.expToNext || 100,
+            gold: me.gold || 0,
+            hp: me.hp || 0,
+            maxHp: (me.statsTotal && me.statsTotal.maxHp) || me.maxHp || 100,
+            attack: (me.statsTotal && me.statsTotal.attack) || 5,
+            defense: (me.statsTotal && me.statsTotal.defense) || 0,
+            speed: me.statsTotal ? parseFloat(me.statsTotal.speed.toFixed(2)) : 4.5,
+            critChance: me.statsTotal ? parseFloat((me.statsTotal.critChance * 100).toFixed(1)) : 5,
+            critDamage: me.statsTotal ? parseFloat(me.statsTotal.critDamage.toFixed(2)) : 1.5,
+          };
+          // Evitar re-renders masivos si los stats no cambiaron
+          if (JSON.stringify(prev) === JSON.stringify(next)) return prev;
+          return next;
         });
       }
     });
