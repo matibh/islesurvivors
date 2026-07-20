@@ -29,7 +29,12 @@ const RESPAWN_TIME = 3000;
 const state = {
   players: {},
   mobs: [],
+  chests: {},
+  droppedItems: {},
 };
+
+let nextChestId = 1;
+let nextDropId = 1;
 
 const respawnTimers = {};
 const mobRespawnTimers = {};
@@ -118,6 +123,15 @@ function generateIsland() {
           }
         }
       }
+      // Añadir cofre en el centro
+      const chestId = 'chest_' + nextChestId++;
+      state.chests[chestId] = {
+        id: chestId,
+        x: (c + 2) * TILE_SIZE + TILE_SIZE / 2,
+        y: (r + 2) * TILE_SIZE + TILE_SIZE / 2,
+        hp: 3,
+        lastHitBy: {}
+      };
     }
   }
 }
@@ -425,6 +439,77 @@ setInterval(() => {
 
     player.x = Math.max(0, Math.min(WORLD_WIDTH - PLAYER_SIZE, player.x));
     player.y = Math.max(0, Math.min(WORLD_HEIGHT - PLAYER_SIZE, player.y));
+    
+    // --- Colisión con Cofres ---
+    for (const cid in state.chests) {
+      const chest = state.chests[cid];
+      const dx = (player.x + PLAYER_SIZE/2) - chest.x;
+      const dy = (player.y + PLAYER_SIZE/2) - chest.y;
+      const dist = Math.sqrt(dx*dx + dy*dy);
+      
+      if (dist < 30) {
+        // Choca con cofre
+        const nx = dx / dist;
+        const ny = dy / dist;
+        player.x += nx * 10; // Knockback al chocar
+        player.y += ny * 10;
+        
+        const now = Date.now();
+        if (!chest.lastHitBy[id] || now - chest.lastHitBy[id] > 500) {
+          chest.hp -= 1;
+          chest.lastHitBy[id] = now;
+          io.emit('notification', { message: '¡Golpeaste un cofre! (HP: ' + chest.hp + ')', type: 'info' });
+          
+          if (chest.hp <= 0) {
+            // Eliminar cofre y spawn loot
+            delete state.chests[cid];
+            io.emit('notification', { message: '¡Cofre abierto!', type: 'success' });
+            
+            // 1 a 3 items
+            const dropCount = 1 + Math.floor(Math.random() * 3);
+            for (let i = 0; i < dropCount; i++) {
+              const randItem = SHOP_ITEMS[Math.floor(Math.random() * SHOP_ITEMS.length)];
+              const dropId = 'drop_' + nextDropId++;
+              state.droppedItems[dropId] = {
+                id: dropId,
+                item: randItem,
+                x: chest.x + (Math.random() * 40 - 20),
+                y: chest.y + (Math.random() * 40 - 20)
+              };
+            }
+          }
+        }
+      }
+    }
+    
+    // --- Autoloot (Items en el piso) ---
+    for (const did in state.droppedItems) {
+      const drop = state.droppedItems[did];
+      const dx = (player.x + PLAYER_SIZE/2) - drop.x;
+      const dy = (player.y + PLAYER_SIZE/2) - drop.y;
+      const dist = Math.sqrt(dx*dx + dy*dy);
+      
+      if (dist < 25) {
+        // Recoger
+        const slot = drop.item.slot;
+        const currentItem = player.inventory[slot];
+        
+        if (!currentItem || drop.item.price > currentItem.price) {
+          // Equipar porque es mejor o está vacío
+          player.inventory[slot] = drop.item;
+          calcStats(player);
+          io.to(id).emit('notification', { message: 'Equipaste: ' + drop.item.name, type: 'success' });
+          io.to(id).emit('inventoryUpdate', { equipment: player.inventory, gold: player.gold });
+        } else {
+          // Convertir en oro
+          const goldVal = Math.floor(drop.item.price * 0.5);
+          player.gold += goldVal;
+          io.to(id).emit('notification', { message: 'Loot convertido en ' + goldVal + ' Oro', type: 'info' });
+          io.to(id).emit('inventoryUpdate', { equipment: player.inventory, gold: player.gold });
+        }
+        delete state.droppedItems[did];
+      }
+    }
   }
 
   // Fase 2: Colisiones (Combate Melee)

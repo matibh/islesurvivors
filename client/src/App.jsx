@@ -225,6 +225,44 @@ export default function App() {
         }
       }
 
+      // 2.5 Dibujar Cofres y Loot en el suelo
+      ctx.textAlign = 'center';
+      
+      const ITEM_EMOJIS = {
+        weapon: '⚔️',
+        helmet: '⛑️',
+        chestplate: '🛡️',
+        ring: '💍'
+      };
+
+      if (serverWorld.chests) {
+        ctx.font = '24px Arial';
+        for (const cid in serverWorld.chests) {
+          const chest = serverWorld.chests[cid];
+          let offsetX = 0;
+          let offsetY = 0;
+          // Efecto de daño si fue golpeado recientemente (últimos 150ms)
+          if (myId && chest.lastHitBy && chest.lastHitBy[myId]) {
+             if (Date.now() - chest.lastHitBy[myId] < 150) {
+               offsetX = (Math.random() - 0.5) * 4;
+               offsetY = (Math.random() - 0.5) * 4;
+             }
+          }
+          ctx.fillText('🧰', chest.x + offsetX, chest.y + 8 + offsetY);
+        }
+      }
+
+      if (serverWorld.droppedItems) {
+        ctx.font = '18px Arial';
+        for (const did in serverWorld.droppedItems) {
+          const drop = serverWorld.droppedItems[did];
+          const emoji = ITEM_EMOJIS[drop.item.slot] || '📦';
+          // Animación flotante simple
+          const floatY = Math.sin(Date.now() / 200 + drop.x) * 3;
+          ctx.fillText(emoji, drop.x, drop.y + 6 + floatY);
+        }
+      }
+
       if (targetPos) updateTargetInput();
 
       // 3. Dibujar jugadores
