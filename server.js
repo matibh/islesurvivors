@@ -376,8 +376,9 @@ function spawnGhost(id) {
     maxHp: 20,
     attack: 2,
     defense: 0,
-    speed: 1.8,
-    chaseSpeed: 3.5,
+    speed: 2.8,
+    chaseSpeed: 6.2,
+    chaseRange: 240,
     goldDrop: 25,
     expDrop: 50,
     alive: true,
@@ -945,8 +946,9 @@ setInterval(() => {
     }
 
     let moving = false;
+    const chaseRange = mob.chaseRange || SLIME_CHASE_RANGE;
 
-    if (closestPlayer && closestDist < SLIME_CHASE_RANGE) {
+    if (closestPlayer && closestDist < chaseRange) {
       // CHASE
       mob.state = 'chase';
       mob.targetPlayerId = closestPlayer.id;

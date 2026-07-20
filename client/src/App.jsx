@@ -459,7 +459,8 @@ export default function App() {
 
         ctx.strokeStyle = 'rgba(0, 100, 255, 0.4)';
         ctx.beginPath();
-        ctx.arc(mob.x + 10, mob.y + 10, 120, 0, Math.PI * 2); // detection radius
+        const drawRange = mob.chaseRange || 120;
+        ctx.arc(mob.x + 10, mob.y + 10, drawRange, 0, Math.PI * 2); // detection radius
         ctx.stroke();
 
         // HP bar
