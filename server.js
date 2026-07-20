@@ -166,27 +166,29 @@ function generateIsland() {
     }
 
     if (addChest) {
-      // Buscar tile de piso (6) mas cercano al centro de la habitacion
-      const cr = r + Math.floor(h/2);
-      const cc = c + Math.floor(w/2);
-      let chestR = cr, chestC = cc;
-      // Asegurarse que sea interior (no borde) y libre de escombros
-      if (worldMap[cr] && worldMap[cr][cc] !== 6) {
-        outer: for (let dy = 1; dy < h; dy++) {
-          for (let dx = 1; dx < w; dx++) {
-            if (worldMap[cr+dy] && worldMap[cr+dy][cc+dx] === 6) { chestR = cr+dy; chestC = cc+dx; break outer; }
-            if (worldMap[cr-dy] && worldMap[cr-dy][cc-dx] === 6) { chestR = cr-dy; chestC = cc-dx; break outer; }
+      // Recopilar TODOS los tiles de piso (6) válidos dentro de la estructura
+      let validTiles = [];
+      for (let y = 1; y < h-1; y++) {
+        for (let x = 1; x < w-1; x++) {
+          if (r+y < ROWS && c+x < COLS && worldMap[r+y][c+x] === 6) {
+            validTiles.push({ ry: r+y, cx: c+x });
           }
         }
       }
-      const chestId = 'chest_' + nextChestId++;
-      state.chests[chestId] = {
-        id: chestId,
-        x: chestC * TILE_SIZE + TILE_SIZE / 2,
-        y: chestR * TILE_SIZE + TILE_SIZE / 2,
-        hp: 3,
-        lastHitBy: {}
-      };
+      
+      // Si por algun motivo no hay piso adentro, no poner cofre
+      if (validTiles.length > 0) {
+        // Elegir un tile válido al azar
+        const chosen = validTiles[Math.floor(Math.random() * validTiles.length)];
+        const chestId = 'chest_' + nextChestId++;
+        state.chests[chestId] = {
+          id: chestId,
+          x: chosen.cx * TILE_SIZE + TILE_SIZE / 2,
+          y: chosen.ry * TILE_SIZE + TILE_SIZE / 2,
+          hp: 3,
+          lastHitBy: {}
+        };
+      }
     }
     return { r, c, w, h };
   }
