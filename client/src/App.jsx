@@ -342,7 +342,8 @@ export default function App() {
 
         // Player body
         if (playerImgReady) {
-          const row = DIRECTION_ROW[sPlayer.direction || 'down'] ?? 0;
+          const PLAYER_DIRECTION_ROW = { down: 0, up: 1, left: 2, right: 3 };
+          const row = PLAYER_DIRECTION_ROW[sPlayer.direction || 'down'] ?? 0;
           const col = sPlayer.frame || 0; // 0 = idle, 1-3 = walk frames
           const FRAME_SIZE = 32; // 128px / 4 frames = 32px each
           
