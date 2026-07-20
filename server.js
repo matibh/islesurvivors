@@ -241,9 +241,6 @@ function generateIsland() {
       }
     }
   }
-
-    }
-  }
 }
 
 generateIsland();
