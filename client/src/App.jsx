@@ -27,6 +27,8 @@ export default function App() {
   const [chatMessages, setChatMessages] = useState([]);
   const [chatInput, setChatInput] = useState('');
   const [chatFocused, setChatFocused] = useState(false);
+  const [showChatMsgs, setShowChatMsgs] = useState(false);
+  const chatHideTimer = useRef(null);
   const chatEndRef = useRef(null);
 
   const addNotification = (message, type = 'info') => {
@@ -122,6 +124,11 @@ export default function App() {
         const next = [...prev, msg];
         return next.slice(-20);
       });
+      setShowChatMsgs(true);
+      clearTimeout(chatHideTimer.current);
+      chatHideTimer.current = setTimeout(() => {
+        setShowChatMsgs(false);
+      }, 7000);
     });
 
     // --- Keyboard controls ---
@@ -138,9 +145,29 @@ export default function App() {
       socket.emit('input', inputs);
     };
     const handleKey = (e, isDown) => {
-      if (keys.hasOwnProperty(e.key)) { keys[e.key] = isDown; updateInputsFromKeys(); }
+      const key = e.key.toLowerCase();
+      // Si el usuario está escribiendo en el chat, ignorar las teclas de movimiento
+      if (document.activeElement && document.activeElement.tagName === 'INPUT') {
+        return;
+      }
+      if (keys.hasOwnProperty(key)) { keys[key] = isDown; updateInputsFromKeys(); }
     };
-    const onKeyDown = (e) => handleKey(e, true);
+    const onKeyDown = (e) => {
+      const isInputFocused = document.activeElement && document.activeElement.tagName === 'INPUT';
+      if (!isInputFocused && e.key.toLowerCase() === 't') {
+        e.preventDefault(); // Evitar que la 't' se escriba en el chat
+        // Frenar jugador inmediatamente
+        keys.w = keys.a = keys.s = keys.d = keys.ArrowUp = keys.ArrowDown = keys.ArrowLeft = keys.ArrowRight = false;
+        updateInputsFromKeys();
+        
+        document.getElementById('chat-input')?.focus();
+        setShowChatMsgs(true);
+        clearTimeout(chatHideTimer.current);
+        chatHideTimer.current = setTimeout(() => setShowChatMsgs(false), 7000);
+        return;
+      }
+      handleKey(e, true);
+    };
     const onKeyUp = (e) => handleKey(e, false);
     window.addEventListener('keydown', onKeyDown);
     window.addEventListener('keyup', onKeyUp);
@@ -753,8 +780,11 @@ export default function App() {
           display: 'flex', flexDirection: 'column', gap: 2,
           marginBottom: 4,
           padding: '4px 6px',
-          background: 'rgba(0,0,0,0.45)',
+          background: (showChatMsgs || chatFocused) ? 'rgba(0,0,0,0.45)' : 'transparent',
           borderRadius: 6,
+          opacity: (showChatMsgs || chatFocused) ? 1 : 0,
+          transition: 'opacity 0.3s ease',
+          pointerEvents: (showChatMsgs || chatFocused) ? 'auto' : 'none'
         }} ref={chatEndRef}>
           {chatMessages.map((m, i) => (
             <div key={i} style={{ fontSize: 12, color: '#e2e8f0', lineHeight: '1.4' }}>
@@ -764,23 +794,29 @@ export default function App() {
           ))}
         </div>
         {/* Input */}
-        <div style={{ display: 'flex', gap: 4 }}>
+        <div style={{ display: 'flex', gap: 4, opacity: chatFocused ? 1 : 0.6, transition: 'opacity 0.2s ease' }}>
           <input
             id="chat-input"
             type="text"
             placeholder="Presioná T para chatear..."
             value={chatInput}
-            onFocus={() => setChatFocused(true)}
-            onBlur={() => setChatFocused(false)}
+            onFocus={() => {
+              setChatFocused(true);
+              setShowChatMsgs(true);
+              clearTimeout(chatHideTimer.current);
+            }}
+            onBlur={() => {
+              setChatFocused(false);
+              chatHideTimer.current = setTimeout(() => setShowChatMsgs(false), 7000);
+            }}
             onChange={e => setChatInput(e.target.value)}
             onKeyDown={e => {
               if (e.key === 'Enter' && chatInput.trim()) {
                 socketRef.current?.emit('chat', { text: chatInput.trim() });
                 setChatInput('');
                 e.target.blur();
-                setChatFocused(false);
               }
-              if (e.key === 'Escape') { e.target.blur(); setChatFocused(false); }
+              if (e.key === 'Escape') { e.target.blur(); }
             }}
             style={{
               flex: 1, padding: '4px 8px', borderRadius: 5,
@@ -794,7 +830,7 @@ export default function App() {
               if (chatInput.trim()) {
                 socketRef.current?.emit('chat', { text: chatInput.trim() });
                 setChatInput('');
-                setChatFocused(false);
+                document.getElementById('chat-input')?.blur();
               }
             }}
             style={{
