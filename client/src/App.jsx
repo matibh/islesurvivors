@@ -249,6 +249,13 @@ export default function App() {
              }
           }
           ctx.fillText('🧰', chest.x + offsetX, chest.y + 8 + offsetY);
+          
+          // Debug Hitbox (Circulo Rojo)
+          ctx.beginPath();
+          ctx.strokeStyle = 'red';
+          ctx.lineWidth = 1;
+          ctx.arc(chest.x + offsetX, chest.y + offsetY, 18, 0, Math.PI * 2);
+          ctx.stroke();
         }
       }
 

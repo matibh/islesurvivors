@@ -447,7 +447,7 @@ setInterval(() => {
       const dy = (player.y + PLAYER_SIZE/2) - chest.y;
       const dist = Math.sqrt(dx*dx + dy*dy);
       
-      if (dist < 30) {
+      if (dist < 18) {
         // Choca con cofre
         const nx = dx / dist;
         const ny = dy / dist;
