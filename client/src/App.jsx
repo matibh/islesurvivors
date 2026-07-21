@@ -195,6 +195,12 @@ export default function App() {
     let playerImgReady = false;
     playerImg.onload = () => { playerImgReady = true; };
 
+    // Load chest sprite
+    const chestImg = new Image();
+    chestImg.src = '/sprites/chest.png';
+    let chestImgReady = false;
+    chestImg.onload = () => { chestImgReady = true; };
+
     // Spritesheet: 4 rows x 4 cols, 25x25px each (total 100x100)
     // Fila 0 = S (abajo), Fila 1 = W (arriba), Fila 2 = Derecha, Fila 3 = Izquierda
     const DIRECTION_ROW = { down: 0, up: 1, right: 2, left: 3 };
@@ -487,7 +493,11 @@ export default function App() {
                offsetY = (Math.random() - 0.5) * 4;
              }
           }
-          ctx.fillText('🧰', chest.x + offsetX, chest.y + 8 + offsetY);
+          if (chestImgReady) {
+            ctx.drawImage(chestImg, chest.x - 12 + offsetX, chest.y - 12 + offsetY, 24, 24);
+          } else {
+            ctx.fillText('🧰', chest.x + offsetX, chest.y + 8 + offsetY);
+          }
           
           // Debug Hitbox (Cuadrado Rojo)
           ctx.beginPath();
