@@ -690,8 +690,15 @@ io.on('connection', async (socket) => {
           exp:       charData.exp,
           expToNext: charData.exp_to_next,
           gold:      charData.gold,
-          statsBase: charData.stats_base,
-          equipment: charData.equipment,
+          statsBase: charData.stats_base || {
+            maxHp: charData.base_max_hp || 100,
+            attack: charData.base_attack || 5,
+            defense: charData.base_defense || 0,
+            speed: charData.base_speed || 4.5,
+            critChance: charData.base_crit_chance || 0.05,
+            critDamage: charData.base_crit_damage || 1.5
+          },
+          equipment: charData.equipment || { weapon: null, helmet: null, chestplate: null, ring1: null, ring2: null },
           kills:     charData.kills || 0,
           score:     charData.score || 0,
           name:      charData.name,
