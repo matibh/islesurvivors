@@ -489,8 +489,8 @@ export default function App() {
           // Efecto de daño si fue golpeado recientemente (últimos 200ms)
           if (myId && chest.lastHitBy && chest.lastHitBy[myId]) {
              if (Date.now() - chest.lastHitBy[myId] < 200) {
-               offsetX = (Math.random() - 0.5) * 6;
-               offsetY = (Math.random() - 0.5) * 6;
+               offsetX = (Math.random() - 0.5) * 4;
+               offsetY = (Math.random() - 0.5) * 4;
              }
           }
           if (chestImgReady) {
