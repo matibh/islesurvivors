@@ -1434,12 +1434,20 @@ setInterval(() => {
           let coinIndex = 0;
 
           while (remainingGold > 0) {
+            // Buscar posición caminable para la moneda (reintentar hasta 10 veces)
             let goldX = mob.x;
             let goldY = mob.y;
-            const angle = Math.random() * Math.PI * 2;
-            const dist = 15 + Math.random() * 25;
-            goldX = mob.x + Math.cos(angle) * dist;
-            goldY = mob.y + Math.sin(angle) * dist;
+            for (let tries = 0; tries < 10; tries++) {
+              const angle = Math.random() * Math.PI * 2;
+              const dist = 15 + Math.random() * 25;
+              const tx = mob.x + Math.cos(angle) * dist;
+              const ty = mob.y + Math.sin(angle) * dist;
+              if (isWalkable(tx, ty, 10)) {
+                goldX = tx;
+                goldY = ty;
+                break;
+              }
+            }
 
             // Cada moneda vale un número aleatorio (ej. 5 a 11)
             let coinAmount = 5 + Math.floor(Math.random() * 7);
