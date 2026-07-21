@@ -505,7 +505,9 @@ export default function App() {
           const drop = serverWorld.droppedItems[did];
           const emoji = ITEM_EMOJIS[drop.item.slot] || '📦';
           
-          const age = Date.now() - (drop.spawnTime || Date.now());
+          const timeDiff = Date.now() - (drop.spawnTime || Date.now());
+          if (timeDiff < 0) continue; // No dibujar hasta que sea el momento de spawn (para drops con delay)
+          const age = timeDiff;
           let renderX = drop.x;
           let renderY = drop.y;
           let scale = 1;
