@@ -1428,11 +1428,12 @@ setInterval(() => {
           mob.hp = 0;
           const mobName = mob.type === 'ghost' ? 'fantasma' : 'slime';
           // Drop de oro en el piso con pequeña animación (varias monedas)
-          let totalGold = mob.goldDrop;
-          const numCoins = Math.max(2, Math.min(4, Math.floor(totalGold / 5))); // 2 a 4 monedas
+          // Total de oro random (Slime ~10-22, Fantasma ~25-37)
+          let totalGold = mob.goldDrop + Math.floor(Math.random() * 13);
           let remainingGold = totalGold;
+          let coinIndex = 0;
 
-          for (let i = 0; i < numCoins; i++) {
+          while (remainingGold > 0) {
             let goldX = mob.x;
             let goldY = mob.y;
             const angle = Math.random() * Math.PI * 2;
@@ -1440,20 +1441,20 @@ setInterval(() => {
             goldX = mob.x + Math.cos(angle) * dist;
             goldY = mob.y + Math.sin(angle) * dist;
 
-            let coinAmount = Math.floor(totalGold / numCoins);
-            if (i === numCoins - 1) coinAmount = remainingGold; // la última se lleva el resto
+            // Cada moneda vale un número aleatorio (ej. 5 a 11)
+            let coinAmount = 5 + Math.floor(Math.random() * 7);
+            if (coinAmount > remainingGold) coinAmount = remainingGold;
             remainingGold -= coinAmount;
 
-            if (coinAmount > 0) {
-              const goldDropId = 'drop_' + nextDropId++;
-              state.droppedItems[goldDropId] = {
-                id: goldDropId,
-                item: { slot: 'gold', amount: coinAmount },
-                x: goldX, y: goldY,
-                spawnX: mob.x, spawnY: mob.y,
-                spawnTime: Date.now() + (i * 100) // ligero delay para que salten espaciadas
-              };
-            }
+            const goldDropId = 'drop_' + nextDropId++;
+            state.droppedItems[goldDropId] = {
+              id: goldDropId,
+              item: { slot: 'gold', amount: coinAmount },
+              x: goldX, y: goldY,
+              spawnX: mob.x, spawnY: mob.y,
+              spawnTime: Date.now() + (coinIndex * 100) // delay para que salten espaciadas
+            };
+            coinIndex++;
           }
 
           // Recompensar al jugador con XP si sigue vivo
