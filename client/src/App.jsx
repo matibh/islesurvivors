@@ -147,6 +147,7 @@ export default function App() {
   const [showHelp, setShowHelp] = useState(false);
   const chatHideTimer = useRef(null);
   const chatEndRef = useRef(null);
+  const floatingTextsRef = useRef([]);
 
   const addNotification = (message, type = 'info') => {
     const id = Date.now() + Math.random();
@@ -267,6 +268,10 @@ export default function App() {
       alert('Error: ' + msg);
       setGamePhase('characters');
       setIsConnected(false);
+    });
+
+    socket.on('floatingText', (data) => {
+      floatingTextsRef.current.push({ ...data, life: 1.0 });
     });
 
     socket.on('world', (world) => {
@@ -774,6 +779,31 @@ export default function App() {
         ctx.fillText('MAPA', mx + 3, my - 3);
       }
       // ────────────────────────────────
+
+      // Floating Texts
+      for (let i = floatingTextsRef.current.length - 1; i >= 0; i--) {
+        const ft = floatingTextsRef.current[i];
+        ft.life -= 0.015;
+        ft.y -= 0.5;
+        
+        if (ft.life <= 0) {
+          floatingTextsRef.current.splice(i, 1);
+          continue;
+        }
+        
+        const sx = ft.x - cameraX;
+        const sy = ft.y - cameraY;
+        
+        ctx.fillStyle = ft.color || '#ffffff';
+        ctx.globalAlpha = Math.max(0, ft.life);
+        ctx.font = 'bold 16px Arial';
+        ctx.textAlign = 'center';
+        ctx.strokeStyle = '#000';
+        ctx.lineWidth = 2;
+        ctx.strokeText(ft.text, sx, sy);
+        ctx.fillText(ft.text, sx, sy);
+      }
+      ctx.globalAlpha = 1.0;
 
       // Death overlay
       if (Date.now() < deadUntil) {

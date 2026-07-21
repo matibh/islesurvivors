@@ -980,11 +980,9 @@ setInterval(() => {
         const now = Date.now();
         // Sin cooldown para abrir rápido
         chest.hp -= 1;
-        io.to(id).emit('notification', { message: '¡Golpeaste un cofre! (HP: ' + chest.hp + ')', type: 'info' });
         
         if (chest.hp <= 0) {
           delete state.chests[cid];
-          io.to(id).emit('notification', { message: '¡Cofre abierto! 🎁', type: 'success' });
           
           const dropCount = 1 + Math.floor(Math.random() * 3);
           
@@ -1433,7 +1431,9 @@ setInterval(() => {
           if (state.players[pid]) {
             state.players[pid].gold += mob.goldDrop;
             syncInventory(pid);
-            io.to(pid).emit('notification', { message: `⚔️ ¡Mataste un ${mobName}! +${mob.goldDrop}g`, type: 'success' });
+            io.to(pid).emit('notification', { message: `⚔️ ¡Mataste un ${mobName}!`, type: 'success' });
+            io.to(pid).emit('floatingText', { x: mob.x, y: mob.y, text: `+${mob.expDrop} XP`, color: '#a855f7' });
+            io.to(pid).emit('floatingText', { x: mob.x, y: mob.y + 15, text: `+${mob.goldDrop} Oro`, color: '#fbbf24' });
             addExp(pid, mob.expDrop);
           }
           // Respawn del mob
