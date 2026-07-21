@@ -60,6 +60,39 @@ let nextDropId = 1;
 const respawnTimers = {};
 const mobRespawnTimers = {};
 
+// --- SPATIAL HASH GRID (Optimización de colisiones O(1)) ---
+// Divide el mapa en celdas. Cada entidad solo checa colisión contra
+// las entidades dentro de su misma celda. Elimina el loop O(N²).
+const GRID_CELL_SIZE = 80; // px. Debe ser >= al objeto más grande
+class SpatialHashGrid {
+  constructor() { this.cells = new Map(); }
+  clear() { this.cells.clear(); }
+  _key(x, y) {
+    const cx = Math.floor(x / GRID_CELL_SIZE);
+    const cy = Math.floor(y / GRID_CELL_SIZE);
+    return `${cx},${cy}`;
+  }
+  insert(entity, x, y) {
+    const key = this._key(x, y);
+    if (!this.cells.has(key)) this.cells.set(key, []);
+    this.cells.get(key).push(entity);
+  }
+  query(x, y) {
+    // Retorna entidades en la celda y las 8 celdas vecinas
+    const results = [];
+    const cx = Math.floor(x / GRID_CELL_SIZE);
+    const cy = Math.floor(y / GRID_CELL_SIZE);
+    for (let dx = -1; dx <= 1; dx++) {
+      for (let dy = -1; dy <= 1; dy++) {
+        const key = `${cx + dx},${cy + dy}`;
+        if (this.cells.has(key)) results.push(...this.cells.get(key));
+      }
+    }
+    return results;
+  }
+}
+const spatialGrid = new SpatialHashGrid();
+
 // --- MOB CONSTANTS ---
 const MOB_SIZE = 14;
 const SLIME_CHASE_RANGE = 120;
@@ -830,16 +863,43 @@ io.on('connection', async (socket) => {
   });
 });
 
-// Auto-guardado cada 30 segundos
-setInterval(async () => {
+// --- GUARDADO ESCALONADO (Evita picos en la BD con muchos jugadores) ---
+// En lugar de guardar todos a la vez cada 30s, guarda 1 jugador por segundo
+// en una cola rotatoria. Cada jugador se guarda ~cada 30s igualmente.
+const saveQueue = [];
+let saveQueueIndex = 0;
+
+// Rellenar la cola cada 30 segundos con los jugadores actuales
+setInterval(() => {
   const ids = Object.keys(state.players);
-  for (const id of ids) {
+  // Reemplazar la cola con los jugadores actuales
+  saveQueue.length = 0;
+  saveQueue.push(...ids);
+  saveQueueIndex = 0;
+}, 30000);
+
+// Procesar 1 jugador por segundo de la cola
+setInterval(async () => {
+  if (saveQueue.length === 0) return;
+  const id = saveQueue[saveQueueIndex % saveQueue.length];
+  saveQueueIndex++;
+  if (id && state.players[id]) {
     await saveCharacter(id);
   }
-}, 30000);
+}, 1000);
 
 setInterval(() => {
   const playerIds = Object.keys(state.players);
+
+  // --- Poblar el Spatial Hash Grid al inicio de cada tick ---
+  spatialGrid.clear();
+  for (const id of playerIds) {
+    const p = state.players[id];
+    if (p) spatialGrid.insert({ type: 'player', id }, p.x, p.y);
+  }
+  for (const mob of state.mobs) {
+    if (mob.alive) spatialGrid.insert({ type: 'mob', mob }, mob.x, mob.y);
+  }
 
   // Fase 1: Movimiento con slow por paredes y proximidad
   for (let id of playerIds) {

@@ -171,6 +171,8 @@ export default function App() {
     let targetPos = null;
     let deadUntil = 0;
     let worldMap = null;
+    let mapCanvas = null;
+    let mapCtx = null;
     const TILE_SIZE = 40;
 
     // Load slime sprite
@@ -197,7 +199,68 @@ export default function App() {
 
     socket.on('connect', () => setIsConnected(true));
     socket.on('disconnect', () => setIsConnected(false));
-    socket.on('initMap', (map) => { worldMap = map; });
+    socket.on('initMap', (map) => {
+      worldMap = map;
+      // Pre-render the entire map to an offscreen canvas for massive FPS boost
+      const ROWS = map.length;
+      const COLS = map[0].length;
+      mapCanvas = document.createElement('canvas');
+      mapCanvas.width = COLS * TILE_SIZE;
+      mapCanvas.height = ROWS * TILE_SIZE;
+      mapCtx = mapCanvas.getContext('2d');
+      
+      for (let r = 0; r < ROWS; r++) {
+        for (let c = 0; c < COLS; c++) {
+          const tile = map[r][c];
+          if (tile === 0) {
+            mapCtx.fillStyle = '#0d2c4c'; // Agua
+            mapCtx.fillRect(c * TILE_SIZE, r * TILE_SIZE, TILE_SIZE, TILE_SIZE);
+            continue;
+          }
+          const tx = c * TILE_SIZE;
+          const ty = r * TILE_SIZE;
+          
+          switch(tile) {
+            case 1: // Pasto
+              mapCtx.fillStyle = (c + r) % 2 === 0 ? '#22c55e' : '#20b55a';
+              mapCtx.fillRect(tx, ty, TILE_SIZE, TILE_SIZE);
+              break;
+            case 2: // Arena
+              mapCtx.fillStyle = '#fde047';
+              mapCtx.fillRect(tx, ty, TILE_SIZE, TILE_SIZE);
+              break;
+            case 3: // Roca
+              mapCtx.fillStyle = '#4b5563';
+              mapCtx.fillRect(tx, ty, TILE_SIZE, TILE_SIZE);
+              mapCtx.fillStyle = '#374151';
+              mapCtx.fillRect(tx+2, ty+2, TILE_SIZE-4, TILE_SIZE-4);
+              break;
+            case 4: // Puente
+              mapCtx.fillStyle = '#92400e';
+              mapCtx.fillRect(tx, ty, TILE_SIZE, TILE_SIZE);
+              mapCtx.fillStyle = '#7c3410';
+              mapCtx.fillRect(tx, ty + 14, TILE_SIZE, 3);
+              mapCtx.fillRect(tx, ty + 24, TILE_SIZE, 3);
+              break;
+            case 5: // Pared cabaña
+              mapCtx.fillStyle = '#3f3f46';
+              mapCtx.fillRect(tx, ty, TILE_SIZE, TILE_SIZE);
+              mapCtx.fillStyle = '#52525b';
+              mapCtx.fillRect(tx+1, ty+1, TILE_SIZE-2, TILE_SIZE-2);
+              mapCtx.fillStyle = '#3f3f46';
+              mapCtx.fillRect(tx+4, ty+4, TILE_SIZE-8, TILE_SIZE-8);
+              break;
+            case 6: // Piso cabaña
+              mapCtx.fillStyle = '#78716c';
+              mapCtx.fillRect(tx, ty, TILE_SIZE, TILE_SIZE);
+              mapCtx.strokeStyle = '#57534e';
+              mapCtx.lineWidth = 0.5;
+              mapCtx.strokeRect(tx+1, ty+1, TILE_SIZE-2, TILE_SIZE-2);
+              break;
+          }
+        }
+      }
+    });
     socket.on('yourId', (id) => { myId = id; });
     socket.on('authError', (msg) => {
       alert('Error: ' + msg);
@@ -384,60 +447,13 @@ export default function App() {
       ctx.save();
       ctx.translate(-cameraX, -cameraY);
 
-      if (worldMap) {
-        const startC = Math.max(0, Math.floor(cameraX / TILE_SIZE));
-        const startR = Math.max(0, Math.floor(cameraY / TILE_SIZE));
-        const endC = Math.min(worldMap[0].length - 1, Math.floor((cameraX + canvas.width) / TILE_SIZE));
-        const endR = Math.min(worldMap.length - 1, Math.floor((cameraY + canvas.height) / TILE_SIZE));
-
-        for (let r = startR; r <= endR; r++) {
-          for (let c = startC; c <= endC; c++) {
-            const tile = worldMap[r][c];
-            if (tile === 0) continue;
-            
-            const tx = c * TILE_SIZE;
-            const ty = r * TILE_SIZE;
-            
-            switch(tile) {
-              case 1: // Pasto - con variación sutil
-                ctx.fillStyle = (c + r) % 2 === 0 ? '#22c55e' : '#20b55a';
-                ctx.fillRect(tx, ty, TILE_SIZE, TILE_SIZE);
-                break;
-              case 2: // Arena
-                ctx.fillStyle = '#fde047';
-                ctx.fillRect(tx, ty, TILE_SIZE, TILE_SIZE);
-                break;
-              case 3: // Roca
-                ctx.fillStyle = '#4b5563';
-                ctx.fillRect(tx, ty, TILE_SIZE, TILE_SIZE);
-                ctx.fillStyle = '#374151';
-                ctx.fillRect(tx+2, ty+2, TILE_SIZE-4, TILE_SIZE-4);
-                break;
-              case 4: // Puente
-                ctx.fillStyle = '#92400e';
-                ctx.fillRect(tx, ty, TILE_SIZE, TILE_SIZE);
-                ctx.fillStyle = '#7c3410';
-                ctx.fillRect(tx, ty + 14, TILE_SIZE, 3);
-                ctx.fillRect(tx, ty + 24, TILE_SIZE, 3);
-                break;
-              case 5: // Pared cabaña/ruina - con borde interno
-                ctx.fillStyle = '#3f3f46';
-                ctx.fillRect(tx, ty, TILE_SIZE, TILE_SIZE);
-                ctx.fillStyle = '#52525b';
-                ctx.fillRect(tx+1, ty+1, TILE_SIZE-2, TILE_SIZE-2);
-                ctx.fillStyle = '#3f3f46';
-                ctx.fillRect(tx+4, ty+4, TILE_SIZE-8, TILE_SIZE-8);
-                break;
-              case 6: // Piso cabaña - con juntas entre losetas
-                ctx.fillStyle = '#78716c';
-                ctx.fillRect(tx, ty, TILE_SIZE, TILE_SIZE);
-                ctx.strokeStyle = '#57534e';
-                ctx.lineWidth = 0.5;
-                ctx.strokeRect(tx+1, ty+1, TILE_SIZE-2, TILE_SIZE-2);
-                break;
-            }
-          }
-        }
+      // 3. Dibujar mapa usando el canvas pre-renderizado (BOOST DE FPS MASIVO)
+      if (mapCanvas) {
+        ctx.drawImage(
+          mapCanvas,
+          cameraX, cameraY, canvas.width, canvas.height, // fuente: recorte visible del mapa
+          cameraX, cameraY, canvas.width, canvas.height  // destino: mismo lugar en pantalla
+        );
       }
 
       // 2.5 Dibujar Cofres y Loot en el suelo
