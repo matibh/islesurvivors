@@ -574,8 +574,13 @@ app.post('/api/register', async (req, res) => {
     return res.status(400).json({ error: error.message });
   }
 
-  // Login inmediato para obtener token
-  const { data: session, error: loginErr } = await supabase.auth.signInWithPassword({
+  // Login inmediato para obtener token (usando cliente temporal para no romper service_role global)
+  const tempClient = createClient(
+    process.env.SUPABASE_URL || '',
+    process.env.SUPABASE_SERVICE_ROLE_KEY || process.env.SUPABASE_SERVICE_KEY || '',
+    { auth: { persistSession: false, autoRefreshToken: false } }
+  );
+  const { data: session, error: loginErr } = await tempClient.auth.signInWithPassword({
     email: fakeEmail, password
   });
   if (loginErr) return res.status(500).json({ error: loginErr.message });
@@ -594,7 +599,13 @@ app.post('/api/login', async (req, res) => {
     return res.status(400).json({ error: 'username y password requeridos' });
 
   const fakeEmail = `${username.toLowerCase().replace(/[^a-z0-9]/g,'_')}@islesurvivors.game`;
-  const { data, error } = await supabase.auth.signInWithPassword({
+  
+  const tempClient = createClient(
+    process.env.SUPABASE_URL || '',
+    process.env.SUPABASE_SERVICE_ROLE_KEY || process.env.SUPABASE_SERVICE_KEY || '',
+    { auth: { persistSession: false, autoRefreshToken: false } }
+  );
+  const { data, error } = await tempClient.auth.signInWithPassword({
     email: fakeEmail, password
   });
   if (error) return res.status(401).json({ error: 'Usuario o contraseña incorrectos' });
