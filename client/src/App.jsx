@@ -50,6 +50,13 @@ export default function App() {
       const r = await fetch(`${API}/api/characters`, {
         headers: { Authorization: `Bearer ${token}` }
       });
+      if (!r.ok) {
+        if (r.status === 401) {
+          alert('Tu sesión ha expirado. Por favor, vuelve a iniciar sesión.');
+          logout();
+        }
+        return;
+      }
       const data = await r.json();
       if (Array.isArray(data)) setCharacters(data);
     } catch {} finally {
