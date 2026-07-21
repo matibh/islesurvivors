@@ -486,11 +486,11 @@ export default function App() {
           const chest = serverWorld.chests[cid];
           let offsetX = 0;
           let offsetY = 0;
-          // Efecto de daño si fue golpeado recientemente (últimos 150ms)
+          // Efecto de daño si fue golpeado recientemente (últimos 250ms)
           if (myId && chest.lastHitBy && chest.lastHitBy[myId]) {
-             if (Date.now() - chest.lastHitBy[myId] < 150) {
-               offsetX = (Math.random() - 0.5) * 4;
-               offsetY = (Math.random() - 0.5) * 4;
+             if (Date.now() - chest.lastHitBy[myId] < 250) {
+               offsetX = (Math.random() - 0.5) * 10;
+               offsetY = (Math.random() - 0.5) * 10;
              }
           }
           if (chestImgReady) {
