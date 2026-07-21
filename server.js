@@ -497,8 +497,6 @@ function addExp(socketId, amount) {
     player.hp = player.statsTotal.maxHp; 
     io.to(socketId).emit('levelUp', { level: player.level, newStats: player.statsTotal });
     io.emit('notification', { message: `⬆️ ¡${player.name || socketId.substring(0,4)} subió al nivel ${player.level}!`, type: 'levelup' });
-  } else {
-    io.to(socketId).emit('notification', { message: `+${amount} EXP`, type: 'info' });
   }
 }
 
@@ -1120,7 +1118,7 @@ setInterval(() => {
         
         if (slot === 'gold') {
           player.gold += drop.item.amount;
-          io.to(id).emit('notification', { message: '¡Recogiste ' + drop.item.amount + ' Oro! 💰', type: 'success' });
+          io.to(id).emit('floatingText', { x: player.x, y: player.y - 20, text: `+${drop.item.amount} 🪙`, color: '#fbbf24' });
           io.to(id).emit('inventoryUpdate', { equipment: player.equipment, gold: player.gold });
         } else {
           // Manejar rings: el slot del item es 'ring', pero el equipo tiene ring1/ring2
