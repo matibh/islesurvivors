@@ -471,7 +471,7 @@ export default function App() {
         helmet: '⛑️',
         chestplate: '🛡️',
         ring: '💍',
-        gold: '💰'
+        gold: '🪙'
       };
 
       if (serverWorld.chests) {

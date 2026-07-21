@@ -1427,12 +1427,26 @@ setInterval(() => {
           mob.alive = false;
           mob.hp = 0;
           const mobName = mob.type === 'ghost' ? 'fantasma' : 'slime';
-          // Recompensar al jugador si sigue vivo
+          // Drop de oro en el piso con pequeña animación
+          let goldX = mob.x;
+          let goldY = mob.y;
+          const angle = Math.random() * Math.PI * 2;
+          const dist = 20 + Math.random() * 20;
+          goldX = mob.x + Math.cos(angle) * dist;
+          goldY = mob.y + Math.sin(angle) * dist;
+
+          const goldDropId = 'drop_' + nextDropId++;
+          state.droppedItems[goldDropId] = {
+            id: goldDropId,
+            item: { slot: 'gold', amount: mob.goldDrop },
+            x: goldX, y: goldY,
+            spawnX: mob.x, spawnY: mob.y,
+            spawnTime: Date.now()
+          };
+
+          // Recompensar al jugador con XP si sigue vivo
           if (state.players[pid]) {
-            state.players[pid].gold += mob.goldDrop;
-            syncInventory(pid);
             io.to(pid).emit('floatingText', { x: mob.x, y: mob.y, text: `+${mob.expDrop} XP`, color: '#a855f7' });
-            io.to(pid).emit('floatingText', { x: mob.x, y: mob.y + 15, text: `+${mob.goldDrop} 🪙`, color: '#fbbf24' });
             addExp(pid, mob.expDrop);
           }
           // Respawn del mob
