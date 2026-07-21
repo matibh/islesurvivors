@@ -796,10 +796,10 @@ export default function App() {
         
         ctx.fillStyle = ft.color || '#ffffff';
         ctx.globalAlpha = Math.max(0, ft.life);
-        ctx.font = 'bold 16px Arial';
+        ctx.font = 'bold 14px Arial';
         ctx.textAlign = 'center';
         ctx.strokeStyle = '#000';
-        ctx.lineWidth = 2;
+        ctx.lineWidth = 1.5;
         ctx.strokeText(ft.text, sx, sy);
         ctx.fillText(ft.text, sx, sy);
       }

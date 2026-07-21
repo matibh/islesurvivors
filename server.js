@@ -1148,7 +1148,7 @@ setInterval(() => {
           } else {
             const goldVal = Math.floor(drop.item.price * 0.5);
             player.gold += goldVal;
-            io.to(id).emit('notification', { message: 'Loot convertido en ' + goldVal + ' Oro', type: 'info' });
+            io.to(id).emit('floatingText', { x: player.x, y: player.y - 20, text: `+${goldVal} 🪙`, color: '#fbbf24' });
             io.to(id).emit('inventoryUpdate', { equipment: player.equipment, gold: player.gold });
           }
         }
@@ -1202,7 +1202,9 @@ setInterval(() => {
           const goldGained = 10 + (victim.level * 3);
           
           killer.gold += goldGained;
-          io.to(killer.id).emit('notification', { message: `⚔️ ¡Mataste a ${victim.name || victim.id.substring(0,4)}! +${goldGained}g +${expGained}xp`, type: 'success' });
+          io.to(killer.id).emit('notification', { message: `⚔️ ¡Mataste a ${victim.name || victim.id.substring(0,4)}!`, type: 'success' });
+          io.to(killer.id).emit('floatingText', { x: victim.x, y: victim.y, text: `+${expGained} XP`, color: '#a855f7' });
+          io.to(killer.id).emit('floatingText', { x: victim.x, y: victim.y + 15, text: `+${goldGained} 🪙`, color: '#fbbf24' });
           syncInventory(killer.id);
           addExp(killer.id, expGained);
 
@@ -1431,9 +1433,8 @@ setInterval(() => {
           if (state.players[pid]) {
             state.players[pid].gold += mob.goldDrop;
             syncInventory(pid);
-            io.to(pid).emit('notification', { message: `⚔️ ¡Mataste un ${mobName}!`, type: 'success' });
             io.to(pid).emit('floatingText', { x: mob.x, y: mob.y, text: `+${mob.expDrop} XP`, color: '#a855f7' });
-            io.to(pid).emit('floatingText', { x: mob.x, y: mob.y + 15, text: `+${mob.goldDrop} Oro`, color: '#fbbf24' });
+            io.to(pid).emit('floatingText', { x: mob.x, y: mob.y + 15, text: `+${mob.goldDrop} 🪙`, color: '#fbbf24' });
             addExp(pid, mob.expDrop);
           }
           // Respawn del mob
