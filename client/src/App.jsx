@@ -486,17 +486,24 @@ export default function App() {
           const chest = serverWorld.chests[cid];
           let offsetX = 0;
           let offsetY = 0;
+          let rotation = 0;
           // Efecto de daño si fue golpeado recientemente (últimos 150ms)
           if (myId && chest.lastHitBy && chest.lastHitBy[myId]) {
              if (Date.now() - chest.lastHitBy[myId] < 150) {
                offsetX = (Math.random() - 0.5) * 4;
                offsetY = (Math.random() - 0.5) * 4;
+               rotation = (Math.random() - 0.5) * 0.5; // Rotación aleatoria al golpear
              }
           }
+
+          ctx.save();
+          ctx.translate(chest.x + offsetX, chest.y + offsetY);
+          if (rotation !== 0) ctx.rotate(rotation);
+
           if (chestImgReady) {
-            ctx.drawImage(chestImg, chest.x - 12 + offsetX, chest.y - 12 + offsetY, 24, 24);
+            ctx.drawImage(chestImg, -12, -12, 24, 24);
           } else {
-            ctx.fillText('🧰', chest.x + offsetX, chest.y + 8 + offsetY);
+            ctx.fillText('🧰', 0, 8);
           }
           
           // Debug Hitbox (Cuadrado Rojo)
@@ -504,8 +511,10 @@ export default function App() {
           ctx.strokeStyle = 'red';
           ctx.lineWidth = 1;
           const size = 12;
-          ctx.rect(chest.x + offsetX - size, chest.y + offsetY - size, size * 2, size * 2);
+          ctx.rect(-size, -size, size * 2, size * 2);
           ctx.stroke();
+
+          ctx.restore();
         }
       }
 
