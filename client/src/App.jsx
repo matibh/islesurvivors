@@ -219,6 +219,23 @@ export default function App() {
       if (typeof renderMapCanvas === 'function') renderMapCanvas();
     };
 
+    // Load dungeon floor sprites
+    const piso1Img = new Image();
+    piso1Img.src = '/sprites/piso1.png';
+    let piso1ImgReady = false;
+    piso1Img.onload = () => { 
+      piso1ImgReady = true; 
+      if (typeof renderMapCanvas === 'function') renderMapCanvas();
+    };
+
+    const piso2Img = new Image();
+    piso2Img.src = '/sprites/piso2.png';
+    let piso2ImgReady = false;
+    piso2Img.onload = () => { 
+      piso2ImgReady = true; 
+      if (typeof renderMapCanvas === 'function') renderMapCanvas();
+    };
+
     // Spritesheet: 4 rows x 4 cols, 25x25px each (total 100x100)
     // Fila 0 = S (abajo), Fila 1 = W (arriba), Fila 2 = Derecha, Fila 3 = Izquierda
     const DIRECTION_ROW = { down: 0, up: 1, right: 2, left: 3 };
@@ -292,11 +309,19 @@ export default function App() {
               mapCtx.fillRect(tx+4, ty+4, TILE_SIZE-8, TILE_SIZE-8);
               break;
             case 6: // Piso cabaña
-              mapCtx.fillStyle = '#78716c';
-              mapCtx.fillRect(tx, ty, TILE_SIZE, TILE_SIZE);
-              mapCtx.strokeStyle = '#57534e';
-              mapCtx.lineWidth = 0.5;
-              mapCtx.strokeRect(tx+1, ty+1, TILE_SIZE-2, TILE_SIZE-2);
+              const isRune = (r * 37 + c * 17) % 8 === 0;
+              const activeImg = isRune && piso2ImgReady ? piso2Img : piso1Img;
+              const activeReady = isRune && piso2ImgReady ? piso2ImgReady : piso1ImgReady;
+              
+              if (activeReady) {
+                mapCtx.drawImage(activeImg, tx, ty, TILE_SIZE, TILE_SIZE);
+              } else {
+                mapCtx.fillStyle = '#78716c';
+                mapCtx.fillRect(tx, ty, TILE_SIZE, TILE_SIZE);
+                mapCtx.strokeStyle = '#57534e';
+                mapCtx.lineWidth = 0.5;
+                mapCtx.strokeRect(tx+1, ty+1, TILE_SIZE-2, TILE_SIZE-2);
+              }
               break;
           }
         }
