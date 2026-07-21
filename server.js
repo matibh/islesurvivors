@@ -493,6 +493,7 @@ function spawnPlayer(socketId, initialScore = 0, keepRPG = null) {
     id: socketId,
     characterId: keepRPG?.characterId || null,
     name: keepRPG?.name || state.players[socketId]?.name || 'Aventurero_' + socketId.substring(0, 4),
+    charClass: keepRPG?.charClass || 'Guerrero',
     x: spawn.x,
     y: spawn.y,
     color: state.players[socketId]?.color || getRandomColor(),
@@ -641,9 +642,12 @@ app.get('/api/characters', requireAuth, async (req, res) => {
 
 // POST /api/characters — crear personaje
 app.post('/api/characters', requireAuth, async (req, res) => {
-  const { name } = req.body || {};
+  const { name, char_class } = req.body || {};
   if (!name || name.trim().length < 2)
     return res.status(400).json({ error: 'Nombre de al menos 2 caracteres' });
+
+  const validClasses = ['Guerrero', 'Mago', 'Arquero'];
+  const finalClass = validClasses.includes(char_class) ? char_class : 'Guerrero';
 
   // Máximo 3 personajes
   const { count } = await supabase
@@ -655,7 +659,7 @@ app.post('/api/characters', requireAuth, async (req, res) => {
 
   const { data, error } = await supabase
     .from('characters')
-    .insert({ user_id: req.user.id, name: name.trim().substring(0, 16) })
+    .insert({ user_id: req.user.id, name: name.trim().substring(0, 16), char_class: finalClass })
     .select()
     .single();
   if (error) return res.status(500).json({ error: error.message });
@@ -713,6 +717,7 @@ io.on('connection', async (socket) => {
           kills:     charData.kills || 0,
           score:     charData.score || 0,
           name:      charData.name,
+          charClass: charData.char_class || 'Guerrero',
           characterId: charData.id,
         };
         socket.emit('initMap', worldMap);

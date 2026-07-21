@@ -22,9 +22,12 @@ export default function App() {
   const [authError, setAuthError]     = useState('');
   const [authLoading, setAuthLoading] = useState(false);
   const [newCharName, setNewCharName] = useState('');
+  const [newCharClass, setNewCharClass] = useState('Guerrero');
   const [showNewChar, setShowNewChar] = useState(false);
   const [isLoadingChars, setIsLoadingChars] = useState(false);
   const [isCreatingChar, setIsCreatingChar] = useState(false);
+
+  const CLASS_EMOJIS = { Guerrero: '⚔️', Mago: '🧙', Arquero: '🏹' };
 
   const API = window.location.hostname === 'localhost' ? 'http://localhost:3000' : '';
 
@@ -84,7 +87,7 @@ export default function App() {
       const r = await fetch(`${API}/api/characters`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${authSession.token}` },
-        body: JSON.stringify({ name: newCharName.trim() }),
+        body: JSON.stringify({ name: newCharName.trim(), char_class: newCharClass }),
       });
       const data = await r.json();
       if (!r.ok) { alert(data.error); return; }
@@ -903,8 +906,11 @@ export default function App() {
               }}
                 onClick={() => setSelectedChar(char)}
               >
-                <div style={{ fontSize:40, textAlign:'center', marginBottom:8 }}>🧙</div>
+                <div style={{ fontSize:40, textAlign:'center', marginBottom:8 }}>
+                  {CLASS_EMOJIS[char.char_class] || '⚔️'}
+                </div>
                 <h3 style={{ color:'#fff', margin:'0 0 4px', textAlign:'center' }}>{char.name}</h3>
+                <p style={{ color:'#a5b4fc', fontSize:11, textAlign:'center', margin:'0 0 4px 0', textTransform:'uppercase', fontWeight:'bold' }}>{char.char_class || 'Guerrero'}</p>
                 <p style={{ color:'#94a3b8', fontSize:12, textAlign:'center', margin:0 }}>Nivel {char.level}</p>
                 <p style={{ color:'#fbbf24', fontSize:12, textAlign:'center', margin:'2px 0 10px' }}>🪙 {char.gold}</p>
                 <p style={{ color:'#6b7280', fontSize:11, textAlign:'center', margin:0 }}>{char.kills} kills</p>
@@ -945,6 +951,17 @@ export default function App() {
                     background:'rgba(0,0,0,0.4)', color:'#fff', fontSize:13 }}
                   autoFocus maxLength={16} required disabled={isCreatingChar}
                 />
+                <select
+                  value={newCharClass}
+                  onChange={e => setNewCharClass(e.target.value)}
+                  disabled={isCreatingChar}
+                  style={{ padding:'6px 8px', borderRadius:6, border:'1px solid #4f46e5',
+                    background:'rgba(0,0,0,0.4)', color:'#fff', fontSize:13 }}
+                >
+                  <option value="Guerrero">⚔️ Guerrero</option>
+                  <option value="Mago">🧙 Mago</option>
+                  <option value="Arquero">🏹 Arquero</option>
+                </select>
                 <button type="submit" disabled={isCreatingChar} style={{
                   padding:'7px', borderRadius:6, border:'none', background: isCreatingChar ? '#374151' : '#4f46e5',
                   color:'#fff', cursor: isCreatingChar ? 'wait' : 'pointer', fontWeight:'bold' }}>
