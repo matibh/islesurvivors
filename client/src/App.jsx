@@ -210,6 +210,15 @@ export default function App() {
       if (typeof renderMapCanvas === 'function') renderMapCanvas();
     };
 
+    // Load sand sprite
+    const sandImg = new Image();
+    sandImg.src = '/sprites/sand.png';
+    let sandImgReady = false;
+    sandImg.onload = () => { 
+      sandImgReady = true; 
+      if (typeof renderMapCanvas === 'function') renderMapCanvas();
+    };
+
     // Spritesheet: 4 rows x 4 cols, 25x25px each (total 100x100)
     // Fila 0 = S (abajo), Fila 1 = W (arriba), Fila 2 = Derecha, Fila 3 = Izquierda
     const DIRECTION_ROW = { down: 0, up: 1, right: 2, left: 3 };
@@ -254,8 +263,12 @@ export default function App() {
               }
               break;
             case 2: // Arena
-              mapCtx.fillStyle = '#fde047';
-              mapCtx.fillRect(tx, ty, TILE_SIZE, TILE_SIZE);
+              if (sandImgReady) {
+                mapCtx.drawImage(sandImg, tx, ty, TILE_SIZE, TILE_SIZE);
+              } else {
+                mapCtx.fillStyle = '#fde047';
+                mapCtx.fillRect(tx, ty, TILE_SIZE, TILE_SIZE);
+              }
               break;
             case 3: // Roca
               mapCtx.fillStyle = '#4b5563';
