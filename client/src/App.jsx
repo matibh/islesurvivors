@@ -1094,6 +1094,13 @@ export default function App() {
             setSelectedChar(null);
           }}>Salir</button>
         </div>
+
+        {/* ── TOAST NOTIFICATIONS ── */}
+        <div className="toast-container">
+          {notifications.map(n => (
+            <div key={n.id} className={'toast toast-' + n.type}>{n.message}</div>
+          ))}
+        </div>
       </div>
 
       {/* ── HELP PANEL ── */}
@@ -1371,12 +1378,7 @@ export default function App() {
         </div>
       </div>
 
-      {/* ── TOAST NOTIFICATIONS ── */}
-      <div className="toast-container">
-        {notifications.map(n => (
-          <div key={n.id} className={'toast toast-' + n.type}>{n.message}</div>
-        ))}
-      </div>
+      {/* ── CHAT GLOBAL ── */}
     </div> // end game-wrapper playing
       )}
     </div>

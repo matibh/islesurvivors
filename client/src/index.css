@@ -475,9 +475,11 @@ canvas {
 
 /* ───────────── TOASTS ───────────── */
 .toast-container {
-  position: fixed;
-  top: 64px; /* below the HUD bar */
-  right: 16px;
+  position: absolute;
+  top: 100%; /* anchor to bottom of HUD */
+  right: 0;
+  margin-top: 8px;
+  padding-right: 14px;
   display: flex;
   flex-direction: column;
   gap: 6px;
@@ -572,8 +574,8 @@ canvas {
   .modal-box { max-height: 90vh; }
   .shop-grid { grid-template-columns: repeat(auto-fill, minmax(120px, 1fr)); }
   .inventory-grid { grid-template-columns: repeat(auto-fill, minmax(130px, 1fr)); }
-  /* Toasts más pequeños en mobile, arriba a la derecha debajo del HUD */
-  .toast-container { top: 180px; right: 6px; max-width: 180px; gap: 4px; }
+  /* Toasts más pequeños en mobile */
+  .toast-container { max-width: 180px; gap: 4px; padding-right: 10px; margin-top: 4px; }
   .toast { font-size: 10px; padding: 5px 9px; }
   .toast-levelup { font-size: 11px; }
   .help-panel { max-width: 90vw; font-size: 11px; }
