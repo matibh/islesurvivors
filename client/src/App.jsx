@@ -288,7 +288,7 @@ export default function App() {
           }
         }
       }
-    });
+    };
     socket.on('yourId', (id) => { myId = id; });
     socket.on('authError', (msg) => {
       alert('Error: ' + msg);
