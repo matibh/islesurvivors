@@ -23,6 +23,8 @@ export default function App() {
   const [authLoading, setAuthLoading] = useState(false);
   const [newCharName, setNewCharName] = useState('');
   const [showNewChar, setShowNewChar] = useState(false);
+  const [isLoadingChars, setIsLoadingChars] = useState(false);
+  const [isCreatingChar, setIsCreatingChar] = useState(false);
 
   const API = window.location.hostname === 'localhost' ? 'http://localhost:3000' : '';
 
@@ -41,12 +43,15 @@ export default function App() {
 
   async function fetchCharacters(token) {
     try {
+      setIsLoadingChars(true);
       const r = await fetch(`${API}/api/characters`, {
         headers: { Authorization: `Bearer ${token}` }
       });
       const data = await r.json();
       if (Array.isArray(data)) setCharacters(data);
-    } catch {}
+    } catch {} finally {
+      setIsLoadingChars(false);
+    }
   }
 
   async function handleAuth(e) {
@@ -73,17 +78,22 @@ export default function App() {
 
   async function handleCreateChar(e) {
     e.preventDefault();
-    if (!newCharName.trim()) return;
-    const r = await fetch(`${API}/api/characters`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${authSession.token}` },
-      body: JSON.stringify({ name: newCharName.trim() }),
-    });
-    const data = await r.json();
-    if (!r.ok) { alert(data.error); return; }
-    setCharacters(prev => [...prev, data]);
-    setNewCharName('');
-    setShowNewChar(false);
+    if (!newCharName.trim() || isCreatingChar) return;
+    setIsCreatingChar(true);
+    try {
+      const r = await fetch(`${API}/api/characters`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${authSession.token}` },
+        body: JSON.stringify({ name: newCharName.trim() }),
+      });
+      const data = await r.json();
+      if (!r.ok) { alert(data.error); return; }
+      setCharacters(prev => [...prev, data]);
+      setNewCharName('');
+      setShowNewChar(false);
+    } finally {
+      setIsCreatingChar(false);
+    }
   }
 
   async function handleDeleteChar(id) {
@@ -877,7 +887,13 @@ export default function App() {
           <p style={{ color:'#94a3b8', marginBottom:28 }}>Hola, <strong style={{color:'#a5b4fc'}}>{authSession?.username}</strong> — Elige tu personaje</p>
 
           <div style={{ display:'flex', gap:16, flexWrap:'wrap', justifyContent:'center', marginBottom:24 }}>
-            {characters.map(char => (
+            {isLoadingChars && characters.length === 0 && (
+              <div style={{ color: '#94a3b8', fontSize: 16, padding: '40px 0' }}>
+                ⏳ Cargando personajes...
+              </div>
+            )}
+            
+            {!isLoadingChars && characters.map(char => (
               <div key={char.id} style={{
                 background: selectedChar?.id===char.id ? 'rgba(79,70,229,0.3)' : 'rgba(255,255,255,0.05)',
                 border: selectedChar?.id===char.id ? '2px solid #4f46e5' : '2px solid rgba(255,255,255,0.1)',
@@ -927,12 +943,14 @@ export default function App() {
                   onChange={e => setNewCharName(e.target.value)}
                   style={{ padding:'6px 8px', borderRadius:6, border:'1px solid #4f46e5',
                     background:'rgba(0,0,0,0.4)', color:'#fff', fontSize:13 }}
-                  autoFocus maxLength={16} required
+                  autoFocus maxLength={16} required disabled={isCreatingChar}
                 />
-                <button type="submit" style={{
-                  padding:'7px', borderRadius:6, border:'none', background:'#4f46e5',
-                  color:'#fff', cursor:'pointer', fontWeight:'bold' }}>Crear</button>
-                <button type="button" onClick={() => setShowNewChar(false)} style={{
+                <button type="submit" disabled={isCreatingChar} style={{
+                  padding:'7px', borderRadius:6, border:'none', background: isCreatingChar ? '#374151' : '#4f46e5',
+                  color:'#fff', cursor: isCreatingChar ? 'wait' : 'pointer', fontWeight:'bold' }}>
+                    {isCreatingChar ? 'Creando...' : 'Crear'}
+                </button>
+                <button type="button" onClick={() => setShowNewChar(false)} disabled={isCreatingChar} style={{
                   padding:'5px', borderRadius:6, border:'1px solid #374151',
                   background:'transparent', color:'#94a3b8', cursor:'pointer', fontSize:12 }}>Cancelar</button>
               </form>
@@ -997,6 +1015,11 @@ export default function App() {
           >👥 Jugadores ({playersList.length})</button>
           <button className="hud-btn shop-btn" onClick={openShop}>🛒 Tienda</button>
           <button className="hud-btn inv-btn" onClick={() => { setShowInventory(true); setShowShop(false); }}>🎒 Equipo</button>
+          <button className="hud-btn" style={{ background: '#ef4444', marginLeft: '8px' }} onClick={() => {
+            if (socketRef.current) socketRef.current.disconnect();
+            setGamePhase('characters');
+            setSelectedChar(null);
+          }}>Salir</button>
         </div>
       </div>
 
