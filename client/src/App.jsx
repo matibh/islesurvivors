@@ -773,7 +773,7 @@ export default function App() {
       }
       cancelAnimationFrame(animationFrameId);
     };
-  }, []);
+  }, [gamePhase, selectedChar, authSession]);
 
   useEffect(() => {
     if (chatEndRef.current) {
