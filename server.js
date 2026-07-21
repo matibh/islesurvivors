@@ -976,6 +976,9 @@ setInterval(() => {
         if (isWalkable(player.x, pushY, PLAYER_SIZE)) player.y = pushY;
         
         const now = Date.now();
+        if (!chest.lastHitBy) chest.lastHitBy = {};
+        chest.lastHitBy[player.id] = now;
+        
         // Sin cooldown para abrir rápido
         chest.hp -= 1;
         
