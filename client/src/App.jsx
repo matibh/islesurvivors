@@ -144,6 +144,7 @@ export default function App() {
   const [playersList, setPlayersList] = useState([]);
   const [showPlayersMenu, setShowPlayersMenu] = useState(false);
   const [playerNameInput, setPlayerNameInput] = useState('');
+  const [showHelp, setShowHelp] = useState(false);
   const chatHideTimer = useRef(null);
   const chatEndRef = useRef(null);
 
@@ -353,6 +354,7 @@ export default function App() {
     };
     const onKeyDown = (e) => {
       const isInputFocused = document.activeElement && document.activeElement.tagName === 'INPUT';
+      if (e.key === 'Escape') { setShowHelp(false); document.activeElement?.blur(); return; }
       if (!isInputFocused && e.key.toLowerCase() === 't') {
         e.preventDefault(); // Evitar que la 't' se escriba en el chat
         // Frenar jugador inmediatamente
@@ -1055,7 +1057,8 @@ export default function App() {
           >👥 Jugadores ({playersList.length})</button>
           <button className="hud-btn shop-btn" onClick={openShop}>🛒 Tienda</button>
           <button className="hud-btn inv-btn" onClick={() => { setShowInventory(true); setShowShop(false); }}>🎒 Equipo</button>
-          <button className="hud-btn" style={{ background: '#ef4444', marginLeft: '8px' }} onClick={() => {
+          <button className="hud-btn" style={{ background: '#0f766e' }} onClick={() => setShowHelp(h => !h)}>❓</button>
+          <button className="hud-btn" style={{ background: '#ef4444' }} onClick={() => {
             if (socketRef.current) socketRef.current.disconnect();
             setGamePhase('characters');
             setSelectedChar(null);
@@ -1063,12 +1066,27 @@ export default function App() {
         </div>
       </div>
 
+      {/* ── HELP PANEL ── */}
+      {showHelp && (
+        <>
+          {/* overlay transparente cierra el panel */}
+          <div onClick={() => setShowHelp(false)} style={{ position:'fixed', inset:0, zIndex:200 }} />
+          <div className="help-panel" onClick={e => e.stopPropagation()}>
+            <h4>
+              ❓ Controles
+              <button className="help-close-btn" onClick={() => setShowHelp(false)}>✕</button>
+            </h4>
+            <p>🖥️ <b>PC:</b> WASD o flechas para moverse</p>
+            <p>📱 <b>Móvil:</b> Toca y arrastra en el mapa</p>
+            <p>⚔️ <b>Atacar:</b> Choca contra un enemigo</p>
+            <p>💬 <b>Chat:</b> Presioná <b>T</b> para escribir</p>
+            <p>❌ <b>Cerrar:</b> ESC o click fuera</p>
+          </div>
+        </>
+      )}
+
       {/* ── CANVAS ── */}
       <canvas ref={canvasRef} width="800" height="600" style={{ touchAction: 'none' }} />
-
-      <div className="instructions">
-        <p><b>PC:</b> WASD para moverse &nbsp;|&nbsp; <b>Móvil:</b> Toca y arrastra &nbsp;|&nbsp; Choca para atacar</p>
-      </div>
 
       {/* ── SHOP MODAL ── */}
       {showShop && (

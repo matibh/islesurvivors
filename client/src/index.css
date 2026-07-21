@@ -476,20 +476,20 @@ canvas {
 /* ───────────── TOASTS ───────────── */
 .toast-container {
   position: fixed;
-  bottom: 20px;
+  top: 64px; /* below the HUD bar */
   right: 16px;
   display: flex;
   flex-direction: column;
-  gap: 8px;
+  gap: 6px;
   z-index: 200;
   pointer-events: none;
   max-width: 300px;
 }
 
 .toast {
-  padding: 10px 16px;
+  padding: 8px 14px;
   border-radius: 10px;
-  font-size: 13px;
+  font-size: 12px;
   font-weight: 600;
   animation: toast-in 0.3s ease;
   box-shadow: 0 4px 20px rgba(0,0,0,0.4);
@@ -511,6 +511,57 @@ canvas {
   box-shadow: 0 0 20px rgba(255,215,0,0.3);
 }
 
+/* ───────────── HELP PANEL ───────────── */
+.help-panel {
+  position: fixed;
+  top: 56px;
+  left: 50%;
+  transform: translateX(-50%);
+  background: rgba(10, 15, 30, 0.92);
+  border: 1px solid rgba(255,255,255,0.15);
+  border-radius: 10px;
+  padding: 10px 16px 10px 14px;
+  z-index: 201;
+  backdrop-filter: blur(8px);
+  box-shadow: 0 8px 30px rgba(0,0,0,0.5);
+  min-width: 220px;
+  max-width: 340px;
+  animation: help-in 0.2s ease;
+}
+
+@keyframes help-in {
+  from { opacity: 0; transform: translateX(-50%) translateY(-8px); }
+  to   { opacity: 1; transform: translateX(-50%) translateY(0); }
+}
+
+.help-panel h4 {
+  margin: 0 0 8px 0;
+  font-size: 13px;
+  color: #a78bfa;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+}
+
+.help-panel p {
+  margin: 3px 0;
+  font-size: 12px;
+  color: #cbd5e1;
+  line-height: 1.6;
+}
+
+.help-close-btn {
+  background: rgba(255,255,255,0.1);
+  border: none;
+  color: #fff;
+  cursor: pointer;
+  border-radius: 5px;
+  padding: 2px 7px;
+  font-size: 14px;
+  transition: background 0.2s;
+}
+.help-close-btn:hover { background: rgba(239,68,68,0.5); }
+
 /* ───────────── MOBILE ───────────── */
 @media (max-width: 600px) {
   .hud-top { padding: 6px 10px; gap: 6px; }
@@ -521,5 +572,9 @@ canvas {
   .modal-box { max-height: 90vh; }
   .shop-grid { grid-template-columns: repeat(auto-fill, minmax(120px, 1fr)); }
   .inventory-grid { grid-template-columns: repeat(auto-fill, minmax(130px, 1fr)); }
-  .toast-container { bottom: 10px; right: 8px; max-width: 240px; }
+  /* Toasts más pequeños en mobile, arriba a la derecha debajo del HUD */
+  .toast-container { top: 54px; right: 6px; max-width: 190px; gap: 4px; }
+  .toast { font-size: 10px; padding: 5px 9px; }
+  .toast-levelup { font-size: 11px; }
+  .help-panel { max-width: 90vw; font-size: 11px; }
 }
