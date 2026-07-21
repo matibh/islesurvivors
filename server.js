@@ -1423,7 +1423,83 @@ setInterval(() => {
     }
   }
 
-  io.emit('world', state);
+  // --- FOV (Field of View) Culling Espacial ---
+  // Tamaño máximo de la pantalla + margen. 1200px es suficiente para resoluciones anchas.
+  const VIEW_DIST = 1200; 
+  const VIEW_DIST_SQ = VIEW_DIST * VIEW_DIST;
+
+  for (const pid of playerIds) {
+    const p = state.players[pid];
+    if (!p) continue;
+
+    // Filtrar mobs visibles
+    const localMobs = state.mobs.filter(m => {
+      if (!m.alive) return false;
+      const dx = m.x - p.x;
+      const dy = m.y - p.y;
+      return (dx * dx + dy * dy) < VIEW_DIST_SQ;
+    });
+
+    // Filtrar jugadores visibles
+    const localPlayers = {};
+    for (const opid in state.players) {
+      const op = state.players[opid];
+      const dx = op.x - p.x;
+      const dy = op.y - p.y;
+      if ((dx * dx + dy * dy) < VIEW_DIST_SQ) {
+        // Delta Compression Básica: no enviar todo el inventario/stats de otros jugadores
+        if (opid === pid) {
+          localPlayers[opid] = op;
+        } else {
+          localPlayers[opid] = {
+            id: op.id,
+            name: op.name,
+            charClass: op.charClass,
+            x: op.x,
+            y: op.y,
+            hp: op.hp,
+            maxHp: op.statsTotal?.maxHp || 100,
+            level: op.level,
+            color: op.color,
+            direction: op.direction,
+            frame: op.frame,
+          };
+        }
+      }
+    }
+
+    // Filtrar cofres visibles
+    const localChests = {};
+    for (const cid in state.chests) {
+      const c = state.chests[cid];
+      const dx = c.x - p.x;
+      const dy = c.y - p.y;
+      if ((dx * dx + dy * dy) < VIEW_DIST_SQ) {
+        localChests[cid] = c;
+      }
+    }
+
+    // Filtrar items tirados visibles
+    const localDrops = {};
+    for (const did in state.droppedItems) {
+      const d = state.droppedItems[did];
+      const dx = d.x - p.x;
+      const dy = d.y - p.y;
+      if ((dx * dx + dy * dy) < VIEW_DIST_SQ) {
+        localDrops[did] = d;
+      }
+    }
+
+    const localState = {
+      players: localPlayers,
+      mobs: localMobs,
+      chests: localChests,
+      droppedItems: localDrops,
+      chat: state.chat, // El chat global se manda siempre
+    };
+
+    io.to(pid).emit('world', localState);
+  }
 }, 50);
 
 const PORT = process.env.PORT || 3000;
