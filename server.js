@@ -1427,22 +1427,34 @@ setInterval(() => {
           mob.alive = false;
           mob.hp = 0;
           const mobName = mob.type === 'ghost' ? 'fantasma' : 'slime';
-          // Drop de oro en el piso con pequeña animación
-          let goldX = mob.x;
-          let goldY = mob.y;
-          const angle = Math.random() * Math.PI * 2;
-          const dist = 20 + Math.random() * 20;
-          goldX = mob.x + Math.cos(angle) * dist;
-          goldY = mob.y + Math.sin(angle) * dist;
+          // Drop de oro en el piso con pequeña animación (varias monedas)
+          let totalGold = mob.goldDrop;
+          const numCoins = Math.max(2, Math.min(4, Math.floor(totalGold / 5))); // 2 a 4 monedas
+          let remainingGold = totalGold;
 
-          const goldDropId = 'drop_' + nextDropId++;
-          state.droppedItems[goldDropId] = {
-            id: goldDropId,
-            item: { slot: 'gold', amount: mob.goldDrop },
-            x: goldX, y: goldY,
-            spawnX: mob.x, spawnY: mob.y,
-            spawnTime: Date.now()
-          };
+          for (let i = 0; i < numCoins; i++) {
+            let goldX = mob.x;
+            let goldY = mob.y;
+            const angle = Math.random() * Math.PI * 2;
+            const dist = 15 + Math.random() * 25;
+            goldX = mob.x + Math.cos(angle) * dist;
+            goldY = mob.y + Math.sin(angle) * dist;
+
+            let coinAmount = Math.floor(totalGold / numCoins);
+            if (i === numCoins - 1) coinAmount = remainingGold; // la última se lleva el resto
+            remainingGold -= coinAmount;
+
+            if (coinAmount > 0) {
+              const goldDropId = 'drop_' + nextDropId++;
+              state.droppedItems[goldDropId] = {
+                id: goldDropId,
+                item: { slot: 'gold', amount: coinAmount },
+                x: goldX, y: goldY,
+                spawnX: mob.x, spawnY: mob.y,
+                spawnTime: Date.now() + (i * 100) // ligero delay para que salten espaciadas
+              };
+            }
+          }
 
           // Recompensar al jugador con XP si sigue vivo
           if (state.players[pid]) {
