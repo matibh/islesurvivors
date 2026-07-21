@@ -201,6 +201,15 @@ export default function App() {
     let chestImgReady = false;
     chestImg.onload = () => { chestImgReady = true; };
 
+    // Load grass sprite
+    const grassImg = new Image();
+    grassImg.src = '/sprites/grass.png';
+    let grassImgReady = false;
+    grassImg.onload = () => { 
+      grassImgReady = true; 
+      if (typeof renderMapCanvas === 'function') renderMapCanvas();
+    };
+
     // Spritesheet: 4 rows x 4 cols, 25x25px each (total 100x100)
     // Fila 0 = S (abajo), Fila 1 = W (arriba), Fila 2 = Derecha, Fila 3 = Izquierda
     const DIRECTION_ROW = { down: 0, up: 1, right: 2, left: 3 };
@@ -209,17 +218,24 @@ export default function App() {
     socket.on('disconnect', () => setIsConnected(false));
     socket.on('initMap', (map) => {
       worldMap = map;
-      // Pre-render the entire map to an offscreen canvas for massive FPS boost
-      const ROWS = map.length;
-      const COLS = map[0].length;
-      mapCanvas = document.createElement('canvas');
-      mapCanvas.width = COLS * TILE_SIZE;
-      mapCanvas.height = ROWS * TILE_SIZE;
-      mapCtx = mapCanvas.getContext('2d');
+      renderMapCanvas();
+    });
+
+    const renderMapCanvas = () => {
+      if (!worldMap) return;
+      const ROWS = worldMap.length;
+      const COLS = worldMap[0].length;
+      
+      if (!mapCanvas) {
+        mapCanvas = document.createElement('canvas');
+        mapCanvas.width = COLS * TILE_SIZE;
+        mapCanvas.height = ROWS * TILE_SIZE;
+        mapCtx = mapCanvas.getContext('2d');
+      }
       
       for (let r = 0; r < ROWS; r++) {
         for (let c = 0; c < COLS; c++) {
-          const tile = map[r][c];
+          const tile = worldMap[r][c];
           if (tile === 0) {
             mapCtx.fillStyle = '#0d2c4c'; // Agua
             mapCtx.fillRect(c * TILE_SIZE, r * TILE_SIZE, TILE_SIZE, TILE_SIZE);
@@ -230,8 +246,12 @@ export default function App() {
           
           switch(tile) {
             case 1: // Pasto
-              mapCtx.fillStyle = (c + r) % 2 === 0 ? '#22c55e' : '#20b55a';
-              mapCtx.fillRect(tx, ty, TILE_SIZE, TILE_SIZE);
+              if (grassImgReady) {
+                mapCtx.drawImage(grassImg, tx, ty, TILE_SIZE, TILE_SIZE);
+              } else {
+                mapCtx.fillStyle = (c + r) % 2 === 0 ? '#22c55e' : '#20b55a';
+                mapCtx.fillRect(tx, ty, TILE_SIZE, TILE_SIZE);
+              }
               break;
             case 2: // Arena
               mapCtx.fillStyle = '#fde047';
