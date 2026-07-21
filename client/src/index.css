@@ -573,7 +573,7 @@ canvas {
   .shop-grid { grid-template-columns: repeat(auto-fill, minmax(120px, 1fr)); }
   .inventory-grid { grid-template-columns: repeat(auto-fill, minmax(130px, 1fr)); }
   /* Toasts más pequeños en mobile, arriba a la derecha debajo del HUD */
-  .toast-container { top: 54px; right: 6px; max-width: 190px; gap: 4px; }
+  .toast-container { top: 90px; right: 6px; max-width: 180px; gap: 4px; }
   .toast { font-size: 10px; padding: 5px 9px; }
   .toast-levelup { font-size: 11px; }
   .help-panel { max-width: 90vw; font-size: 11px; }
