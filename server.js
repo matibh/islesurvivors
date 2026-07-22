@@ -296,9 +296,24 @@ function generateIsland() {
   const maxTrees = 250;
   // Iterar en orden aleatorio para distribuir bien
   const allGrassTiles = [];
-  for (let r = 0; r < ROWS; r++) {
-    for (let c = 0; c < COLS; c++) {
-      if (worldMap[r][c] === 1) allGrassTiles.push({ r, c });
+  for (let r = 1; r < ROWS - 1; r++) {
+    for (let c = 1; c < COLS - 1; c++) {
+      if (worldMap[r][c] === 1) {
+        // Verificar que haya pasto en un radio de 1 tile (3x3 total) para que la base y alrededores sean puro pasto
+        let allGrass = true;
+        for (let dr = -1; dr <= 1; dr++) {
+          for (let dc = -1; dc <= 1; dc++) {
+            if (worldMap[r + dr][c + dc] !== 1) {
+              allGrass = false;
+              break;
+            }
+          }
+          if (!allGrass) break;
+        }
+        if (allGrass) {
+          allGrassTiles.push({ r, c });
+        }
+      }
     }
   }
   for (let i = allGrassTiles.length - 1; i > 0; i--) {
