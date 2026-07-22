@@ -1366,7 +1366,7 @@ setInterval(() => {
       const obs = state.obstacles[oid];
       // Walls tienen hitbox más ancho
       const isWall = obs.variant && obs.variant.startsWith('wall');
-      const OB_HB_HW = isWall ? 22 : 12;
+      const OB_HB_HW = isWall ? 18 : 12;
       const OB_HB_HH = isWall ? 6 : 7;
       const hbCX = obs.x;
       const hbCY = obs.y + 22;

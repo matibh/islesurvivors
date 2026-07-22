@@ -747,7 +747,7 @@ export default function App() {
           // Hitbox tronco (centro en y + 22, acorde al servidor)
           const hbCY = tree.y + 22 + offsetY;
           const isWallVar = tree.variant && tree.variant.startsWith('wall');
-          const HB_HW = isWallVar ? 22 : TREE_HB_HW;
+          const HB_HW = isWallVar ? 18 : TREE_HB_HW;
           const HB_HH = isWallVar ? 6 : TREE_HB_HH;
           ctx.beginPath();
           ctx.strokeStyle = 'rgba(255,0,0,0.7)';
