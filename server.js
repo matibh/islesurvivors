@@ -160,8 +160,8 @@ function generateIsland() {
     riverVelocity = Math.max(-1.5, Math.min(1.5, riverVelocity)); // clamp
     currentCol += riverVelocity;
     
-    // Ancho variable orgánico (entre 3 y 5 tiles)
-    const currentWidth = Math.floor(4 + Math.sin(r * 0.1) * 1.5);
+    // Ancho constante (5 tiles) para que los puentes encajen perfecto y no haya zonas angostas
+    const currentWidth = 5;
     
     const startCol = Math.floor(currentCol);
     riverDataByRow.push({ col: startCol, w: currentWidth });
