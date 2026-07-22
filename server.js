@@ -135,12 +135,8 @@ function generateIsland() {
       } else if (dist > effectiveRadius - 4) {
         worldMap[r][c] = 2; // Arena
       } else {
-        // Pasto por defecto, chance de rocas
-        if (Math.random() < 0.05) {
-          worldMap[r][c] = 3; // Rocas
-        } else {
-          worldMap[r][c] = 1; // Pasto
-        }
+        // Pasto por defecto, sin rocas
+        worldMap[r][c] = 1; // Pasto
       }
     }
   }
@@ -186,13 +182,8 @@ function generateIsland() {
       for (let x = 0; x < w; x++) {
         if (r+y >= ROWS || c+x >= COLS) continue;
         if (y===0 || y===h-1 || x===0 || x===w-1) {
-          const isCorner = (y===0||y===h-1) && (x===0||x===w-1);
-          const wallChance = isCorner ? 0.5 : 0.45; // 55% chance de hueco
-          if (Math.random() < wallChance) {
-            worldMap[r+y][c+x] = 5; // Pared
-          } else {
-            worldMap[r+y][c+x] = 6; // Hueco (entrada rota)
-          }
+          // Todo el borde es entrada rota sin pared
+          worldMap[r+y][c+x] = 6; // Hueco (entrada rota)
         }
       }
     }
