@@ -191,6 +191,19 @@ function generateIsland() {
     }
   }
 
+  // Helper para verificar si hay espacio seguro (sin agua ni puentes cerca)
+  function canBuildRoom(r, c, w, h) {
+    const margin = 2;
+    for (let y = -margin; y < h + margin; y++) {
+      for (let x = -margin; x < w + margin; x++) {
+        if (r+y < 0 || r+y >= ROWS || c+x < 0 || c+x >= COLS) return false;
+        const tile = worldMap[r+y][c+x];
+        if (tile === 0 || tile === 4) return false; // Agua o puente
+      }
+    }
+    return true;
+  }
+
   // Helper: crear habitación con paredes y puertas
   function buildRoom(r, c, w, h, addChest) {
     // Primero poner piso interior
@@ -237,7 +250,9 @@ function generateIsland() {
     if (worldMap[r][c] === 1) {
       const w = 7 + Math.floor(Math.random() * 4);
       const h = 7 + Math.floor(Math.random() * 4);
-      buildRoom(r, c, w, h, true);
+      if (canBuildRoom(r, c, w, h)) {
+        buildRoom(r, c, w, h, true);
+      }
     }
   }
 
@@ -246,6 +261,9 @@ function generateIsland() {
     let r = Math.floor(ROWS * 0.1 + Math.random() * ROWS * 0.8);
     let c = Math.floor(COLS * 0.1 + Math.random() * COLS * 0.8);
     if (worldMap[r][c] === 1) {
+      // Verificar espacio amplio para todo el minidungeon (aprox 22x15 tiles)
+      if (!canBuildRoom(r, c, 22, 15)) continue;
+
       const w1 = 7 + Math.floor(Math.random() * 3);
       const h1 = 7 + Math.floor(Math.random() * 3);
       buildRoom(r, c, w1, h1, false); // Sala entrada

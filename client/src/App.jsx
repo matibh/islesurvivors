@@ -460,7 +460,7 @@ export default function App() {
       const dy = targetPos.y - (player.y + 10);
       const dist = Math.sqrt(dx * dx + dy * dy);
       if (dist > 5) { inputs.x = dx / dist; inputs.y = dy / dist; }
-      else { inputs.x = 0; inputs.y = 0; }
+      else { inputs.x = 0; inputs.y = 0; targetPos = null; }
       socket.emit('input', inputs);
     };
     const handlePointer = (e) => {
@@ -473,7 +473,7 @@ export default function App() {
       targetPos = { x: e.clientX + cx, y: e.clientY + cy };
       updateTargetInput();
     };
-    const handlePointerUp = () => { targetPos = null; inputs.x = 0; inputs.y = 0; socket.emit('input', inputs); };
+    const handlePointerUp = () => { if (!targetPos) { inputs.x = 0; inputs.y = 0; socket.emit('input', inputs); } };
     const handlePointerMove = (e) => { if (targetPos) handlePointer(e); };
     const canvas = canvasRef.current;
     if (canvas) {
