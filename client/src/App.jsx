@@ -309,12 +309,8 @@ export default function App() {
               mapCtx.fillRect(tx+4, ty+4, TILE_SIZE-8, TILE_SIZE-8);
               break;
             case 6: // Piso cabaña
-              const isRune = (r * 37 + c * 17) % 8 === 0;
-              const activeImg = isRune && piso2ImgReady ? piso2Img : piso1Img;
-              const activeReady = isRune && piso2ImgReady ? piso2ImgReady : piso1ImgReady;
-              
-              if (activeReady) {
-                mapCtx.drawImage(activeImg, tx, ty, TILE_SIZE, TILE_SIZE);
+              if (piso1ImgReady) {
+                mapCtx.drawImage(piso1Img, tx, ty, TILE_SIZE, TILE_SIZE);
               } else {
                 mapCtx.fillStyle = '#78716c';
                 mapCtx.fillRect(tx, ty, TILE_SIZE, TILE_SIZE);
