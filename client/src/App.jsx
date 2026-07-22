@@ -171,6 +171,8 @@ export default function App() {
     let renderPlayers = {};
     let inputs = { x: 0, y: 0 };
     let targetPos = null;
+    let isPointerDown = false;
+    let pointerScreenPos = { x: 0, y: 0 };
     let deadUntil = 0;
     let worldMap = null;
     let mapCanvas = null;
@@ -465,6 +467,8 @@ export default function App() {
     };
     const handlePointer = (e) => {
       if (!canvasRef.current) return;
+      isPointerDown = e.type === 'pointerdown' || e.type === 'pointermove';
+      pointerScreenPos = { x: e.clientX, y: e.clientY };
       let cx = 0, cy = 0;
       if (myId && serverWorld.players[myId]) {
         cx = serverWorld.players[myId].x - canvasRef.current.width / 2;
@@ -473,8 +477,16 @@ export default function App() {
       targetPos = { x: e.clientX + cx, y: e.clientY + cy };
       updateTargetInput();
     };
-    const handlePointerUp = () => { if (!targetPos) { inputs.x = 0; inputs.y = 0; socket.emit('input', inputs); } };
-    const handlePointerMove = (e) => { if (targetPos) handlePointer(e); };
+    const handlePointerUp = () => { 
+      isPointerDown = false;
+      if (!targetPos) { inputs.x = 0; inputs.y = 0; socket.emit('input', inputs); } 
+    };
+    const handlePointerMove = (e) => { 
+      if (isPointerDown) {
+        pointerScreenPos = { x: e.clientX, y: e.clientY };
+        handlePointer(e);
+      }
+    };
     const canvas = canvasRef.current;
     if (canvas) {
       canvas.addEventListener('pointerdown', handlePointer);
@@ -575,6 +587,11 @@ export default function App() {
         }
       }
 
+      if (isPointerDown && canvasRef.current && myId && serverWorld.players[myId]) {
+        let cx = serverWorld.players[myId].x - canvasRef.current.width / 2;
+        let cy = serverWorld.players[myId].y - canvasRef.current.height / 2;
+        targetPos = { x: pointerScreenPos.x + cx, y: pointerScreenPos.y + cy };
+      }
       if (targetPos) updateTargetInput();
 
       // Cleanup disconnected players
