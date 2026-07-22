@@ -713,16 +713,28 @@ export default function App() {
               offsetY = (Math.random() - 0.5) * 4;
             }
           }
+          const VARIANT_SIZES = {
+            'tree1': { w: 60, h: 69 },
+            'tree2': { w: 60, h: 71 },
+            'tree3': { w: 60, h: 96 },
+            'stone1': { w: 40, h: 36 },
+            'stone2': { w: 40, h: 35 },
+            'btree1': { w: 40, h: 40 },
+            'cactus1': { w: 45, h: 59 },
+          };
+          const size = VARIANT_SIZES[tree.variant] || { w: 60, h: 60 };
           const img = treeImgs[tree.variant];
           const ready = treeReadyMap[tree.variant];
+          
           if (ready && img) {
-            ctx.drawImage(img, tree.x - TREE_RENDER_SIZE/2 + offsetX, tree.y - TREE_RENDER_SIZE/2 + offsetY, TREE_RENDER_SIZE, TREE_RENDER_SIZE);
+            // Anclar la base (borde inferior del sprite) a tree.y + 30
+            ctx.drawImage(img, tree.x - size.w / 2 + offsetX, tree.y + 30 - size.h + offsetY, size.w, size.h);
           } else {
             ctx.font = '36px Arial';
             ctx.fillText('🌲', tree.x + offsetX, tree.y + 8 + offsetY);
           }
-          // Hitbox tronco (25% inferior)
-          const hbCY = tree.y + TREE_RENDER_SIZE * 0.5 - TREE_RENDER_SIZE * 0.125 + offsetY;
+          // Hitbox tronco (centro en y + 22, acorde al servidor)
+          const hbCY = tree.y + 22 + offsetY;
           ctx.beginPath();
           ctx.strokeStyle = 'rgba(255,0,0,0.7)';
           ctx.lineWidth = 1;
