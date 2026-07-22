@@ -719,9 +719,9 @@ export default function App() {
             }
           }
           const VARIANT_SIZES = {
-            'tree1': { w: 60, h: 69 },
-            'tree2': { w: 60, h: 71 },
-            'tree3': { w: 60, h: 96 },
+            'tree1': { w: 60, h: 97 },   // 514x825 ratio ~1.61
+            'tree2': { w: 60, h: 72 },   // 515x614 ratio ~1.19
+            'tree3': { w: 60, h: 69 },   // 521x601 ratio ~1.15
             'stone1': { w: 40, h: 36 },
             'stone2': { w: 40, h: 35 },
             'btree1': { w: 40, h: 40 },
