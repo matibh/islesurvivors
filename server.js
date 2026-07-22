@@ -1621,11 +1621,23 @@ setInterval(() => {
       }
     }
 
+    // Filtrar árboles visibles
+    const localTrees = {};
+    for (const tid in state.trees) {
+      const t = state.trees[tid];
+      const dx = t.x - p.x;
+      const dy = t.y - p.y;
+      if ((dx * dx + dy * dy) < VIEW_DIST_SQ) {
+        localTrees[tid] = t;
+      }
+    }
+
     const localState = {
       players: localPlayers,
       mobs: localMobs,
       chests: localChests,
       droppedItems: localDrops,
+      trees: localTrees,
       chat: state.chat, // El chat global se manda siempre
     };
 
