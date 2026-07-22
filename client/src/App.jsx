@@ -746,10 +746,13 @@ export default function App() {
           }
           // Hitbox tronco (centro en y + 22, acorde al servidor)
           const hbCY = tree.y + 22 + offsetY;
+          const isWallVar = tree.variant && tree.variant.startsWith('wall');
+          const HB_HW = isWallVar ? 22 : TREE_HB_HW;
+          const HB_HH = isWallVar ? 6 : TREE_HB_HH;
           ctx.beginPath();
           ctx.strokeStyle = 'rgba(255,0,0,0.7)';
           ctx.lineWidth = 1;
-          ctx.rect(tree.x + offsetX - TREE_HB_HW, hbCY - TREE_HB_HH, TREE_HB_HW * 2, TREE_HB_HH * 2);
+          ctx.rect(tree.x + offsetX - HB_HW, hbCY - HB_HH, HB_HW * 2, HB_HH * 2);
           ctx.stroke();
 
         } else if (entity.type === 'player') {

@@ -1331,10 +1331,9 @@ setInterval(() => {
     // --- Colisión con Árboles (indestructibles, solo pushback y vibración) ---
     for (const tid in state.trees) {
       const tree = state.trees[tid];
-      // Hitbox = base/tronco: 25% inferior del sprite de 60px
-      // Centro del hitbox: tree.y + 22 (= tree.y + 30 - 15*0.5)
-      const TREE_HB_HW = 12; // half-width
-      const TREE_HB_HH = 7;  // half-height
+      const isWall = tree.variant && tree.variant.startsWith('wall');
+      const TREE_HB_HW = isWall ? 22 : 12;
+      const TREE_HB_HH = isWall ? 6 : 7;
       const hbCX = tree.x;
       const hbCY = tree.y + 22; // centro del tronco
       
@@ -1362,12 +1361,13 @@ setInterval(() => {
       }
     }
 
-    // --- Colisión con Obstáculos (stone1, stone2, btree1, cactus1) ---
+    // --- Colisión con Obstáculos (stone1, stone2, btree1, cactus1, walls) ---
     for (const oid in state.obstacles) {
       const obs = state.obstacles[oid];
-      // Hitbox: base del sprite (25% inferior), misma lógica que los árboles
-      const OB_HB_HW = 12;
-      const OB_HB_HH = 7;
+      // Walls tienen hitbox más ancho
+      const isWall = obs.variant && obs.variant.startsWith('wall');
+      const OB_HB_HW = isWall ? 22 : 12;
+      const OB_HB_HH = isWall ? 6 : 7;
       const hbCX = obs.x;
       const hbCY = obs.y + 22;
 
