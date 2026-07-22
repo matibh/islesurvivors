@@ -144,21 +144,25 @@ function generateIsland() {
     }
   }
 
-  // Generar un río sinuoso cruzando la isla (de arriba a abajo)
-  const riverBaseCol = cx + (Math.random() * 20 - 10);
-  const riverPhase = Math.random() * Math.PI * 2;
-  const riverFreq = 0.04 + Math.random() * 0.04;
-  const riverWidth = 3; // Río más ancho (3 tiles)
+  // Generar un río más realista (random walk orgánico)
+  let currentCol = cx + (Math.random() * 20 - 10);
+  let riverVelocity = (Math.random() - 0.5) * 2;
   
-  const riverColsByRow = [];
+  const riverDataByRow = [];
 
   for (let r = 0; r < ROWS; r++) {
-    const offset = Math.sin(r * riverFreq + riverPhase) * 15;
-    const col = Math.floor(riverBaseCol + offset);
-    riverColsByRow.push(col);
+    riverVelocity += (Math.random() - 0.5) * 0.8;
+    riverVelocity = Math.max(-1.5, Math.min(1.5, riverVelocity)); // clamp
+    currentCol += riverVelocity;
+    
+    // Ancho variable orgánico (entre 3 y 5 tiles)
+    const currentWidth = Math.floor(4 + Math.sin(r * 0.1) * 1.5);
+    
+    const startCol = Math.floor(currentCol);
+    riverDataByRow.push({ col: startCol, w: currentWidth });
 
-    for (let w = 0; w < riverWidth; w++) {
-      let rc = col + w;
+    for (let w = 0; w < currentWidth; w++) {
+      let rc = startCol + w;
       if (rc >= 0 && rc < COLS) {
         if (worldMap[r][rc] === 1 || worldMap[r][rc] === 2) {
           worldMap[r][rc] = 0; // Agua
@@ -167,26 +171,43 @@ function generateIsland() {
     }
   }
 
-  // Colocar puentes (ahora más anchos)
+  // Colocar más puentes y mejor anclados (hasta 8 puentes)
   let bridgeCount = 0;
   for (let r = 5; r < ROWS - 5; r++) {
-    if (bridgeCount >= 4) break;
-    if (Math.random() < 0.08) {
-      const col = riverColsByRow[r];
-      const leftOk = worldMap[r][col-1] === 1 || worldMap[r][col-1] === 2;
-      const rightOk = worldMap[r][col+riverWidth] === 1 || worldMap[r][col+riverWidth] === 2;
+    if (bridgeCount >= 8) break;
+    if (Math.random() < 0.12) { // 12% prob por fila
+      const rData = riverDataByRow[r];
+      const startCol = rData.col;
+      const rWidth = rData.w;
       
-      if (leftOk && rightOk) {
-        // Puente de 2 tiles de alto
-        for(let y = 0; y < 2; y++) {
-          for(let w = 0; w < riverWidth; w++) {
-            if (worldMap[r+y] && worldMap[r+y][col+w] === 0) {
-              worldMap[r+y][col+w] = 4; // Puente
+      const leftOk = worldMap[r][startCol-1] === 1 || worldMap[r][startCol-1] === 2;
+      const rightOk = worldMap[r][startCol+rWidth] === 1 || worldMap[r][startCol+rWidth] === 2;
+      
+      // Asegurarse de que no esté pegado a otro puente
+      let isBridgeClear = true;
+      for (let y = -4; y <= 5; y++) {
+        for (let x = -2; x <= rWidth+2; x++) {
+          if (r+y >= 0 && r+y < ROWS && startCol+x >= 0 && startCol+x < COLS) {
+             if (worldMap[r+y][startCol+x] === 4) isBridgeClear = false;
+          }
+        }
+      }
+      
+      if (leftOk && rightOk && isBridgeClear) {
+        // Puente de 3 tiles de alto
+        for(let y = 0; y < 3; y++) {
+          // Ancla 1 tile en la tierra de cada lado (-1 hasta rWidth)
+          for(let w = -1; w <= rWidth; w++) {
+            if (worldMap[r+y] && startCol+w >= 0 && startCol+w < COLS) {
+              const tile = worldMap[r+y][startCol+w];
+              if (tile === 0 || tile === 1 || tile === 2) {
+                worldMap[r+y][startCol+w] = 4; // Puente
+              }
             }
           }
         }
         bridgeCount++;
-        r += 12; // Espaciado mínimo entre puentes
+        r += 10; // Espaciado mínimo
       }
     }
   }

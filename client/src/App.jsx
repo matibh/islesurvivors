@@ -307,11 +307,28 @@ export default function App() {
               mapCtx.fillRect(tx+2, ty+2, TILE_SIZE-4, TILE_SIZE-4);
               break;
             case 4: // Puente
-              mapCtx.fillStyle = '#92400e';
+              // Base de madera (tablones)
+              mapCtx.fillStyle = '#b45309'; 
               mapCtx.fillRect(tx, ty, TILE_SIZE, TILE_SIZE);
-              mapCtx.fillStyle = '#7c3410';
-              mapCtx.fillRect(tx, ty + 14, TILE_SIZE, 3);
-              mapCtx.fillRect(tx, ty + 24, TILE_SIZE, 3);
+              mapCtx.fillStyle = '#92400e';
+              for (let i = 4; i < TILE_SIZE; i += 8) {
+                mapCtx.fillRect(tx, ty + i, TILE_SIZE, 1);
+              }
+              // Barandas (arriba y abajo) si no hay puente adyacente
+              if (r > 0 && worldMap[r-1][c] !== 4) {
+                 mapCtx.fillStyle = '#78350f'; // Baranda superior
+                 mapCtx.fillRect(tx, ty, TILE_SIZE, 6);
+                 mapCtx.fillStyle = '#451a03'; // Postes
+                 mapCtx.fillRect(tx + 4, ty, 5, 8);
+                 mapCtx.fillRect(tx + TILE_SIZE - 9, ty, 5, 8);
+              }
+              if (r < ROWS-1 && worldMap[r+1][c] !== 4) {
+                 mapCtx.fillStyle = '#78350f'; // Baranda inferior
+                 mapCtx.fillRect(tx, ty + TILE_SIZE - 6, TILE_SIZE, 6);
+                 mapCtx.fillStyle = '#451a03'; // Postes
+                 mapCtx.fillRect(tx + 4, ty + TILE_SIZE - 8, 5, 8);
+                 mapCtx.fillRect(tx + TILE_SIZE - 9, ty + TILE_SIZE - 8, 5, 8);
+              }
               break;
             case 5: // Pared cabaña
               mapCtx.fillStyle = '#3f3f46';
