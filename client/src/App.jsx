@@ -534,7 +534,7 @@ export default function App() {
         );
       }
 
-      // 2.5 Dibujar Cofres y Loot en el suelo
+      // 2.5 Drops en el suelo (se dibujan primero, siempre debajo de todo)
       ctx.textAlign = 'center';
       
       const ITEM_EMOJIS = {
@@ -545,72 +545,6 @@ export default function App() {
         gold: '🪙'
       };
 
-      if (serverWorld.chests) {
-        ctx.font = '24px Arial';
-        for (const cid in serverWorld.chests) {
-          const chest = serverWorld.chests[cid];
-          let offsetX = 0;
-          let offsetY = 0;
-          // Efecto de daño si fue golpeado recientemente (últimos 200ms)
-          if (myId && chest.lastHitBy && chest.lastHitBy[myId]) {
-             if (Date.now() - chest.lastHitBy[myId] < 200) {
-               offsetX = (Math.random() - 0.5) * 4;
-               offsetY = (Math.random() - 0.5) * 4;
-             }
-          }
-          if (chestImgReady) {
-            ctx.drawImage(chestImg, chest.x - 12 + offsetX, chest.y - 12 + offsetY, 24, 24);
-          } else {
-            ctx.fillText('🧰', chest.x + offsetX, chest.y + 8 + offsetY);
-          }
-          
-          // Debug Hitbox (Cuadrado Rojo)
-          ctx.beginPath();
-          ctx.strokeStyle = 'red';
-          ctx.lineWidth = 1;
-          const size = 12;
-          ctx.rect(chest.x + offsetX - size, chest.y + offsetY - size, size * 2, size * 2);
-          ctx.stroke();
-        }
-      }
-
-      // Dibujar Árboles
-      if (serverWorld.trees) {
-        const TREE_RENDER_SIZE = 60; // tamaño de render del árbol en px
-        const TREE_HB_HW = 12; // hitbox half-width
-        const TREE_HB_HH = 7;  // hitbox half-height (25% del sprite = 15px, radio = 7)
-        for (const tid in serverWorld.trees) {
-          const tree = serverWorld.trees[tid];
-          let offsetX = 0;
-          let offsetY = 0;
-          // Vibración al chocar (últimos 200ms)
-          if (myId && tree.lastHitBy && tree.lastHitBy[myId]) {
-            if (Date.now() - tree.lastHitBy[myId] < 200) {
-              offsetX = (Math.random() - 0.5) * 4;
-              offsetY = (Math.random() - 0.5) * 4;
-            }
-          }
-          const img = treeImgs[tree.variant];
-          const ready = treeReadyMap[tree.variant];
-          if (ready && img) {
-            ctx.drawImage(img, tree.x - TREE_RENDER_SIZE/2 + offsetX, tree.y - TREE_RENDER_SIZE/2 + offsetY, TREE_RENDER_SIZE, TREE_RENDER_SIZE);
-          } else {
-            ctx.font = '36px Arial';
-            ctx.fillText('🌲', tree.x + offsetX, tree.y + 8 + offsetY);
-          }
-
-          // Hitbox del árbol - solo el 25% inferior (el tronco)
-          // Base del sprite: tree.y + TREE_RENDER_SIZE/2 = tree.y + 30
-          // Centro del hitbox: tree.y + 30 - TREE_RENDER_SIZE*0.125 = tree.y + 22.5
-          const hbCY = tree.y + TREE_RENDER_SIZE * 0.5 - TREE_RENDER_SIZE * 0.125 + offsetY;
-          ctx.beginPath();
-          ctx.strokeStyle = 'rgba(255,0,0,0.7)';
-          ctx.lineWidth = 1;
-          ctx.rect(tree.x + offsetX - TREE_HB_HW, hbCY - TREE_HB_HH, TREE_HB_HW * 2, TREE_HB_HH * 2);
-          ctx.stroke();
-        }
-      }
-
       if (serverWorld.droppedItems) {
         ctx.font = '18px Arial';
         for (const did in serverWorld.droppedItems) {
@@ -618,20 +552,18 @@ export default function App() {
           const emoji = ITEM_EMOJIS[drop.item.slot] || '📦';
           
           const timeDiff = Date.now() - (drop.spawnTime || Date.now());
-          if (timeDiff < 0) continue; // No dibujar hasta que sea el momento de spawn (para drops con delay)
+          if (timeDiff < 0) continue;
           const age = timeDiff;
           let renderX = drop.x;
           let renderY = drop.y;
           let scale = 1;
 
           if (age < 500 && drop.spawnX) {
-             // Animación de salto de 500ms (parábola)
              const progress = age / 500;
              renderX = drop.spawnX + (drop.x - drop.spawnX) * progress;
              renderY = drop.spawnY + (drop.y - drop.spawnY) * progress - Math.sin(progress * Math.PI) * 40;
-             scale = 0.5 + progress * 0.5; // Starts small, gets normal size
+             scale = 0.5 + progress * 0.5;
           } else {
-             // Flotando normal
              renderY += Math.sin(Date.now() / 200 + drop.x) * 3;
           }
           
@@ -648,21 +580,41 @@ export default function App() {
       // Cleanup disconnected players
       for (const id in renderPlayers) { if (!serverWorld.players[id]) delete renderPlayers[id]; }
 
-      // --- 3. Dibujar entidades ordenadas por Y (Depth Sort / Painter's Algorithm) ---
-      // Construir lista unificada de todo lo que hay en el mundo
+      // --- Y-Sort: Dibujar todo ordenado de arriba a abajo (profundidad) ---
+      const TREE_RENDER_SIZE = 60;
+      const TREE_HB_HW = 12;
+      const TREE_HB_HH = 7;
+
       const entities = [];
 
+      // Cofres
+      if (serverWorld.chests) {
+        for (const cid in serverWorld.chests) {
+          const chest = serverWorld.chests[cid];
+          entities.push({ type: 'chest', chest, sortY: chest.y + 12 });
+        }
+      }
+
+      // Árboles
+      if (serverWorld.trees) {
+        for (const tid in serverWorld.trees) {
+          const tree = serverWorld.trees[tid];
+          // sortY = base del tronco (fondo del hitbox)
+          entities.push({ type: 'tree', tree, sortY: tree.y + 30 });
+        }
+      }
+
+      // Jugadores
       for (const id in serverWorld.players) {
         const sPlayer = serverWorld.players[id];
         const rPlayer = renderPlayers[id];
         if (!rPlayer) continue;
-        // sortY = borde inferior del hitbox del jugador (pies)
         entities.push({ type: 'player', id, sPlayer, rPlayer, sortY: rPlayer.y + 10 });
       }
 
+      // Mobs
       for (const mob of (serverWorld.mobs || [])) {
         if (!mob.alive) continue;
-        // sortY = borde inferior del hitbox del mob (pies)
         entities.push({ type: 'mob', mob, sortY: mob.y + 10 });
       }
 
@@ -670,7 +622,58 @@ export default function App() {
       entities.sort((a, b) => a.sortY - b.sortY);
 
       for (const entity of entities) {
-        if (entity.type === 'player') {
+        if (entity.type === 'chest') {
+          const { chest } = entity;
+          ctx.textAlign = 'center';
+          let offsetX = 0;
+          let offsetY = 0;
+          if (myId && chest.lastHitBy && chest.lastHitBy[myId]) {
+            if (Date.now() - chest.lastHitBy[myId] < 200) {
+              offsetX = (Math.random() - 0.5) * 4;
+              offsetY = (Math.random() - 0.5) * 4;
+            }
+          }
+          if (chestImgReady) {
+            ctx.drawImage(chestImg, chest.x - 12 + offsetX, chest.y - 12 + offsetY, 24, 24);
+          } else {
+            ctx.font = '24px Arial';
+            ctx.fillText('🧰', chest.x + offsetX, chest.y + 8 + offsetY);
+          }
+          // Hitbox (Cuadrado Rojo)
+          ctx.beginPath();
+          ctx.strokeStyle = 'red';
+          ctx.lineWidth = 1;
+          ctx.rect(chest.x + offsetX - 12, chest.y + offsetY - 12, 24, 24);
+          ctx.stroke();
+
+        } else if (entity.type === 'tree') {
+          const { tree } = entity;
+          ctx.textAlign = 'center';
+          let offsetX = 0;
+          let offsetY = 0;
+          if (myId && tree.lastHitBy && tree.lastHitBy[myId]) {
+            if (Date.now() - tree.lastHitBy[myId] < 200) {
+              offsetX = (Math.random() - 0.5) * 4;
+              offsetY = (Math.random() - 0.5) * 4;
+            }
+          }
+          const img = treeImgs[tree.variant];
+          const ready = treeReadyMap[tree.variant];
+          if (ready && img) {
+            ctx.drawImage(img, tree.x - TREE_RENDER_SIZE/2 + offsetX, tree.y - TREE_RENDER_SIZE/2 + offsetY, TREE_RENDER_SIZE, TREE_RENDER_SIZE);
+          } else {
+            ctx.font = '36px Arial';
+            ctx.fillText('🌲', tree.x + offsetX, tree.y + 8 + offsetY);
+          }
+          // Hitbox tronco (25% inferior)
+          const hbCY = tree.y + TREE_RENDER_SIZE * 0.5 - TREE_RENDER_SIZE * 0.125 + offsetY;
+          ctx.beginPath();
+          ctx.strokeStyle = 'rgba(255,0,0,0.7)';
+          ctx.lineWidth = 1;
+          ctx.rect(tree.x + offsetX - TREE_HB_HW, hbCY - TREE_HB_HH, TREE_HB_HW * 2, TREE_HB_HH * 2);
+          ctx.stroke();
+
+        } else if (entity.type === 'player') {
           const { id, sPlayer, rPlayer } = entity;
 
           // Sprite del jugador

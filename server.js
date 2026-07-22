@@ -307,10 +307,16 @@ function generateIsland() {
   }
   for (const tile of allGrassTiles) {
     if (treesPlaced >= maxTrees) break;
-    // No en cada tile, sino aprox 1 de cada 5
-    if (Math.random() > 0.20) continue;
     const tx = tile.c * TILE_SIZE + TILE_SIZE / 2;
     const ty = tile.r * TILE_SIZE + TILE_SIZE / 2;
+    // Verificar separacion minima de 70px con otros arboles
+    let tooClose = false;
+    for (const existing of Object.values(state.trees)) {
+      const edx = tx - existing.x;
+      const edy = ty - existing.y;
+      if (edx*edx + edy*edy < 70*70) { tooClose = true; break; }
+    }
+    if (tooClose) continue;
     const variant = treeVariants[Math.floor(Math.random() * treeVariants.length)];
     const tid = 'tree_' + nextTreeId++;
     state.trees[tid] = { id: tid, x: tx, y: ty, variant, lastHitBy: {} };
@@ -333,6 +339,23 @@ function isWalkable(x, y, size) {
     if (r < 0 || r >= ROWS || c < 0 || c >= COLS) return false; // Fuera del mundo
     const tile = worldMap[r][c];
     if (tile === 0 || tile === 3 || tile === 5) return false; // Agua, Roca, Pared (impassable)
+  }
+  return true;
+}
+
+// Verifica que (x,y) con tamaño size no colisione con arboles ni cofres
+// Usado para colocar drops (monedas) en lugares validos
+function isNotBlockedByObjects(cx, cy) {
+  const TREE_HB_HW = 12;
+  const TREE_HB_HH = 7;
+  for (const tid in state.trees) {
+    const t = state.trees[tid];
+    const hbCY = t.y + 22;
+    if (Math.abs(cx - t.x) < TREE_HB_HW + 10 && Math.abs(cy - hbCY) < TREE_HB_HH + 10) return false;
+  }
+  for (const cid in state.chests) {
+    const c = state.chests[cid];
+    if (Math.abs(cx - c.x) < 14 && Math.abs(cy - c.y) < 14) return false;
   }
   return true;
 }
@@ -1388,6 +1411,38 @@ setInterval(() => {
     mob.x = Math.max(0, Math.min(WORLD_WIDTH - MOB_SIZE, mob.x));
     mob.y = Math.max(0, Math.min(WORLD_HEIGHT - MOB_SIZE, mob.y));
 
+    // --- Colisión de mobs con Árboles ---
+    for (const tid in state.trees) {
+      const tree = state.trees[tid];
+      const TREE_HB_HW = 12;
+      const TREE_HB_HH = 7;
+      const hbCY = tree.y + 22;
+      const mobCX = mob.x + MOB_SIZE / 2;
+      const mobCY = mob.y + MOB_SIZE / 2;
+      const dx = mobCX - tree.x;
+      const dy = mobCY - hbCY;
+      if (Math.abs(dx) < TREE_HB_HW + MOB_SIZE/2 && Math.abs(dy) < TREE_HB_HH + MOB_SIZE/2) {
+        const dist = Math.sqrt(dx*dx + dy*dy) || 1;
+        mob.x += (dx / dist) * 14;
+        mob.y += (dy / dist) * 14;
+      }
+    }
+
+    // --- Colisión de mobs con Cofres ---
+    for (const cid in state.chests) {
+      const chest = state.chests[cid];
+      const size = 12;
+      const mobCX = mob.x + MOB_SIZE / 2;
+      const mobCY = mob.y + MOB_SIZE / 2;
+      const dx = mobCX - chest.x;
+      const dy = mobCY - chest.y;
+      if (Math.abs(dx) < size + MOB_SIZE/2 && Math.abs(dy) < size + MOB_SIZE/2) {
+        const dist = Math.sqrt(dx*dx + dy*dy) || 1;
+        mob.x += (dx / dist) * 14;
+        mob.y += (dy / dist) * 14;
+      }
+    }
+
     // Animacion frame
     if (shouldAdvanceFrame) {
       if (moving) {
@@ -1488,7 +1543,7 @@ setInterval(() => {
               const dist = 15 + Math.random() * 25;
               const tx = mob.x + Math.cos(angle) * dist;
               const ty = mob.y + Math.sin(angle) * dist;
-              if (isWalkable(tx, ty, 10)) {
+              if (isWalkable(tx, ty, 10) && isNotBlockedByObjects(tx, ty)) {
                 goldX = tx;
                 goldY = ty;
                 break;
