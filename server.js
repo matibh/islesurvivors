@@ -472,32 +472,72 @@ function generateIsland() {
   }
 
   // --- 7. Generar Obstáculos de Piedra (walls, columns) ---
-  const stoneObstacles = ['wall1', 'wall2', 'wall3', 'column1', 'column2', 'column3'];
   let stoneObsPlaced = 0;
   // Usamos los tiles de piso (6) que sobraron después de ubicar los cofres
   for (let i = Math.min(40, allFloorTiles.length); i < allFloorTiles.length; i++) {
     if (stoneObsPlaced >= 60) break;
     const tile = allFloorTiles[i];
-    const tx = tile.c * TILE_SIZE + TILE_SIZE / 2;
-    const ty = tile.r * TILE_SIZE + TILE_SIZE / 2;
+    const r = tile.r;
+    const c = tile.c;
+    const tx = c * TILE_SIZE + TILE_SIZE / 2;
+    const ty = r * TILE_SIZE + TILE_SIZE / 2;
     
     // Distancia menor para interiores (40px de separación) para que quepan en las salas
     if (!isFarFromOthers(tx, ty, 40)) continue;
     // Extra safety: make sure it's not too close to a chest
     let chestTooClose = false;
-    for (const c of Object.values(state.chests)) {
-      if (Math.abs(c.x - tx) < 40 && Math.abs(c.y - ty) < 40) { chestTooClose = true; break; }
+    for (const chest of Object.values(state.chests)) {
+      if (Math.abs(chest.x - tx) < 40 && Math.abs(chest.y - ty) < 40) { chestTooClose = true; break; }
     }
     if (chestTooClose) continue;
 
-    const variant = stoneObstacles[Math.floor(Math.random() * stoneObstacles.length)];
+    let isTopEdge = worldMap[r-1] && worldMap[r-1][c] !== 6;
+    let isBottomEdge = worldMap[r+1] && worldMap[r+1][c] !== 6;
+    let isLeftEdge = worldMap[r][c-1] !== 6;
+    let isRightEdge = worldMap[r][c+1] !== 6;
+
+    let variant = '';
+    let vertical = false;
+
+    if (isLeftEdge || isRightEdge) {
+      variant = ['wall1', 'wall2', 'wall3'][Math.floor(Math.random() * 3)];
+      vertical = true;
+    } else if (isTopEdge || isBottomEdge) {
+      variant = ['wall1', 'wall2', 'wall3'][Math.floor(Math.random() * 3)];
+      vertical = false;
+    } else {
+      variant = ['column1', 'column2', 'column3'][Math.floor(Math.random() * 3)];
+    }
+
     const oid = 'obs_' + nextObstacleId++;
-    state.obstacles[oid] = { id: oid, x: tx, y: ty, variant, isCactus: false, lastHitBy: {} };
+    state.obstacles[oid] = { id: oid, x: tx, y: ty, variant, isCactus: false, vertical, lastHitBy: {} };
     stoneObsPlaced++;
   }
 }
 
 generateIsland();
+
+function getObstacleHitbox(obs) {
+  let hw = 12;
+  let hh = 7;
+  let cy = obs.y + 22;
+
+  if (obs.variant.startsWith('wall')) {
+    let w = 45;
+    let h = 25;
+    if (obs.variant === 'wall1') { w = 50; h = 25; }
+    if (obs.variant === 'wall3') { w = 45; h = 30; }
+
+    if (obs.vertical) {
+      const temp = w; w = h; h = temp;
+    }
+    
+    hw = w / 2;
+    hh = (h * 0.5) / 2;
+    cy = obs.y + 30 - hh; 
+  }
+  return { hw, hh, cy, cx: obs.x };
+}
 
 function isWalkable(x, y, size) {
   return isWalkableRect(x, y, size, size);
@@ -1356,14 +1396,14 @@ setInterval(() => {
       }
     }
 
-    // --- Colisión con Obstáculos (stone1, stone2, btree1, cactus1) ---
+    // --- Colisión con Obstáculos (stone1, stone2, btree1, cactus1, walls, columns) ---
     for (const oid in state.obstacles) {
       const obs = state.obstacles[oid];
-      // Hitbox: base del sprite (25% inferior), misma lógica que los árboles
-      const OB_HB_HW = 12;
-      const OB_HB_HH = 7;
-      const hbCX = obs.x;
-      const hbCY = obs.y + 22;
+      const hb = getObstacleHitbox(obs);
+      const OB_HB_HW = hb.hw;
+      const OB_HB_HH = hb.hh;
+      const hbCX = hb.cx;
+      const hbCY = hb.cy;
 
       const playerCX = player.x + PLAYER_SIZE / 2;
       const playerCY = player.y + PLAYER_SIZE / 2;
@@ -1672,12 +1712,14 @@ setInterval(() => {
     // --- Colisión de mobs con Obstáculos ---
     for (const oid in state.obstacles) {
       const obs = state.obstacles[oid];
-      const OB_HB_HW = 12;
-      const OB_HB_HH = 7;
-      const hbCY = obs.y + 22;
+      const hb = getObstacleHitbox(obs);
+      const OB_HB_HW = hb.hw;
+      const OB_HB_HH = hb.hh;
+      const hbCY = hb.cy;
+      const hbCX = hb.cx;
       const mobCX = mob.x + MOB_WIDTH / 2;
       const mobCY = mob.y + MOB_HEIGHT / 2;
-      const dx = mobCX - obs.x;
+      const dx = mobCX - hbCX;
       const dy = mobCY - hbCY;
       if (Math.abs(dx) < OB_HB_HW + MOB_WIDTH/2 && Math.abs(dy) < OB_HB_HH + MOB_HEIGHT/2) {
         const dist = Math.sqrt(dx*dx + dy*dy) || 1;

@@ -738,18 +738,40 @@ export default function App() {
           const ready = treeReadyMap[tree.variant];
           
           if (ready && img) {
-            // Anclar la base (borde inferior del sprite) a tree.y + 30
-            ctx.drawImage(img, tree.x - size.w / 2 + offsetX, tree.y + 30 - size.h + offsetY, size.w, size.h);
+            ctx.save();
+            ctx.translate(tree.x + offsetX, tree.y + 30 + offsetY);
+            if (tree.vertical) {
+              ctx.rotate(Math.PI / 2);
+              ctx.drawImage(img, -size.w, -size.h / 2, size.w, size.h);
+            } else {
+              ctx.drawImage(img, -size.w / 2, -size.h, size.w, size.h);
+            }
+            ctx.restore();
           } else {
             ctx.font = '36px Arial';
             ctx.fillText('🌲', tree.x + offsetX, tree.y + 8 + offsetY);
           }
-          // Hitbox tronco (centro en y + 22, acorde al servidor)
-          const hbCY = tree.y + 22 + offsetY;
+
+          let curHB_HW = TREE_HB_HW;
+          let curHB_HH = TREE_HB_HH;
+          let hbCY = tree.y + 22 + offsetY;
+
+          if (tree.variant.startsWith('wall')) {
+            let w = size.w;
+            let h = size.h;
+            if (tree.vertical) {
+              const temp = w; w = h; h = temp;
+            }
+            curHB_HW = w / 2;
+            curHB_HH = (h * 0.5) / 2;
+            hbCY = tree.y + 30 - curHB_HH + offsetY;
+          }
+
+          // Hitbox tronco (o base del muro)
           ctx.beginPath();
           ctx.strokeStyle = 'rgba(255,0,0,0.7)';
           ctx.lineWidth = 1;
-          ctx.rect(tree.x + offsetX - TREE_HB_HW, hbCY - TREE_HB_HH, TREE_HB_HW * 2, TREE_HB_HH * 2);
+          ctx.rect(tree.x + offsetX - curHB_HW, hbCY - curHB_HH, curHB_HW * 2, curHB_HH * 2);
           ctx.stroke();
 
         } else if (entity.type === 'player') {
