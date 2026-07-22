@@ -144,14 +144,19 @@ function generateIsland() {
     }
   }
 
-  // Generar un río más realista (random walk orgánico)
-  let currentCol = cx + (Math.random() * 20 - 10);
-  let riverVelocity = (Math.random() - 0.5) * 2;
+  // Generar un río más realista (random walk orgánico centrado)
+  let currentCol = cx + (Math.random() * 4 - 2); // Inicia casi en el centro
+  let riverVelocity = (Math.random() - 0.5);
   
   const riverDataByRow = [];
 
   for (let r = 0; r < ROWS; r++) {
     riverVelocity += (Math.random() - 0.5) * 0.8;
+    
+    // Fuerza para mantener el río cerca del centro (cx)
+    const distFromCenter = currentCol - cx;
+    riverVelocity -= distFromCenter * 0.05; 
+
     riverVelocity = Math.max(-1.5, Math.min(1.5, riverVelocity)); // clamp
     currentCol += riverVelocity;
     
