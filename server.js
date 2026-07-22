@@ -1025,6 +1025,9 @@ setInterval(() => {
         if (isWalkable(pushX, player.y, PLAYER_SIZE)) player.x = pushX;
         if (isWalkable(player.x, pushY, PLAYER_SIZE)) player.y = pushY;
         
+        // Reducir velocidad al chocar
+        player.proximitySlowMult = Math.min(player.proximitySlowMult, 0.55);
+        
         const now = Date.now();
         if (!chest.lastHitBy) chest.lastHitBy = {};
         chest.lastHitBy[player.id] = now;
@@ -1182,6 +1185,9 @@ setInterval(() => {
         const pushY = player.y + ny * 18;
         if (isWalkable(pushX, player.y, PLAYER_SIZE)) player.x = pushX;
         if (isWalkable(player.x, pushY, PLAYER_SIZE)) player.y = pushY;
+        
+        // Reducir velocidad al chocar (igual que con paredes)
+        player.proximitySlowMult = Math.min(player.proximitySlowMult, 0.55);
         
         if (!tree.lastHitBy) tree.lastHitBy = {};
         tree.lastHitBy[player.id] = Date.now();
