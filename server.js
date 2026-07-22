@@ -201,8 +201,8 @@ function generateIsland() {
       if (leftOk && rightOk && isBridgeClear) {
         // Puente de 3 tiles de alto
         for(let y = 0; y < 3; y++) {
-          // Ancla 1 tile en la tierra de cada lado (-1 hasta rWidth)
-          for(let w = -1; w <= rWidth; w++) {
+          // Solo sobre el agua (desde 0 hasta rWidth - 1)
+          for(let w = 0; w < rWidth; w++) {
             if (worldMap[r+y] && startCol+w >= 0 && startCol+w < COLS) {
               const tile = worldMap[r+y][startCol+w];
               if (tile === 0 || tile === 1 || tile === 2) {
