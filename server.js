@@ -1122,11 +1122,20 @@ setInterval(() => {
     // --- Colisión con Árboles (indestructibles, solo pushback y vibración) ---
     for (const tid in state.trees) {
       const tree = state.trees[tid];
-      const TREE_SIZE = 10; // radio del hitbox del árbol
-      const dx = (player.x + PLAYER_SIZE/2) - tree.x;
-      const dy = (player.y + PLAYER_SIZE/2) - tree.y;
+      // Hitbox = base/tronco: 25% inferior del sprite de 60px
+      // Centro del hitbox: tree.y + 22 (= tree.y + 30 - 15*0.5)
+      const TREE_HB_HW = 12; // half-width
+      const TREE_HB_HH = 7;  // half-height
+      const hbCX = tree.x;
+      const hbCY = tree.y + 22; // centro del tronco
       
-      if (Math.abs(dx) < TREE_SIZE + PLAYER_SIZE/2 && Math.abs(dy) < TREE_SIZE + PLAYER_SIZE/2) {
+      const playerCX = player.x + PLAYER_SIZE / 2;
+      const playerCY = player.y + PLAYER_SIZE / 2;
+      
+      const dx = playerCX - hbCX;
+      const dy = playerCY - hbCY;
+      
+      if (Math.abs(dx) < TREE_HB_HW + PLAYER_SIZE/2 && Math.abs(dy) < TREE_HB_HH + PLAYER_SIZE/2) {
         const dist = Math.sqrt(dx*dx + dy*dy) || 1;
         const nx = dx / dist;
         const ny = dy / dist;

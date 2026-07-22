@@ -576,8 +576,9 @@ export default function App() {
 
       // Dibujar Árboles
       if (serverWorld.trees) {
-        const TREE_RENDER_SIZE = 40; // tamaño de render del árbol en px
-        const TREE_HITBOX = 10; // radio del hitbox
+        const TREE_RENDER_SIZE = 60; // tamaño de render del árbol en px
+        const TREE_HB_HW = 12; // hitbox half-width
+        const TREE_HB_HH = 7;  // hitbox half-height (25% del sprite = 15px, radio = 7)
         for (const tid in serverWorld.trees) {
           const tree = serverWorld.trees[tid];
           let offsetX = 0;
@@ -594,15 +595,18 @@ export default function App() {
           if (ready && img) {
             ctx.drawImage(img, tree.x - TREE_RENDER_SIZE/2 + offsetX, tree.y - TREE_RENDER_SIZE/2 + offsetY, TREE_RENDER_SIZE, TREE_RENDER_SIZE);
           } else {
-            ctx.font = '28px Arial';
+            ctx.font = '36px Arial';
             ctx.fillText('🌲', tree.x + offsetX, tree.y + 8 + offsetY);
           }
 
-          // Hitbox del árbol (cuadrado rojo)
+          // Hitbox del árbol - solo el 25% inferior (el tronco)
+          // Base del sprite: tree.y + TREE_RENDER_SIZE/2 = tree.y + 30
+          // Centro del hitbox: tree.y + 30 - TREE_RENDER_SIZE*0.125 = tree.y + 22.5
+          const hbCY = tree.y + TREE_RENDER_SIZE * 0.5 - TREE_RENDER_SIZE * 0.125 + offsetY;
           ctx.beginPath();
           ctx.strokeStyle = 'rgba(255,0,0,0.7)';
           ctx.lineWidth = 1;
-          ctx.rect(tree.x + offsetX - TREE_HITBOX, tree.y + offsetY - TREE_HITBOX, TREE_HITBOX * 2, TREE_HITBOX * 2);
+          ctx.rect(tree.x + offsetX - TREE_HB_HW, hbCY - TREE_HB_HH, TREE_HB_HW * 2, TREE_HB_HH * 2);
           ctx.stroke();
         }
       }
