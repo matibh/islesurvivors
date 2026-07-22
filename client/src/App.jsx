@@ -170,6 +170,8 @@ export default function App() {
     let serverWorld = { players: {}, mobs: [] };
     let renderPlayers = {};
     let inputs = { x: 0, y: 0 };
+    let lastInputs = { x: 0, y: 0 };
+    let lastEmitTime = 0;
     let targetPos = null;
     let isPointerDown = false;
     let pointerScreenPos = { x: 0, y: 0 };
@@ -478,9 +480,21 @@ export default function App() {
       const dx = targetPos.x - (player.x + 10);
       const dy = targetPos.y - (player.y + 10);
       const dist = Math.sqrt(dx * dx + dy * dy);
-      if (dist > 5) { inputs.x = dx / dist; inputs.y = dy / dist; }
-      else { inputs.x = 0; inputs.y = 0; targetPos = null; }
-      socket.emit('input', inputs);
+      
+      // Detenernos si estamos a menos de 15px (evita rubberband y jitter)
+      if (dist > 15) { 
+        inputs.x = dx / dist; inputs.y = dy / dist; 
+      } else { 
+        inputs.x = 0; inputs.y = 0; targetPos = null; 
+      }
+      
+      // Solo emitir si los inputs cambiaron significativamente o cada 100ms
+      if (Math.abs(inputs.x - lastInputs.x) > 0.05 || Math.abs(inputs.y - lastInputs.y) > 0.05 || Date.now() - lastEmitTime > 100) {
+        socket.emit('input', inputs);
+        lastInputs.x = inputs.x;
+        lastInputs.y = inputs.y;
+        lastEmitTime = Date.now();
+      }
     };
     const handlePointer = (e) => {
       if (!canvasRef.current) return;
@@ -843,6 +857,26 @@ export default function App() {
         }
       }
 
+      // Dibujar marcador de tap-to-move si existe targetPos y no estamos manteniendo apretado
+      if (targetPos && !isPointerDown) {
+        ctx.save();
+        ctx.strokeStyle = 'rgba(255, 255, 255, 0.6)';
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        const pulse = Math.sin(Date.now() / 150) * 2;
+        ctx.arc(targetPos.x, targetPos.y, 8 + pulse, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.fillStyle = 'rgba(255, 255, 255, 0.2)';
+        ctx.fill();
+        // Crucecita interna
+        ctx.beginPath();
+        ctx.moveTo(targetPos.x - 4, targetPos.y);
+        ctx.lineTo(targetPos.x + 4, targetPos.y);
+        ctx.moveTo(targetPos.x, targetPos.y - 4);
+        ctx.lineTo(targetPos.x, targetPos.y + 4);
+        ctx.stroke();
+        ctx.restore();
+      }
 
       ctx.restore(); // Restaurar translate de cámara
 
