@@ -746,12 +746,12 @@ export default function App() {
               const FRAME_SIZE = 256;
               ctx.drawImage(ghostImg,
                 col * FRAME_SIZE, row * FRAME_SIZE, FRAME_SIZE, FRAME_SIZE,
-                mob.x - 9, mob.y - 18, 32, 32
+                mob.x - 5, mob.y - 10, 32, 32
               );
             } else {
               ctx.fillStyle = '#9333ea';
               ctx.beginPath();
-              ctx.arc(mob.x + 7, mob.y + 7, 8, 0, Math.PI * 2);
+              ctx.arc(mob.x + 11, mob.y + 11, 11, 0, Math.PI * 2);
               ctx.fill();
             }
           } else {
@@ -762,12 +762,12 @@ export default function App() {
               const FRAME_SIZE = 25;
               ctx.drawImage(slimeImg,
                 col * FRAME_SIZE, row * FRAME_SIZE, FRAME_SIZE, FRAME_SIZE,
-                mob.x - 8, mob.y - 16, 30, 30
+                mob.x - 4, mob.y - 8, 30, 30
               );
             } else {
               ctx.fillStyle = '#22c55e';
               ctx.beginPath();
-              ctx.arc(mob.x + 7, mob.y + 7, 8, 0, Math.PI * 2);
+              ctx.arc(mob.x + 11, mob.y + 11, 11, 0, Math.PI * 2);
               ctx.fill();
             }
           }
@@ -775,17 +775,17 @@ export default function App() {
           // Debug hitbox
           ctx.strokeStyle = 'rgba(255, 0, 0, 0.6)';
           ctx.lineWidth = 1;
-          ctx.strokeRect(mob.x, mob.y, 14, 14);
+          ctx.strokeRect(mob.x, mob.y, 22, 22);
 
           // HP bar sobre el sprite
           const mobHpPct = Math.max(0, mob.hp / mob.maxHp);
           ctx.fillStyle = '#550000';
-          ctx.fillRect(mob.x - 5, mob.y - 28, 24, 4);
+          ctx.fillRect(mob.x - 1, mob.y - 18, 24, 4);
           ctx.fillStyle = mobHpPct > 0.5 ? '#00dd00' : mobHpPct > 0.25 ? '#ffaa00' : '#ff2200';
-          ctx.fillRect(mob.x - 5, mob.y - 28, 24 * mobHpPct, 4);
+          ctx.fillRect(mob.x - 1, mob.y - 18, 24 * mobHpPct, 4);
           ctx.strokeStyle = '#000';
           ctx.lineWidth = 1;
-          ctx.strokeRect(mob.x - 5, mob.y - 28, 24, 4);
+          ctx.strokeRect(mob.x - 1, mob.y - 18, 24, 4);
         }
       }
 

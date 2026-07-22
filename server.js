@@ -96,7 +96,7 @@ class SpatialHashGrid {
 const spatialGrid = new SpatialHashGrid();
 
 // --- MOB CONSTANTS ---
-const MOB_SIZE = 14;
+const MOB_SIZE = 22;
 const SLIME_CHASE_RANGE = 120;
 const SLIME_LOSE_RANGE = 150;
 const SLIME_RESPAWN_TIME = 10000;
