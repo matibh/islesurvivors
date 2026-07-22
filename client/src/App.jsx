@@ -720,7 +720,7 @@ export default function App() {
             'stone1': { w: 40, h: 36 },
             'stone2': { w: 40, h: 35 },
             'btree1': { w: 40, h: 40 },
-            'cactus1': { w: 45, h: 59 },
+            'cactus1': { w: 30, h: 40 },
           };
           const size = VARIANT_SIZES[tree.variant] || { w: 60, h: 60 };
           const img = treeImgs[tree.variant];
