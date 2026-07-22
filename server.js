@@ -188,15 +188,7 @@ function generateIsland() {
       }
     }
 
-    // Añadir escombros sueltos
-    const debrisCount = 1 + Math.floor(Math.random() * 3);
-    for (let d = 0; d < debrisCount; d++) {
-      const dy = 2 + Math.floor(Math.random() * (h-4));
-      const dx = 2 + Math.floor(Math.random() * (w-4));
-      if (r+dy < ROWS && c+dx < COLS && worldMap[r+dy][c+dx] === 6) {
-        worldMap[r+dy][c+dx] = 5;
-      }
-    }
+    // (Escombros sueltos removidos)
 
     // Piso extendido alrededor
     const rubbleRadius = 1;
