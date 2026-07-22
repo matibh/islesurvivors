@@ -52,12 +52,14 @@ const state = {
   chests: {},
   droppedItems: {},
   trees: {},
+  obstacles: {},  // stone1, stone2, btree1, cactus1
   chat: [],  // últimos 20 mensajes
 };
 
 let nextChestId = 1;
 let nextDropId = 1;
 let nextTreeId = 1;
+let nextObstacleId = 1;
 
 const respawnTimers = {};
 const mobRespawnTimers = {};
@@ -403,6 +405,70 @@ function generateIsland() {
     const tid = 'tree_' + nextTreeId++;
     state.trees[tid] = { id: tid, x: tx, y: ty, variant, lastHitBy: {} };
     treesPlaced++;
+  }
+
+  // --- 6. Generar Obstáculos (stones, btree1, cactus1) ---
+  const grassObstacleVariants = ['stone1', 'stone2', 'btree1'];
+  const sandObstacleVariant = 'cactus1';
+
+  // Colectar tiles de pasto y arena para obstáculos
+  const allSandTiles = [];
+  const allObstacleGrassTiles = [];
+  for (let r = 1; r < ROWS - 1; r++) {
+    for (let c = 1; c < COLS - 1; c++) {
+      const tile = worldMap[r][c];
+      if (tile === 1) allObstacleGrassTiles.push({ r, c });
+      if (tile === 2) allSandTiles.push({ r, c });
+    }
+  }
+
+  // Fisher-Yates shuffle para pasto
+  for (let i = allObstacleGrassTiles.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [allObstacleGrassTiles[i], allObstacleGrassTiles[j]] = [allObstacleGrassTiles[j], allObstacleGrassTiles[i]];
+  }
+  // Fisher-Yates shuffle para arena
+  for (let i = allSandTiles.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [allSandTiles[i], allSandTiles[j]] = [allSandTiles[j], allSandTiles[i]];
+  }
+
+  // Helper: distancia mínima con obstáculos y árboles existentes
+  function isFarFromOthers(tx, ty, minDist) {
+    for (const ob of Object.values(state.obstacles)) {
+      const ex = tx - ob.x; const ey = ty - ob.y;
+      if (ex*ex + ey*ey < minDist*minDist) return false;
+    }
+    for (const tr of Object.values(state.trees)) {
+      const ex = tx - tr.x; const ey = ty - tr.y;
+      if (ex*ex + ey*ey < minDist*minDist) return false;
+    }
+    return true;
+  }
+
+  // Colocar 80 obstáculos en pasto
+  let grassObsPlaced = 0;
+  for (const tile of allObstacleGrassTiles) {
+    if (grassObsPlaced >= 80) break;
+    const tx = tile.c * TILE_SIZE + TILE_SIZE / 2;
+    const ty = tile.r * TILE_SIZE + TILE_SIZE / 2;
+    if (!isFarFromOthers(tx, ty, 60)) continue;
+    const variant = grassObstacleVariants[Math.floor(Math.random() * grassObstacleVariants.length)];
+    const oid = 'obs_' + nextObstacleId++;
+    state.obstacles[oid] = { id: oid, x: tx, y: ty, variant, isCactus: false, lastHitBy: {} };
+    grassObsPlaced++;
+  }
+
+  // Colocar 40 cactus en arena
+  let cactusPlaced = 0;
+  for (const tile of allSandTiles) {
+    if (cactusPlaced >= 40) break;
+    const tx = tile.c * TILE_SIZE + TILE_SIZE / 2;
+    const ty = tile.r * TILE_SIZE + TILE_SIZE / 2;
+    if (!isFarFromOthers(tx, ty, 55)) continue;
+    const oid = 'obs_' + nextObstacleId++;
+    state.obstacles[oid] = { id: oid, x: tx, y: ty, variant: 'cactus1', isCactus: true, lastHitBy: {} };
+    cactusPlaced++;
   }
 }
 
@@ -1264,6 +1330,49 @@ setInterval(() => {
         tree.lastHitBy[player.id] = Date.now();
       }
     }
+
+    // --- Colisión con Obstáculos (stone1, stone2, btree1, cactus1) ---
+    for (const oid in state.obstacles) {
+      const obs = state.obstacles[oid];
+      // Hitbox: base del sprite (25% inferior), misma lógica que los árboles
+      const OB_HB_HW = 12;
+      const OB_HB_HH = 7;
+      const hbCX = obs.x;
+      const hbCY = obs.y + 22;
+
+      const playerCX = player.x + PLAYER_SIZE / 2;
+      const playerCY = player.y + PLAYER_SIZE / 2;
+      const dx = playerCX - hbCX;
+      const dy = playerCY - hbCY;
+
+      if (Math.abs(dx) < OB_HB_HW + PLAYER_SIZE/2 && Math.abs(dy) < OB_HB_HH + PLAYER_SIZE/2) {
+        const dist = Math.sqrt(dx*dx + dy*dy) || 1;
+        const nx = dx / dist;
+        const ny = dy / dist;
+        const pushX = player.x + nx * 18;
+        const pushY = player.y + ny * 18;
+        if (isWalkable(pushX, player.y, PLAYER_SIZE)) player.x = pushX;
+        if (isWalkable(player.x, pushY, PLAYER_SIZE)) player.y = pushY;
+
+        player.proximitySlowMult = Math.min(player.proximitySlowMult, 0.55);
+
+        if (!obs.lastHitBy) obs.lastHitBy = {};
+        obs.lastHitBy[player.id] = Date.now();
+
+        // Daño del cactus (5 HP cada 1 segundo)
+        if (obs.isCactus) {
+          const lastDmgKey = 'cactus_dmg_' + oid;
+          if (!player[lastDmgKey] || Date.now() - player[lastDmgKey] > 1000) {
+            player.hp = Math.max(0, player.hp - 5);
+            player[lastDmgKey] = Date.now();
+            // Notificar daño
+            if (state.players[player.id]) {
+              io.to(player.id).emit('playerHit', { type: 'cactus', damage: 5 });
+            }
+          }
+        }
+      }
+    }
     
     // --- Autoloot (Items en el piso) ---
     for (const did in state.droppedItems) {
@@ -1535,7 +1644,23 @@ setInterval(() => {
       }
     }
 
-    // Animacion frame
+    // --- Colisión de mobs con Obstáculos ---
+    for (const oid in state.obstacles) {
+      const obs = state.obstacles[oid];
+      const OB_HB_HW = 12;
+      const OB_HB_HH = 7;
+      const hbCY = obs.y + 22;
+      const mobCX = mob.x + MOB_WIDTH / 2;
+      const mobCY = mob.y + MOB_HEIGHT / 2;
+      const dx = mobCX - obs.x;
+      const dy = mobCY - hbCY;
+      if (Math.abs(dx) < OB_HB_HW + MOB_WIDTH/2 && Math.abs(dy) < OB_HB_HH + MOB_HEIGHT/2) {
+        const dist = Math.sqrt(dx*dx + dy*dy) || 1;
+        mob.x += (dx / dist) * 14;
+        mob.y += (dy / dist) * 14;
+      }
+    }
+
     if (shouldAdvanceFrame) {
       if (moving) {
         mob.frame++;
@@ -1788,13 +1913,25 @@ setInterval(() => {
       }
     }
 
+    // Filtrar obstáculos visibles
+    const localObstacles = {};
+    for (const oid in state.obstacles) {
+      const ob = state.obstacles[oid];
+      const dx = ob.x - p.x;
+      const dy = ob.y - p.y;
+      if ((dx * dx + dy * dy) < VIEW_DIST_SQ) {
+        localObstacles[oid] = ob;
+      }
+    }
+
     const localState = {
       players: localPlayers,
       mobs: localMobs,
       chests: localChests,
       droppedItems: localDrops,
       trees: localTrees,
-      chat: state.chat, // El chat global se manda siempre
+      obstacles: localObstacles,
+      chat: state.chat,
     };
 
     io.to(pid).emit('world', localState);

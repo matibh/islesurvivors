@@ -240,10 +240,10 @@ export default function App() {
       if (typeof renderMapCanvas === 'function') renderMapCanvas();
     };
 
-    // Load tree sprites
+    // Load tree and obstacle sprites
     const treeImgs = {};
     const treeReadyMap = {};
-    ['tree1', 'tree2', 'tree3'].forEach(name => {
+    ['tree1', 'tree2', 'tree3', 'stone1', 'stone2', 'btree1', 'cactus1'].forEach(name => {
       const img = new Image();
       img.src = `/sprites/${name}.png`;
       treeImgs[name] = img;
@@ -649,6 +649,14 @@ export default function App() {
           const tree = serverWorld.trees[tid];
           // sortY = base del tronco (fondo del hitbox)
           entities.push({ type: 'tree', tree, sortY: tree.y + 30 });
+        }
+      }
+
+      // Obstáculos (piedras, cactus) se renderizan igual que los árboles
+      if (serverWorld.obstacles) {
+        for (const oid in serverWorld.obstacles) {
+          const obs = serverWorld.obstacles[oid];
+          entities.push({ type: 'tree', tree: obs, sortY: obs.y + 30 });
         }
       }
 
