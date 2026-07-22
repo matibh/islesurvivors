@@ -470,6 +470,31 @@ function generateIsland() {
     state.obstacles[oid] = { id: oid, x: tx, y: ty, variant: 'cactus1', isCactus: true, lastHitBy: {} };
     cactusPlaced++;
   }
+
+  // --- 7. Generar Obstáculos de Piedra (walls, columns) ---
+  const stoneObstacles = ['wall1', 'wall2', 'wall3', 'column1', 'column2', 'column3'];
+  let stoneObsPlaced = 0;
+  // Usamos los tiles de piso (6) que sobraron después de ubicar los cofres
+  for (let i = Math.min(40, allFloorTiles.length); i < allFloorTiles.length; i++) {
+    if (stoneObsPlaced >= 60) break;
+    const tile = allFloorTiles[i];
+    const tx = tile.c * TILE_SIZE + TILE_SIZE / 2;
+    const ty = tile.r * TILE_SIZE + TILE_SIZE / 2;
+    
+    // Distancia menor para interiores (40px de separación) para que quepan en las salas
+    if (!isFarFromOthers(tx, ty, 40)) continue;
+    // Extra safety: make sure it's not too close to a chest
+    let chestTooClose = false;
+    for (const c of Object.values(state.chests)) {
+      if (Math.abs(c.x - tx) < 40 && Math.abs(c.y - ty) < 40) { chestTooClose = true; break; }
+    }
+    if (chestTooClose) continue;
+
+    const variant = stoneObstacles[Math.floor(Math.random() * stoneObstacles.length)];
+    const oid = 'obs_' + nextObstacleId++;
+    state.obstacles[oid] = { id: oid, x: tx, y: ty, variant, isCactus: false, lastHitBy: {} };
+    stoneObsPlaced++;
+  }
 }
 
 generateIsland();

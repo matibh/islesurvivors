@@ -243,7 +243,12 @@ export default function App() {
     // Load tree and obstacle sprites
     const treeImgs = {};
     const treeReadyMap = {};
-    ['tree1', 'tree2', 'tree3', 'stone1', 'stone2', 'btree1', 'cactus1'].forEach(name => {
+    [
+      'tree1', 'tree2', 'tree3', 
+      'stone1', 'stone2', 'btree1', 'cactus1',
+      'wall1', 'wall2', 'wall3',
+      'column1', 'column2', 'column3'
+    ].forEach(name => {
       const img = new Image();
       img.src = `/sprites/${name}.png`;
       treeImgs[name] = img;
@@ -721,6 +726,12 @@ export default function App() {
             'stone2': { w: 40, h: 35 },
             'btree1': { w: 40, h: 40 },
             'cactus1': { w: 30, h: 40 },
+            'wall1': { w: 50, h: 25 },
+            'wall2': { w: 45, h: 25 },
+            'wall3': { w: 45, h: 30 },
+            'column1': { w: 35, h: 60 },
+            'column2': { w: 35, h: 53 },
+            'column3': { w: 35, h: 54 },
           };
           const size = VARIANT_SIZES[tree.variant] || { w: 60, h: 60 };
           const img = treeImgs[tree.variant];
