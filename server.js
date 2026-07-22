@@ -51,11 +51,13 @@ const state = {
   mobs: [],
   chests: {},
   droppedItems: {},
+  trees: {},
   chat: [],  // últimos 20 mensajes
 };
 
 let nextChestId = 1;
 let nextDropId = 1;
+let nextTreeId = 1;
 
 const respawnTimers = {};
 const mobRespawnTimers = {};
@@ -286,6 +288,33 @@ function generateIsland() {
       hp: 3,
       lastHitBy: {}
     };
+  }
+
+  // --- 5. Generar Árboles en Tiles de Pasto ---
+  const treeVariants = ['tree1', 'tree2', 'tree3'];
+  let treesPlaced = 0;
+  const maxTrees = 250;
+  // Iterar en orden aleatorio para distribuir bien
+  const allGrassTiles = [];
+  for (let r = 0; r < ROWS; r++) {
+    for (let c = 0; c < COLS; c++) {
+      if (worldMap[r][c] === 1) allGrassTiles.push({ r, c });
+    }
+  }
+  for (let i = allGrassTiles.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [allGrassTiles[i], allGrassTiles[j]] = [allGrassTiles[j], allGrassTiles[i]];
+  }
+  for (const tile of allGrassTiles) {
+    if (treesPlaced >= maxTrees) break;
+    // No en cada tile, sino aprox 1 de cada 5
+    if (Math.random() > 0.20) continue;
+    const tx = tile.c * TILE_SIZE + TILE_SIZE / 2;
+    const ty = tile.r * TILE_SIZE + TILE_SIZE / 2;
+    const variant = treeVariants[Math.floor(Math.random() * treeVariants.length)];
+    const tid = 'tree_' + nextTreeId++;
+    state.trees[tid] = { id: tid, x: tx, y: ty, variant, lastHitBy: {} };
+    treesPlaced++;
   }
 }
 
@@ -1087,6 +1116,28 @@ setInterval(() => {
             };
           }
         }
+      }
+    }
+    
+    // --- Colisión con Árboles (indestructibles, solo pushback y vibración) ---
+    for (const tid in state.trees) {
+      const tree = state.trees[tid];
+      const TREE_SIZE = 10; // radio del hitbox del árbol
+      const dx = (player.x + PLAYER_SIZE/2) - tree.x;
+      const dy = (player.y + PLAYER_SIZE/2) - tree.y;
+      
+      if (Math.abs(dx) < TREE_SIZE + PLAYER_SIZE/2 && Math.abs(dy) < TREE_SIZE + PLAYER_SIZE/2) {
+        const dist = Math.sqrt(dx*dx + dy*dy) || 1;
+        const nx = dx / dist;
+        const ny = dy / dist;
+        
+        const pushX = player.x + nx * 18;
+        const pushY = player.y + ny * 18;
+        if (isWalkable(pushX, player.y, PLAYER_SIZE)) player.x = pushX;
+        if (isWalkable(player.x, pushY, PLAYER_SIZE)) player.y = pushY;
+        
+        if (!tree.lastHitBy) tree.lastHitBy = {};
+        tree.lastHitBy[player.id] = Date.now();
       }
     }
     

@@ -236,6 +236,17 @@ export default function App() {
       if (typeof renderMapCanvas === 'function') renderMapCanvas();
     };
 
+    // Load tree sprites
+    const treeImgs = {};
+    const treeReadyMap = {};
+    ['tree1', 'tree2', 'tree3'].forEach(name => {
+      const img = new Image();
+      img.src = `/sprites/${name}.png`;
+      treeImgs[name] = img;
+      treeReadyMap[name] = false;
+      img.onload = () => { treeReadyMap[name] = true; };
+    });
+
     // Spritesheet: 4 rows x 4 cols, 25x25px each (total 100x100)
     // Fila 0 = S (abajo), Fila 1 = W (arriba), Fila 2 = Derecha, Fila 3 = Izquierda
     const DIRECTION_ROW = { down: 0, up: 1, right: 2, left: 3 };
@@ -559,6 +570,39 @@ export default function App() {
           ctx.lineWidth = 1;
           const size = 12;
           ctx.rect(chest.x + offsetX - size, chest.y + offsetY - size, size * 2, size * 2);
+          ctx.stroke();
+        }
+      }
+
+      // Dibujar Árboles
+      if (serverWorld.trees) {
+        const TREE_RENDER_SIZE = 40; // tamaño de render del árbol en px
+        const TREE_HITBOX = 10; // radio del hitbox
+        for (const tid in serverWorld.trees) {
+          const tree = serverWorld.trees[tid];
+          let offsetX = 0;
+          let offsetY = 0;
+          // Vibración al chocar (últimos 200ms)
+          if (myId && tree.lastHitBy && tree.lastHitBy[myId]) {
+            if (Date.now() - tree.lastHitBy[myId] < 200) {
+              offsetX = (Math.random() - 0.5) * 4;
+              offsetY = (Math.random() - 0.5) * 4;
+            }
+          }
+          const img = treeImgs[tree.variant];
+          const ready = treeReadyMap[tree.variant];
+          if (ready && img) {
+            ctx.drawImage(img, tree.x - TREE_RENDER_SIZE/2 + offsetX, tree.y - TREE_RENDER_SIZE/2 + offsetY, TREE_RENDER_SIZE, TREE_RENDER_SIZE);
+          } else {
+            ctx.font = '28px Arial';
+            ctx.fillText('🌲', tree.x + offsetX, tree.y + 8 + offsetY);
+          }
+
+          // Hitbox del árbol (cuadrado rojo)
+          ctx.beginPath();
+          ctx.strokeStyle = 'rgba(255,0,0,0.7)';
+          ctx.lineWidth = 1;
+          ctx.rect(tree.x + offsetX - TREE_HITBOX, tree.y + offsetY - TREE_HITBOX, TREE_HITBOX * 2, TREE_HITBOX * 2);
           ctx.stroke();
         }
       }
