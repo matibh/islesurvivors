@@ -96,7 +96,8 @@ class SpatialHashGrid {
 const spatialGrid = new SpatialHashGrid();
 
 // --- MOB CONSTANTS ---
-const MOB_SIZE = 22;
+const MOB_WIDTH = 22; // Ancho del hitbox del mob
+const MOB_HEIGHT = 14; // Alto del hitbox del mob
 const SLIME_CHASE_RANGE = 120;
 const SLIME_LOSE_RANGE = 150;
 const SLIME_RESPAWN_TIME = 10000;
@@ -342,11 +343,15 @@ function generateIsland() {
 generateIsland();
 
 function isWalkable(x, y, size) {
+  return isWalkableRect(x, y, size, size);
+}
+
+function isWalkableRect(x, y, w, h) {
   const points = [
     {cx: x, cy: y},
-    {cx: x + size, cy: y},
-    {cx: x, cy: y + size},
-    {cx: x + size, cy: y + size}
+    {cx: x + w, cy: y},
+    {cx: x, cy: y + h},
+    {cx: x + w, cy: y + h}
   ];
   for (let p of points) {
     const c = Math.floor(p.cx / TILE_SIZE);
@@ -1346,8 +1351,8 @@ setInterval(() => {
     for (const pid of playerIds) {
       const p = state.players[pid];
       if (!p) continue;
-      const dx = (p.x + PLAYER_SIZE / 2) - (mob.x + MOB_SIZE / 2);
-      const dy = (p.y + PLAYER_SIZE / 2) - (mob.y + MOB_SIZE / 2);
+      const dx = (p.x + PLAYER_SIZE / 2) - (mob.x + MOB_WIDTH / 2);
+      const dy = (p.y + PLAYER_SIZE / 2) - (mob.y + MOB_HEIGHT / 2);
       const dist = Math.sqrt(dx * dx + dy * dy);
       if (dist < closestDist) { closestDist = dist; closestPlayer = p; }
     }
@@ -1359,8 +1364,8 @@ setInterval(() => {
       // CHASE
       mob.state = 'chase';
       mob.targetPlayerId = closestPlayer.id;
-      const dx = (closestPlayer.x + PLAYER_SIZE / 2) - (mob.x + MOB_SIZE / 2);
-      const dy = (closestPlayer.y + PLAYER_SIZE / 2) - (mob.y + MOB_SIZE / 2);
+      const dx = (closestPlayer.x + PLAYER_SIZE / 2) - (mob.x + MOB_WIDTH / 2);
+      const dy = (closestPlayer.y + PLAYER_SIZE / 2) - (mob.y + MOB_HEIGHT / 2);
       const dist = Math.sqrt(dx * dx + dy * dy);
       if (dist > 1) {
         const nx = dx / dist;
@@ -1368,8 +1373,8 @@ setInterval(() => {
         const nXPos = mob.x + nx * mob.chaseSpeed;
         const nYPos = mob.y + ny * mob.chaseSpeed;
         
-        if (isWalkable(nXPos, mob.y, MOB_SIZE)) mob.x = nXPos;
-        if (isWalkable(mob.x, nYPos, MOB_SIZE)) mob.y = nYPos;
+        if (isWalkableRect(, , MOB_WIDTH, MOB_HEIGHT)) mob.x = nXPos;
+        if (isWalkableRect(, , MOB_WIDTH, MOB_HEIGHT)) mob.y = nYPos;
         
         moving = true;
         // Dirección para sprite
@@ -1400,7 +1405,7 @@ setInterval(() => {
         const nYPos = mob.y + mob.moveDirY * mob.speed;
         
         // Si choca contra la pared al hacer wander, que cambie de dirección antes
-        if (!isWalkable(nXPos, mob.y, MOB_SIZE) || !isWalkable(mob.x, nYPos, MOB_SIZE)) {
+        if (!isWalkableRect(, , MOB_WIDTH, MOB_HEIGHT) || !isWalkableRect(, , MOB_WIDTH, MOB_HEIGHT)) {
           mob.moveTimer = 0;
           mob.stuckFrames = (mob.stuckFrames || 0) + 1;
           // Anti-stuck: si lleva muchos frames bloqueado, teletransportar a zona segura
@@ -1411,7 +1416,7 @@ setInterval(() => {
               const ang = (attempt / 12) * Math.PI * 2;
               const nx = mob.x + Math.cos(ang) * 60;
               const ny = mob.y + Math.sin(ang) * 60;
-              if (isWalkable(nx, ny, MOB_SIZE)) {
+              if (isWalkableRect(, , MOB_WIDTH, MOB_HEIGHT)) {
                 mob.x = nx;
                 mob.y = ny;
                 mob.moveTimer = 0;
@@ -1429,8 +1434,8 @@ setInterval(() => {
     }
 
     // Limites del mapa
-    mob.x = Math.max(0, Math.min(WORLD_WIDTH - MOB_SIZE, mob.x));
-    mob.y = Math.max(0, Math.min(WORLD_HEIGHT - MOB_SIZE, mob.y));
+    mob.x = Math.max(0, Math.min(WORLD_WIDTH - MOB_WIDTH, mob.x));
+    mob.y = Math.max(0, Math.min(WORLD_HEIGHT - MOB_HEIGHT, mob.y));
 
     // --- Colisión de mobs con Árboles ---
     for (const tid in state.trees) {
@@ -1438,11 +1443,11 @@ setInterval(() => {
       const TREE_HB_HW = 12;
       const TREE_HB_HH = 7;
       const hbCY = tree.y + 22;
-      const mobCX = mob.x + MOB_SIZE / 2;
-      const mobCY = mob.y + MOB_SIZE / 2;
+      const mobCX = mob.x + MOB_WIDTH / 2;
+      const mobCY = mob.y + MOB_HEIGHT / 2;
       const dx = mobCX - tree.x;
       const dy = mobCY - hbCY;
-      if (Math.abs(dx) < TREE_HB_HW + MOB_SIZE/2 && Math.abs(dy) < TREE_HB_HH + MOB_SIZE/2) {
+      if (Math.abs(dx) < TREE_HB_HW + MOB_WIDTH/2 && Math.abs(dy) < TREE_HB_HH + MOB_HEIGHT/2) {
         const dist = Math.sqrt(dx*dx + dy*dy) || 1;
         mob.x += (dx / dist) * 14;
         mob.y += (dy / dist) * 14;
@@ -1453,11 +1458,11 @@ setInterval(() => {
     for (const cid in state.chests) {
       const chest = state.chests[cid];
       const size = 12;
-      const mobCX = mob.x + MOB_SIZE / 2;
-      const mobCY = mob.y + MOB_SIZE / 2;
+      const mobCX = mob.x + MOB_WIDTH / 2;
+      const mobCY = mob.y + MOB_HEIGHT / 2;
       const dx = mobCX - chest.x;
       const dy = mobCY - chest.y;
-      if (Math.abs(dx) < size + MOB_SIZE/2 && Math.abs(dy) < size + MOB_SIZE/2) {
+      if (Math.abs(dx) < size + MOB_WIDTH/2 && Math.abs(dy) < size + MOB_HEIGHT/2) {
         const dist = Math.sqrt(dx*dx + dy*dy) || 1;
         mob.x += (dx / dist) * 14;
         mob.y += (dy / dist) * 14;
@@ -1479,15 +1484,15 @@ setInterval(() => {
       const player = state.players[pid];
       if (!player) continue;
 
-      const mc = { x: mob.x + MOB_SIZE / 2, y: mob.y + MOB_SIZE / 2 };
+      const mc = { x: mob.x + MOB_WIDTH / 2, y: mob.y + MOB_HEIGHT / 2 };
       const pc = { x: player.x + PLAYER_SIZE / 2, y: player.y + PLAYER_SIZE / 2 };
       const dx = pc.x - mc.x;
       const dy = pc.y - mc.y;
       const dist = Math.sqrt(dx * dx + dy * dy);
 
       // Zona imán (ATTRACT): reduce velocidad y empuja suavemente hacia la colisión
-      const attractDist = (MOB_SIZE + PLAYER_ATTRACT_SIZE) / 2;
-      const hardDist = (MOB_SIZE + PLAYER_SIZE) / 2;
+      const attractDist = (Math.max(MOB_WIDTH, MOB_HEIGHT) + PLAYER_ATTRACT_SIZE) / 2;
+      const hardDist = (Math.max(MOB_WIDTH, MOB_HEIGHT) + PLAYER_SIZE) / 2;
 
       if (dist < attractDist) {
         // Aplicar slow en la zona imán
@@ -1515,8 +1520,8 @@ setInterval(() => {
         
         const pushMx = mob.x - Math.cos(angle) * 15;
         const pushMy = mob.y - Math.sin(angle) * 15;
-        if (isWalkable(pushMx, mob.y, MOB_SIZE)) mob.x = pushMx;
-        if (isWalkable(mob.x, pushMy, MOB_SIZE)) mob.y = pushMy;
+        if (isWalkableRect(, , MOB_WIDTH, MOB_HEIGHT)) mob.x = pushMx;
+        if (isWalkableRect(, , MOB_WIDTH, MOB_HEIGHT)) mob.y = pushMy;
         
         // Slow por impacto
         player.proximitySlowMult = Math.min(player.proximitySlowMult ?? 1.0, 0.4);
@@ -1626,7 +1631,7 @@ setInterval(() => {
       const dy = c2.y - c1.y;
       const distance = Math.sqrt(dx * dx + dy * dy);
 
-      if (distance < MOB_SIZE) {
+      if (distance < Math.max(MOB_WIDTH, MOB_HEIGHT)) {
         const nx = distance === 0 ? 1 : dx / distance;
         const ny = distance === 0 ? 0 : dy / distance;
         const pushForce = 2; // Repulsión suave para que no se superpongan
