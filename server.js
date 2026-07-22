@@ -144,27 +144,49 @@ function generateIsland() {
     }
   }
 
-  // Generar un río cruzando la isla (de arriba a abajo)
-  const riverCol = Math.floor(cx + (Math.random() * 20 - 10));
-  // Primero hacer todo el río de agua
+  // Generar un río sinuoso cruzando la isla (de arriba a abajo)
+  const riverBaseCol = cx + (Math.random() * 20 - 10);
+  const riverPhase = Math.random() * Math.PI * 2;
+  const riverFreq = 0.04 + Math.random() * 0.04;
+  const riverWidth = 3; // Río más ancho (3 tiles)
+  
+  const riverColsByRow = [];
+
   for (let r = 0; r < ROWS; r++) {
-    if (worldMap[r][riverCol] === 1 || worldMap[r][riverCol] === 2) {
-      worldMap[r][riverCol] = 0;
-      worldMap[r][riverCol-1] = 0;
+    const offset = Math.sin(r * riverFreq + riverPhase) * 15;
+    const col = Math.floor(riverBaseCol + offset);
+    riverColsByRow.push(col);
+
+    for (let w = 0; w < riverWidth; w++) {
+      let rc = col + w;
+      if (rc >= 0 && rc < COLS) {
+        if (worldMap[r][rc] === 1 || worldMap[r][rc] === 2) {
+          worldMap[r][rc] = 0; // Agua
+        }
+      }
     }
   }
-  // Luego colocar puentes garantizados que lleguen a tierra caminable
+
+  // Colocar puentes (ahora más anchos)
   let bridgeCount = 0;
-  for (let r = 3; r < ROWS - 3; r++) {
-    if (bridgeCount >= 3) break;
+  for (let r = 5; r < ROWS - 5; r++) {
+    if (bridgeCount >= 4) break;
     if (Math.random() < 0.08) {
-      // Verificar que ambos lados del río tengan pasto (tiles caminables)
-      const leftOk = worldMap[r][riverCol-2] === 1 || worldMap[r][riverCol-2] === 2;
-      const rightOk = worldMap[r][riverCol+1] === 1 || worldMap[r][riverCol+1] === 2;
+      const col = riverColsByRow[r];
+      const leftOk = worldMap[r][col-1] === 1 || worldMap[r][col-1] === 2;
+      const rightOk = worldMap[r][col+riverWidth] === 1 || worldMap[r][col+riverWidth] === 2;
+      
       if (leftOk && rightOk) {
-        worldMap[r][riverCol] = 4;   // Puente
-        worldMap[r][riverCol-1] = 4; // Puente
+        // Puente de 2 tiles de alto
+        for(let y = 0; y < 2; y++) {
+          for(let w = 0; w < riverWidth; w++) {
+            if (worldMap[r+y] && worldMap[r+y][col+w] === 0) {
+              worldMap[r+y][col+w] = 4; // Puente
+            }
+          }
+        }
         bridgeCount++;
+        r += 12; // Espaciado mínimo entre puentes
       }
     }
   }
@@ -1373,8 +1395,8 @@ setInterval(() => {
         const nXPos = mob.x + nx * mob.chaseSpeed;
         const nYPos = mob.y + ny * mob.chaseSpeed;
         
-        if (isWalkableRect(, , MOB_WIDTH, MOB_HEIGHT)) mob.x = nXPos;
-        if (isWalkableRect(, , MOB_WIDTH, MOB_HEIGHT)) mob.y = nYPos;
+        if (isWalkableRect(nXPos, mob.y, MOB_WIDTH, MOB_HEIGHT)) mob.x = nXPos;
+        if (isWalkableRect(mob.x, nYPos, MOB_WIDTH, MOB_HEIGHT)) mob.y = nYPos;
         
         moving = true;
         // Dirección para sprite
@@ -1405,7 +1427,7 @@ setInterval(() => {
         const nYPos = mob.y + mob.moveDirY * mob.speed;
         
         // Si choca contra la pared al hacer wander, que cambie de dirección antes
-        if (!isWalkableRect(, , MOB_WIDTH, MOB_HEIGHT) || !isWalkableRect(, , MOB_WIDTH, MOB_HEIGHT)) {
+        if (!isWalkableRect(nXPos, mob.y, MOB_WIDTH, MOB_HEIGHT) || !isWalkableRect(mob.x, nYPos, MOB_WIDTH, MOB_HEIGHT)) {
           mob.moveTimer = 0;
           mob.stuckFrames = (mob.stuckFrames || 0) + 1;
           // Anti-stuck: si lleva muchos frames bloqueado, teletransportar a zona segura
@@ -1416,7 +1438,7 @@ setInterval(() => {
               const ang = (attempt / 12) * Math.PI * 2;
               const nx = mob.x + Math.cos(ang) * 60;
               const ny = mob.y + Math.sin(ang) * 60;
-              if (isWalkableRect(, , MOB_WIDTH, MOB_HEIGHT)) {
+              if (isWalkableRect(nx, ny, MOB_WIDTH, MOB_HEIGHT)) {
                 mob.x = nx;
                 mob.y = ny;
                 mob.moveTimer = 0;
@@ -1520,8 +1542,8 @@ setInterval(() => {
         
         const pushMx = mob.x - Math.cos(angle) * 15;
         const pushMy = mob.y - Math.sin(angle) * 15;
-        if (isWalkableRect(, , MOB_WIDTH, MOB_HEIGHT)) mob.x = pushMx;
-        if (isWalkableRect(, , MOB_WIDTH, MOB_HEIGHT)) mob.y = pushMy;
+        if (isWalkableRect(pushMx, mob.y, MOB_WIDTH, MOB_HEIGHT)) mob.x = pushMx;
+        if (isWalkableRect(mob.x, pushMy, MOB_WIDTH, MOB_HEIGHT)) mob.y = pushMy;
         
         // Slow por impacto
         player.proximitySlowMult = Math.min(player.proximitySlowMult ?? 1.0, 0.4);
@@ -1625,8 +1647,8 @@ setInterval(() => {
       const m2 = state.mobs[j];
       if (!m1.alive || !m2.alive) continue;
 
-      const c1 = { x: m1.x + MOB_SIZE / 2, y: m1.y + MOB_SIZE / 2 };
-      const c2 = { x: m2.x + MOB_SIZE / 2, y: m2.y + MOB_SIZE / 2 };
+      const c1 = { x: m1.x + MOB_WIDTH / 2, y: m1.y + MOB_HEIGHT / 2 };
+      const c2 = { x: m2.x + MOB_WIDTH / 2, y: m2.y + MOB_HEIGHT / 2 };
       const dx = c2.x - c1.x;
       const dy = c2.y - c1.y;
       const distance = Math.sqrt(dx * dx + dy * dy);
