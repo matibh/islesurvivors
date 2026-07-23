@@ -344,6 +344,8 @@ canvas {
   border-radius: 10px;
   padding: 12px 16px;
   margin-bottom: 6px;
+  position: relative;
+  z-index: 1;
 }
 
 .stats-panel h3 {
@@ -781,6 +783,8 @@ body.is-dragging-global .inv-item-tooltip {
   /* Scrollbar custom para que quede bien */
   scrollbar-width: thin;
   scrollbar-color: rgba(167,139,250,0.5) transparent;
+  position: relative;
+  z-index: 10;
 }
 .inventory-panels-container::-webkit-scrollbar { width: 6px; }
 .inventory-panels-container::-webkit-scrollbar-track { background: transparent; }
