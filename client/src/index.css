@@ -726,7 +726,7 @@ canvas {
 .inv-slot.has-item { border-color: rgba(167,139,250,0.3); }
 
 .inv-slot-label { position: absolute; top: 4px; left: 4px; font-size: 10px; color: #888; pointer-events: none; }
-.inv-item-icon { font-size: 24px; filter: drop-shadow(0 2px 4px rgba(0,0,0,0.5)); user-select: none; }
+.inv-item-icon { font-size: 24px; filter: drop-shadow(0 2px 4px rgba(0,0,0,0.5)); user-select: none; pointer-events: none; -webkit-user-drag: none; }
 .inv-empty-text { display: none; }
 
 .item-amount-badge {
