@@ -751,9 +751,29 @@ canvas {
 .inv-item-stats { display: flex; flex-direction: column; gap: 4px; }
 .inv-item-tooltip .sell-btn { pointer-events: auto; width: 100%; margin-top: 4px; }
 
+.inventory-panels-container {
+  display: flex;
+  gap: 20px;
+  justify-content: center;
+  align-items: flex-start;
+  max-height: 70vh;
+  overflow-y: auto;
+  padding-bottom: 20px;
+  /* Scrollbar custom para que quede bien */
+  scrollbar-width: thin;
+  scrollbar-color: rgba(167,139,250,0.5) transparent;
+}
+.inventory-panels-container::-webkit-scrollbar { width: 6px; }
+.inventory-panels-container::-webkit-scrollbar-track { background: transparent; }
+.inventory-panels-container::-webkit-scrollbar-thumb { background-color: rgba(167,139,250,0.5); border-radius: 10px; }
+
 @media (max-width: 768px) {
   .backpack-grid { grid-template-columns: repeat(4, 1fr); }
-  .inventory-panels-container { flex-direction: column; gap: 10px; }
+  .inventory-panels-container { 
+    flex-direction: column; 
+    align-items: center; 
+    gap: 15px; 
+  }
 }
 
 .equipment-grid {

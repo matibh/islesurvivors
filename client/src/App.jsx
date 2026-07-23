@@ -1615,7 +1615,7 @@ export default function App() {
                   </div>
                 </div>
               </div>
-              <div className="inventory-panels-container" style={{ display: 'flex', gap: '20px', justifyContent: 'center' }}>
+              <div className="inventory-panels-container">
                 <div className="inventory-left-panel">
                   <h3 style={{ color: '#a78bfa', fontSize: '14px', marginTop: '14px', borderBottom: '1px solid rgba(167,139,250,0.3)', paddingBottom: '5px' }}>🎒 Equipo</h3>
                   <div className="equipment-grid">
