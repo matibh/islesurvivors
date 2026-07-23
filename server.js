@@ -759,7 +759,7 @@ function spawnPlayer(socketId, initialScore = 0, keepRPG = null) {
     gold:      rpgData.gold,
     statsBase: rpgData.statsBase,
     equipment: {
-      weapon: null, helmet: null, chestplate: null, ring1: null, ring2: null,
+      weapon: null, helmet: null, chestplate: null, amulet: null, ring1: null, ring2: null,
       ...Object.fromEntries(Array.from({ length: 20 }, (_, i) => [`inv${i}`, null])),
       ...Object.fromEntries(Array.from({ length: 4 }, (_, i) => [`craft${i}`, null])),
       ...(keepRPG?.equipment || {})
@@ -967,7 +967,7 @@ io.on('connection', async (socket) => {
             critDamage: charData.base_crit_damage || 1.5
           },
           equipment: { 
-            weapon: null, helmet: null, chestplate: null, ring1: null, ring2: null,
+            weapon: null, helmet: null, chestplate: null, amulet: null, ring1: null, ring2: null,
             ...Object.fromEntries(Array.from({ length: 20 }, (_, i) => [`inv${i}`, null])),
             ...Object.fromEntries(Array.from({ length: 4 }, (_, i) => [`craft${i}`, null])),
             ...(charData.equipment || {})
@@ -1057,7 +1057,7 @@ io.on('connection', async (socket) => {
         }
       }
     } else {
-      const equipSlots = ['weapon', 'helmet', 'chestplate', 'ring1', 'ring2'];
+      const equipSlots = ['weapon', 'helmet', 'chestplate', 'amulet', 'ring1', 'ring2'];
       
       const isTargetEquip = equipSlots.includes(targetSlot);
       if (isTargetEquip && sourceItem.slot !== (targetSlot.startsWith('ring') ? 'ring' : targetSlot)) {

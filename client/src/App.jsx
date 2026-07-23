@@ -1131,7 +1131,7 @@ export default function App() {
     ['💍 Anillos (Slot 2)', rings, 'ring2'],
   ];
 
-  const renderSlot = (slot, label) => {
+  const renderSlot = (slot, label, slotClass = '') => {
     const item = inventory[slot];
     const isSelected = selectedSlot === slot;
     const isHovered = hoveredSlot === slot;
@@ -1139,7 +1139,7 @@ export default function App() {
     return (
       <div 
         key={slot} 
-        className={`inv-slot ${item ? 'has-item' : 'empty'} ${isSelected ? 'selected-slot' : ''}`}
+        className={`inv-slot ${slotClass} ${item ? 'has-item' : 'empty'} ${isSelected ? 'selected-slot' : ''}`}
         onClick={(e) => {
           e.stopPropagation();
           if (selectedSlot) {
