@@ -1,0 +1,9 @@
+.crafting-grid {
+  display: grid;
+  grid-template-columns: repeat(2, 45px);
+  grid-template-rows: repeat(2, 45px);
+  gap: 0px;
+  justify-content: center;
+  margin: 0 auto;
+  border: 1px solid rgba(251,191,36,0.3);
+}

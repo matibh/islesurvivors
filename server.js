@@ -408,7 +408,7 @@ function generateIsland() {
   }
 
   // --- 6. Generar Obstáculos (stones, btree1, cactus1) ---
-  const grassObstacleVariants = ['stone1', 'stone2', 'btree1'];
+  const grassObstacleVariants = ['vetaoro', 'vetahierro', 'btree1'];
   const sandObstacleVariant = 'cactus1';
 
   // Colectar tiles de pasto y arena para obstáculos
@@ -677,7 +677,8 @@ function calculateTotalStats(player) {
     regen: 0, // HP regen per second (ticks applied in game loop)
   };
 
-  for (const slot in player.equipment) {
+  const equipSlots = ['helmet', 'chestplate', 'weapon', 'ring1', 'ring2', 'amulet'];
+  for (const slot of equipSlots) {
     const item = player.equipment[slot];
     if (item && item.stats) {
       for (const stat in item.stats) {
@@ -1443,7 +1444,47 @@ setInterval(() => {
         player.proximitySlowMult = Math.min(player.proximitySlowMult, 0.55);
 
         if (!obs.lastHitBy) obs.lastHitBy = {};
-        obs.lastHitBy[player.id] = Date.now();
+        const now = Date.now();
+        if (!obs.lastHitBy[player.id] || now - obs.lastHitBy[player.id] > 500) {
+          obs.lastHitBy[player.id] = now;
+          
+          if (obs.variant && obs.variant.startsWith('veta')) {
+            obs.hp = (obs.hp || 3) - 1;
+            if (obs.hp <= 0) {
+              const dropCount = 1 + Math.floor(Math.random() * 3);
+              const isIron = obs.variant === 'vetahierro';
+              for (let i = 0; i < dropCount; i++) {
+                const dropId = 'drop_' + nextDropId++;
+                let finalX = obs.x;
+                let finalY = obs.y;
+                for(let tries=0; tries<10; tries++) {
+                  const angle = Math.random() * Math.PI * 2;
+                  const dist = 15 + Math.random() * 20;
+                  const tx = obs.x + Math.cos(angle)*dist;
+                  const ty = obs.y + Math.sin(angle)*dist;
+                  if (isWalkable(tx, ty, 10)) { finalX = tx; finalY = ty; break; }
+                }
+                state.droppedItems[dropId] = {
+                  id: dropId,
+                  item: { 
+                    id: isIron ? 'ore2' : 'ore1', 
+                    name: isIron ? 'Mineral de Hierro' : 'Mineral de Oro', 
+                    slot: 'resource', 
+                    amount: 1, 
+                    price: isIron ? 15 : 20 
+                  },
+                  x: finalX,
+                  y: finalY,
+                  spawnX: obs.x,
+                  spawnY: obs.y,
+                  spawnTime: Date.now() + i * 150
+                };
+              }
+              delete state.obstacles[oid];
+              continue;
+            }
+          }
+        }
 
         // Daño del cactus (5 HP cada 1 segundo)
         if (obs.isCactus) {
@@ -1463,6 +1504,10 @@ setInterval(() => {
     // --- Autoloot (Items en el piso) ---
     for (const did in state.droppedItems) {
       const drop = state.droppedItems[did];
+
+      // Delay pickup if recently spawned (for animation)
+      if (Date.now() - (drop.spawnTime || 0) < 500) continue;
+
       const dx = (player.x + PLAYER_SIZE/2) - drop.x;
       const dy = (player.y + PLAYER_SIZE/2) - drop.y;
       const dist = Math.sqrt(dx*dx + dy*dy);
@@ -1476,10 +1521,10 @@ setInterval(() => {
           player.gold += drop.item.amount;
           io.to(id).emit('floatingText', { x: player.x, y: player.y - 20, text: `+${drop.item.amount} 🪙`, color: '#fbbf24' });
           io.to(id).emit('inventoryUpdate', { equipment: player.equipment, gold: player.gold });
-          // Manejar rings y resources
-          if (slot === 'resource') {
-            let added = false;
-            // 1. Buscar stack existente (amount < 24)
+          delete state.droppedItems[did];
+        } else if (slot === 'resource') {
+          let added = false;
+          // 1. Buscar stack existente (amount < 24)
             for (let i = 0; i < 20; i++) {
               const invSlot = `inv${i}`;
               const currentItem = player.equipment[invSlot];
@@ -1544,7 +1589,6 @@ setInterval(() => {
         }
       }
     }
-  }
 
   // Fase 2: Colisiones (Combate Melee)
   for (let i = 0; i < playerIds.length; i++) {

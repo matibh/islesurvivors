@@ -9,6 +9,15 @@ const SLOT_LABELS = {
   ring2: '💍 Anillo 2',
 };
 
+const ITEM_EMOJIS = {
+  weapon: '⚔️',
+  helmet: '⛑️',
+  chestplate: '🛡️',
+  ring: '💍',
+  gold: '🪙'
+};
+
+
 export default function App() {
   const canvasRef = useRef(null);
   const socketRef = useRef(null);
@@ -243,12 +252,19 @@ export default function App() {
       if (typeof renderMapCanvas === 'function') renderMapCanvas();
     };
 
+    const resourceImgs = {
+      pisogold: new Image(),
+      pisohierro: new Image()
+    };
+    resourceImgs.pisogold.src = '/sprites/pisogold.png';
+    resourceImgs.pisohierro.src = '/sprites/pisohierro.png';
+
     // Load tree and obstacle sprites
     const treeImgs = {};
     const treeReadyMap = {};
     [
       'tree1', 'tree2', 'tree3', 
-      'stone1', 'stone2', 'btree1', 'cactus1',
+      'vetaoro', 'vetahierro', 'btree1', 'cactus1',
       'wall1', 'wall2', 'wall3',
       'column1', 'column2', 'column3'
     ].forEach(name => {
@@ -391,6 +407,13 @@ export default function App() {
             speed: me.statsTotal ? parseFloat(me.statsTotal.speed.toFixed(2)) : 4.5,
             critChance: me.statsTotal ? parseFloat((me.statsTotal.critChance * 100).toFixed(1)) : 5,
             critDamage: me.statsTotal ? parseFloat(me.statsTotal.critDamage.toFixed(2)) : 1.5,
+            
+            baseMaxHp: (me.statsBase && me.statsBase.maxHp) || 100,
+            baseAttack: (me.statsBase && me.statsBase.attack) || 5,
+            baseDefense: (me.statsBase && me.statsBase.defense) || 0,
+            baseSpeed: me.statsBase ? parseFloat(me.statsBase.speed.toFixed(2)) : 4.5,
+            baseCritChance: me.statsBase ? parseFloat((me.statsBase.critChance * 100).toFixed(1)) : 5,
+            baseCritDamage: me.statsBase ? parseFloat(me.statsBase.critDamage.toFixed(2)) : 1.5,
           };
           // Evitar re-renders masivos si los stats no cambiaron
           if (JSON.stringify(prev) === JSON.stringify(next)) return prev;
@@ -592,20 +615,17 @@ export default function App() {
 
       // 2.5 Drops en el suelo (se dibujan primero, siempre debajo de todo)
       ctx.textAlign = 'center';
-      
-      const ITEM_EMOJIS = {
-        weapon: '⚔️',
-        helmet: '⛑️',
-        chestplate: '🛡️',
-        ring: '💍',
-        gold: '🪙'
-      };
 
       if (serverWorld.droppedItems) {
         ctx.font = '18px Arial';
         for (const did in serverWorld.droppedItems) {
           const drop = serverWorld.droppedItems[did];
-          const emoji = ITEM_EMOJIS[drop.item.slot] || '📦';
+          let emoji = ITEM_EMOJIS[drop.item.slot] || '📦';
+          if (drop.item.slot === 'resource') {
+            if (drop.item.id === 'essence') emoji = '🪐';
+            else if (drop.item.id === 'ore1') emoji = '🪨';
+            else if (drop.item.id === 'ore2') emoji = '🧊';
+          }
           
           const timeDiff = Date.now() - (drop.spawnTime || Date.now());
           if (timeDiff < 0) continue;
@@ -626,7 +646,14 @@ export default function App() {
           ctx.save();
           ctx.translate(renderX, renderY + 6);
           ctx.scale(scale, scale);
-          ctx.fillText(emoji, 0, 0);
+          if (drop.item.slot === 'resource' && (drop.item.id === 'ore1' || drop.item.id === 'ore2')) {
+            const img = drop.item.id === 'ore1' ? resourceImgs.pisogold : resourceImgs.pisohierro;
+            if (img && img.complete) {
+              ctx.drawImage(img, -10, -10, 20, 20);
+            }
+          } else {
+            ctx.fillText(emoji, 0, 0);
+          }
           ctx.restore();
         }
       }
@@ -730,8 +757,8 @@ export default function App() {
             'tree1': { w: 60, h: 97 },   // 514x825 ratio ~1.61
             'tree2': { w: 60, h: 72 },   // 515x614 ratio ~1.19
             'tree3': { w: 60, h: 69 },   // 521x601 ratio ~1.15
-            'stone1': { w: 40, h: 36 },
-            'stone2': { w: 40, h: 35 },
+            'vetaoro': { w: 40, h: 36 },
+            'vetahierro': { w: 40, h: 35 },
             'btree1': { w: 40, h: 40 },
             'cactus1': { w: 30, h: 40 },
             'wall1': { w: 50, h: 25 },
@@ -1148,7 +1175,11 @@ export default function App() {
         {item ? (
           <>
             <div className="inv-item-icon">
-              {item.slot === 'resource' && item.id === 'essence' ? <span className="essence-glow">🪐</span> : ITEM_EMOJIS[item.slot] || '📦'}
+                {item.slot === 'resource' ? (
+                  item.id === 'essence' ? <span className="essence-glow">🪐</span> : 
+                  item.id === 'ore1' ? <img src="/sprites/pisogold.png" style={{width: '24px', height: '24px', imageRendering: 'pixelated'}} /> : 
+                  item.id === 'ore2' ? <img src="/sprites/pisohierro.png" style={{width: '24px', height: '24px', imageRendering: 'pixelated'}} /> : '📦'
+                ) : ITEM_EMOJIS[item.slot] || '📦'}
             </div>
             {item.amount > 1 && <div className="item-amount-badge">{item.amount}</div>}
             
@@ -1172,9 +1203,7 @@ export default function App() {
               </div>
             )}
           </>
-        ) : (
-          <div className="inv-empty-text">— Vacío —</div>
-        )}
+        ) : null}
       </div>
     );
   };
@@ -1549,14 +1578,32 @@ export default function App() {
               <div className="stats-panel">
                 <h3>📊 Stats Totales (Base + Equipo)</h3>
                 <div className="stats-grid">
-                  <div className="stat-row"><span className="stat-label">⭐ Nivel</span><span className="stat-value">{playerStats.level}</span></div>
-                  <div className="stat-row"><span className="stat-label">❤️ HP</span><span className="stat-value">{Math.ceil(playerStats.hp)} / {playerStats.maxHp}</span></div>
-                  <div className="stat-row"><span className="stat-label">⚔️ Ataque</span><span className="stat-value">{playerStats.attack}</span></div>
-                  <div className="stat-row"><span className="stat-label">🛡️ Defensa</span><span className="stat-value">{playerStats.defense}</span></div>
-                  <div className="stat-row"><span className="stat-label">💨 Velocidad</span><span className="stat-value">{playerStats.speed}</span></div>
-                  <div className="stat-row"><span className="stat-label">🎯 Crit Chance</span><span className="stat-value">{playerStats.critChance}%</span></div>
-                  <div className="stat-row"><span className="stat-label">💥 Crit Daño</span><span className="stat-value">x{playerStats.critDamage}</span></div>
-                </div>
+                    <div className="stat-row"><span className="stat-label">⭐ Nivel</span><span className="stat-value">{playerStats.level}</span></div>
+                    <div className="stat-row"><span className="stat-label">❤️ HP</span><span className="stat-value">
+                      {Math.ceil(playerStats.hp)} / {playerStats.maxHp}
+                      {playerStats.maxHp > playerStats.baseMaxHp && <span style={{color:'#34d399', fontSize:'11px', marginLeft:'4px'}}>({playerStats.baseMaxHp}+{playerStats.maxHp - playerStats.baseMaxHp})</span>}
+                    </span></div>
+                    <div className="stat-row"><span className="stat-label">⚔️ Ataque</span><span className="stat-value">
+                      {playerStats.attack}
+                      {playerStats.attack > playerStats.baseAttack && <span style={{color:'#34d399', fontSize:'11px', marginLeft:'4px'}}>({playerStats.baseAttack}+{playerStats.attack - playerStats.baseAttack})</span>}
+                    </span></div>
+                    <div className="stat-row"><span className="stat-label">🛡️ Defensa</span><span className="stat-value">
+                      {playerStats.defense}
+                      {playerStats.defense > playerStats.baseDefense && <span style={{color:'#34d399', fontSize:'11px', marginLeft:'4px'}}>({playerStats.baseDefense}+{playerStats.defense - playerStats.baseDefense})</span>}
+                    </span></div>
+                    <div className="stat-row"><span className="stat-label">💨 Velocidad</span><span className="stat-value">
+                      {playerStats.speed}
+                      {playerStats.speed > playerStats.baseSpeed && <span style={{color:'#34d399', fontSize:'11px', marginLeft:'4px'}}>({playerStats.baseSpeed}+{parseFloat((playerStats.speed - playerStats.baseSpeed).toFixed(2))})</span>}
+                    </span></div>
+                    <div className="stat-row"><span className="stat-label">🎯 Crit Chance</span><span className="stat-value">
+                      {playerStats.critChance}%
+                      {playerStats.critChance > playerStats.baseCritChance && <span style={{color:'#34d399', fontSize:'11px', marginLeft:'4px'}}>({playerStats.baseCritChance}%+{parseFloat((playerStats.critChance - playerStats.baseCritChance).toFixed(1))}%)</span>}
+                    </span></div>
+                    <div className="stat-row"><span className="stat-label">💥 Crit Daño</span><span className="stat-value">
+                      x{playerStats.critDamage}
+                      {playerStats.critDamage > playerStats.baseCritDamage && <span style={{color:'#34d399', fontSize:'11px', marginLeft:'4px'}}>(x{playerStats.baseCritDamage}+{parseFloat((playerStats.critDamage - playerStats.baseCritDamage).toFixed(2))})</span>}
+                    </span></div>
+                  </div>
                 {/* XP Bar */}
                 <div className="stats-exp-section">
                   <div className="stats-exp-label">
@@ -1568,16 +1615,16 @@ export default function App() {
                   </div>
                 </div>
               </div>
-              <div className="inventory-panels-container" style={{ display: 'flex', gap: '20px' }}>
+              <div className="inventory-panels-container" style={{ display: 'flex', gap: '20px', justifyContent: 'center' }}>
                 <div className="inventory-left-panel">
                   <h3 style={{ color: '#a78bfa', fontSize: '14px', marginTop: '14px', borderBottom: '1px solid rgba(167,139,250,0.3)', paddingBottom: '5px' }}>🎒 Equipo</h3>
-                  <div className="inventory-grid">
-                    {Object.entries(SLOT_LABELS).map(([slot, label]) => renderSlot(slot, label))}
-                  </div>
-                  
-                  <h3 style={{ color: '#fbbf24', fontSize: '14px', marginTop: '14px', borderBottom: '1px solid rgba(251,191,36,0.3)', paddingBottom: '5px' }}>⚒️ Crafting</h3>
-                  <div className="crafting-grid">
-                    {Array.from({length: 4}).map((_, i) => renderSlot(`craft${i}`, `C${i+1}`))}
+                  <div className="equipment-grid">
+                    {renderSlot('helmet', '⛑️ Casco', 'eq-helmet')}
+                    {renderSlot('amulet', '🧿 Amuleto', 'eq-amulet')}
+                    {renderSlot('weapon', '⚔️ Arma', 'eq-weapon')}
+                    {renderSlot('chestplate', '🛡️ Pecho', 'eq-chestplate')}
+                    {renderSlot('ring1', '💍 Anillo 1', 'eq-ring1')}
+                    {renderSlot('ring2', '💍 Anillo 2', 'eq-ring2')}
                   </div>
                 </div>
 
@@ -1585,6 +1632,13 @@ export default function App() {
                   <h3 style={{ color: '#34d399', fontSize: '14px', marginTop: '14px', borderBottom: '1px solid rgba(52,211,153,0.3)', paddingBottom: '5px' }}>🎒 Mochila</h3>
                   <div className="backpack-grid">
                     {Array.from({length: 20}).map((_, i) => renderSlot(`inv${i}`, `${i+1}`))}
+                  </div>
+                </div>
+
+                <div className="inventory-crafting-panel">
+                  <h3 style={{ color: '#fbbf24', fontSize: '14px', marginTop: '14px', borderBottom: '1px solid rgba(251,191,36,0.3)', paddingBottom: '5px', textAlign: 'center' }}>🛠️ Crafting</h3>
+                  <div className="crafting-grid">
+                    {Array.from({length: 4}).map((_, i) => renderSlot(`craft${i}`, `C${i+1}`))}
                   </div>
                 </div>
               </div>
@@ -1677,3 +1731,4 @@ export default function App() {
     </div>
   );
 }
+
