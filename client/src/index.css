@@ -748,6 +748,10 @@ canvas {
 }
 
 /* Show tooltip on hover or if slot is selected */
+.inv-slot-wrapper:hover,
+.inv-slot-wrapper.is-selected {
+  z-index: 9999;
+}
 .inv-slot-wrapper:hover .inv-item-tooltip,
 .inv-slot-wrapper.is-selected .inv-item-tooltip {
   display: block;

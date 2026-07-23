@@ -1139,6 +1139,10 @@ export default function App() {
         key={slot} 
         className={`inv-slot-wrapper ${slotClass} ${isSelected ? 'is-selected' : ''}`}
         style={{ position: 'relative' }}
+        onMouseEnter={() => {
+          if (document.body.classList.contains('is-dragging-global')) return;
+          if (selectedSlot && selectedSlot !== slot) setSelectedSlot(null);
+        }}
       >
         <div 
           className={`inv-slot ${item ? 'has-item' : 'empty'} ${isSelected ? 'selected-slot' : ''}`}
@@ -1569,7 +1573,7 @@ export default function App() {
       {/* ── INVENTORY MODAL ── */}
       {showInventory && (
         <div className="modal-overlay" onClick={() => setShowInventory(false)}>
-          <div className="modal-box" onClick={e => e.stopPropagation()}>
+          <div className="modal-box" onClick={(e) => { e.stopPropagation(); setSelectedSlot(null); }}>
             <div className="modal-header">
               <h2>🎒 Equipo Actual</h2>
               <span className="gold-display">🪙 {playerStats.gold}</span>
