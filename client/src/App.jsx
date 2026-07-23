@@ -145,7 +145,6 @@ export default function App() {
   const [shopItems, setShopItems] = useState([]);
   const [showShop, setShowShop] = useState(false);
   const [showInventory, setShowInventory] = useState(false);
-  const [draggedSlot, setDraggedSlot] = useState(null);
   const [selectedSlot, setSelectedSlot] = useState(null);
   const [hoveredSlot, setHoveredSlot] = useState(null);
   const [notifications, setNotifications] = useState([]);
@@ -1136,12 +1135,11 @@ export default function App() {
     const item = inventory[slot];
     const isSelected = selectedSlot === slot;
     const isHovered = hoveredSlot === slot;
-    const isDragging = draggedSlot === slot;
 
     return (
       <div 
         key={slot} 
-        className={`inv-slot ${item ? 'has-item' : 'empty'} ${isSelected ? 'selected-slot' : ''} ${isDragging ? 'dragging-slot' : ''}`}
+        className={`inv-slot ${item ? 'has-item' : 'empty'} ${isSelected ? 'selected-slot' : ''}`}
         onClick={(e) => {
           e.stopPropagation();
           if (selectedSlot) {
@@ -1158,7 +1156,6 @@ export default function App() {
         draggable={!!item}
         onDragStart={(e) => {
           e.dataTransfer.setData('text/plain', slot);
-          setDraggedSlot(slot);
         }}
         onDragOver={(e) => e.preventDefault()}
         onDrop={(e) => {
@@ -1167,9 +1164,7 @@ export default function App() {
           if (source && source !== slot) {
             socketRef.current?.emit('moveItem', { sourceSlot: source, targetSlot: slot });
           }
-          setDraggedSlot(null);
         }}
-        onDragEnd={() => setDraggedSlot(null)}
       >
         <div className="inv-slot-label">{label}</div>
         {item ? (
