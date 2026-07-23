@@ -1156,14 +1156,19 @@ export default function App() {
           draggable={!!item}
           onDragStart={(e) => {
             e.dataTransfer.setData('text/plain', slot);
+            document.body.classList.add('is-dragging-global');
           }}
           onDragOver={(e) => e.preventDefault()}
           onDrop={(e) => {
             e.preventDefault();
+            document.body.classList.remove('is-dragging-global');
             const source = e.dataTransfer.getData('text/plain');
             if (source && source !== slot) {
               socketRef.current?.emit('moveItem', { sourceSlot: source, targetSlot: slot });
             }
+          }}
+          onDragEnd={() => {
+            document.body.classList.remove('is-dragging-global');
           }}
         >
           <div className="inv-slot-label">{label}</div>
