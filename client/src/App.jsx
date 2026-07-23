@@ -1139,66 +1139,71 @@ export default function App() {
     return (
       <div 
         key={slot} 
-        className={`inv-slot ${slotClass} ${item ? 'has-item' : 'empty'} ${isSelected ? 'selected-slot' : ''}`}
-        onClick={(e) => {
-          e.stopPropagation();
-          if (selectedSlot) {
-            if (selectedSlot !== slot) {
-              socketRef.current?.emit('moveItem', { sourceSlot: selectedSlot, targetSlot: slot });
-            }
-            setSelectedSlot(null);
-          } else if (item) {
-            setSelectedSlot(slot);
-          }
-        }}
+        className={slotClass} 
+        style={{ position: 'relative' }}
         onMouseEnter={() => setHoveredSlot(slot)}
         onMouseLeave={() => setHoveredSlot(null)}
-        draggable={!!item}
-        onDragStart={(e) => {
-          e.dataTransfer.setData('text/plain', slot);
-        }}
-        onDragOver={(e) => e.preventDefault()}
-        onDrop={(e) => {
-          e.preventDefault();
-          const source = e.dataTransfer.getData('text/plain');
-          if (source && source !== slot) {
-            socketRef.current?.emit('moveItem', { sourceSlot: source, targetSlot: slot });
-          }
-        }}
       >
-        <div className="inv-slot-label">{label}</div>
-        {item ? (
-          <>
-            <div className="inv-item-icon">
-                {item.slot === 'resource' ? (
-                  item.id === 'essence' ? <span className="essence-glow">🪐</span> : 
-                  item.id === 'ore1' ? <img src="/sprites/pisogold.png" style={{width: '24px', height: '24px', imageRendering: 'pixelated'}} /> : 
-                  item.id === 'ore2' ? <img src="/sprites/pisohierro.png" style={{width: '24px', height: '24px', imageRendering: 'pixelated'}} /> : '📦'
-                ) : ITEM_EMOJIS[item.slot] || '📦'}
-            </div>
-            {item.amount > 1 && <div className="item-amount-badge">{item.amount}</div>}
-            
-            {(isHovered || isSelected) && (
-              <div className="inv-item-tooltip">
-                <div className="inv-item-name">{item.name}</div>
-                {item.stats && (
-                  <div className="inv-item-stats">
-                    {Object.entries(item.stats).map(([k, v]) => (
-                      <span key={k} className="stat-badge">
-                        +{typeof v === 'number' && v < 1 ? (v * 100).toFixed(0) + '%' : v} {k}
-                      </span>
-                    ))}
-                  </div>
-                )}
-                {item.price && (
-                  <button className="sell-btn" onClick={(e) => { e.stopPropagation(); sellItem(slot); }}>
-                    Vender (🪙{Math.floor(item.price * 0.5)})
-                  </button>
-                )}
+        <div 
+          className={`inv-slot ${item ? 'has-item' : 'empty'} ${isSelected ? 'selected-slot' : ''}`}
+          onClick={(e) => {
+            e.stopPropagation();
+            if (selectedSlot) {
+              if (selectedSlot !== slot) {
+                socketRef.current?.emit('moveItem', { sourceSlot: selectedSlot, targetSlot: slot });
+              }
+              setSelectedSlot(null);
+            } else if (item) {
+              setSelectedSlot(slot);
+            }
+          }}
+          draggable={!!item}
+          onDragStart={(e) => {
+            e.dataTransfer.setData('text/plain', slot);
+          }}
+          onDragOver={(e) => e.preventDefault()}
+          onDrop={(e) => {
+            e.preventDefault();
+            const source = e.dataTransfer.getData('text/plain');
+            if (source && source !== slot) {
+              socketRef.current?.emit('moveItem', { sourceSlot: source, targetSlot: slot });
+            }
+          }}
+        >
+          <div className="inv-slot-label">{label}</div>
+          {item ? (
+            <>
+              <div className="inv-item-icon">
+                  {item.slot === 'resource' ? (
+                    item.id === 'essence' ? <span className="essence-glow">🪐</span> : 
+                    item.id === 'ore1' ? <img src="/sprites/pisogold.png" style={{width: '24px', height: '24px', imageRendering: 'pixelated'}} /> : 
+                    item.id === 'ore2' ? <img src="/sprites/pisohierro.png" style={{width: '24px', height: '24px', imageRendering: 'pixelated'}} /> : '📦'
+                  ) : ITEM_EMOJIS[item.slot] || '📦'}
+              </div>
+              {item.amount > 1 && <div className="item-amount-badge">{item.amount}</div>}
+            </>
+          ) : null}
+        </div>
+
+        {item && (isHovered || isSelected) && (
+          <div className="inv-item-tooltip">
+            <div className="inv-item-name">{item.name}</div>
+            {item.stats && (
+              <div className="inv-item-stats">
+                {Object.entries(item.stats).map(([k, v]) => (
+                  <span key={k} className="stat-badge">
+                    +{typeof v === 'number' && v < 1 ? (v * 100).toFixed(0) + '%' : v} {k}
+                  </span>
+                ))}
               </div>
             )}
-          </>
-        ) : null}
+            {item.price && (
+              <button className="sell-btn" onClick={(e) => { e.stopPropagation(); sellItem(slot); }}>
+                Vender (💰{Math.floor(item.price * 0.5)})
+              </button>
+            )}
+          </div>
+        )}
       </div>
     );
   };
