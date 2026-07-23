@@ -757,8 +757,11 @@ function spawnPlayer(socketId, initialScore = 0, keepRPG = null) {
     expToNext: rpgData.expToNext,
     gold:      rpgData.gold,
     statsBase: rpgData.statsBase,
-    equipment: keepRPG?.equipment || {
-      weapon: null, helmet: null, chestplate: null, ring1: null, ring2: null
+    equipment: {
+      weapon: null, helmet: null, chestplate: null, ring1: null, ring2: null,
+      ...Object.fromEntries(Array.from({ length: 20 }, (_, i) => [`inv${i}`, null])),
+      ...Object.fromEntries(Array.from({ length: 4 }, (_, i) => [`craft${i}`, null])),
+      ...(keepRPG?.equipment || {})
     },
     statsTotal: {}
   };
@@ -962,7 +965,12 @@ io.on('connection', async (socket) => {
             critChance: charData.base_crit_chance || 0.05,
             critDamage: charData.base_crit_damage || 1.5
           },
-          equipment: charData.equipment || { weapon: null, helmet: null, chestplate: null, ring1: null, ring2: null },
+          equipment: { 
+            weapon: null, helmet: null, chestplate: null, ring1: null, ring2: null,
+            ...Object.fromEntries(Array.from({ length: 20 }, (_, i) => [`inv${i}`, null])),
+            ...Object.fromEntries(Array.from({ length: 4 }, (_, i) => [`craft${i}`, null])),
+            ...(charData.equipment || {})
+          },
           kills:     charData.kills || 0,
           score:     charData.score || 0,
           name:      charData.name,
@@ -1023,6 +1031,53 @@ io.on('connection', async (socket) => {
 
     syncInventory(socket.id);
     socket.emit('notification', { message: `Compraste ${itemDef.name}`, type: 'success' });
+  });
+
+  socket.on('moveItem', ({ sourceSlot, targetSlot }) => {
+    const p = state.players[socket.id];
+    if (!p) return;
+    
+    if (p.equipment[sourceSlot] === undefined || p.equipment[targetSlot] === undefined) return;
+    if (sourceSlot === targetSlot) return;
+
+    const sourceItem = p.equipment[sourceSlot];
+    const targetItem = p.equipment[targetSlot];
+
+    if (!sourceItem) return;
+
+    if (targetItem && targetItem.id === sourceItem.id && sourceItem.slot === 'resource') {
+      const space = 24 - targetItem.amount;
+      if (space > 0) {
+        const toAdd = Math.min(space, sourceItem.amount);
+        targetItem.amount += toAdd;
+        sourceItem.amount -= toAdd;
+        if (sourceItem.amount <= 0) {
+          p.equipment[sourceSlot] = null;
+        }
+      }
+    } else {
+      const equipSlots = ['weapon', 'helmet', 'chestplate', 'ring1', 'ring2'];
+      
+      const isTargetEquip = equipSlots.includes(targetSlot);
+      if (isTargetEquip && sourceItem.slot !== (targetSlot.startsWith('ring') ? 'ring' : targetSlot)) {
+        socket.emit('notification', { message: 'No puedes equipar esto aquí.', type: 'error' });
+        return;
+      }
+      
+      const isSourceEquip = equipSlots.includes(sourceSlot);
+      if (isSourceEquip && targetItem && targetItem.slot !== (sourceSlot.startsWith('ring') ? 'ring' : sourceSlot)) {
+        socket.emit('notification', { message: 'No puedes equipar esto aquí.', type: 'error' });
+        return;
+      }
+
+      p.equipment[targetSlot] = sourceItem;
+      p.equipment[sourceSlot] = targetItem;
+    }
+
+    p.statsTotal = calculateTotalStats(p);
+    if (p.hp > p.statsTotal.maxHp) p.hp = p.statsTotal.maxHp;
+    
+    syncInventory(socket.id);
   });
 
   socket.on('sellItem', ({ slot }) => {
@@ -1421,37 +1476,72 @@ setInterval(() => {
           player.gold += drop.item.amount;
           io.to(id).emit('floatingText', { x: player.x, y: player.y - 20, text: `+${drop.item.amount} 🪙`, color: '#fbbf24' });
           io.to(id).emit('inventoryUpdate', { equipment: player.equipment, gold: player.gold });
-        } else {
-          // Manejar rings: el slot del item es 'ring', pero el equipo tiene ring1/ring2
-          let equipSlot = slot;
-          if (slot === 'ring') {
-            // Buscar el primer slot de anillo libre, o el con el anillo mas barato
-            if (!player.equipment.ring1) {
-              equipSlot = 'ring1';
-            } else if (!player.equipment.ring2) {
-              equipSlot = 'ring2';
-            } else {
-              // Ambos ocupados: comparar precios
-              const r1price = player.equipment.ring1 ? player.equipment.ring1.price : 0;
-              const r2price = player.equipment.ring2 ? player.equipment.ring2.price : 0;
-              equipSlot = r1price <= r2price ? 'ring1' : 'ring2';
+          // Manejar rings y resources
+          if (slot === 'resource') {
+            let added = false;
+            // 1. Buscar stack existente (amount < 24)
+            for (let i = 0; i < 20; i++) {
+              const invSlot = `inv${i}`;
+              const currentItem = player.equipment[invSlot];
+              if (currentItem && currentItem.id === drop.item.id && currentItem.amount < 24) {
+                const space = 24 - currentItem.amount;
+                const toAdd = Math.min(space, drop.item.amount);
+                currentItem.amount += toAdd;
+                drop.item.amount -= toAdd;
+                added = true;
+                if (drop.item.amount <= 0) break;
+              }
             }
-          }
-          const currentItem = player.equipment[equipSlot];
-          
-          if (!currentItem || drop.item.price > currentItem.price) {
-            player.equipment[equipSlot] = drop.item;
-            player.statsTotal = calculateTotalStats(player);
-            io.to(id).emit('notification', { message: 'Equipaste: ' + drop.item.name, type: 'success' });
-            io.to(id).emit('inventoryUpdate', { equipment: player.equipment, gold: player.gold });
+            // 2. Si sobra, buscar slot vacío
+            if (drop.item.amount > 0) {
+              for (let i = 0; i < 20; i++) {
+                const invSlot = `inv${i}`;
+                if (!player.equipment[invSlot]) {
+                  player.equipment[invSlot] = { ...drop.item };
+                  drop.item.amount = 0;
+                  added = true;
+                  break;
+                }
+              }
+            }
+
+            if (added && drop.item.amount <= 0) {
+              io.to(id).emit('notification', { message: 'Recogiste: ' + drop.item.name, type: 'success' });
+              io.to(id).emit('inventoryUpdate', { equipment: player.equipment, gold: player.gold });
+              delete state.droppedItems[did];
+            }
+            // Si quedó algo en drop.item.amount, no se elimina del piso (inventario lleno)
           } else {
-            const goldVal = Math.floor(drop.item.price * 0.5);
-            player.gold += goldVal;
-            io.to(id).emit('floatingText', { x: player.x, y: player.y - 20, text: `+${goldVal} 🪙`, color: '#fbbf24' });
-            io.to(id).emit('inventoryUpdate', { equipment: player.equipment, gold: player.gold });
+            let equipSlot = slot;
+            if (slot === 'ring') {
+              // Buscar el primer slot de anillo libre, o el con el anillo mas barato
+              if (!player.equipment.ring1) {
+                equipSlot = 'ring1';
+              } else if (!player.equipment.ring2) {
+                equipSlot = 'ring2';
+              } else {
+                // Ambos ocupados: comparar precios
+                const r1price = player.equipment.ring1 ? player.equipment.ring1.price : 0;
+                const r2price = player.equipment.ring2 ? player.equipment.ring2.price : 0;
+                equipSlot = r1price <= r2price ? 'ring1' : 'ring2';
+              }
+            }
+            const currentItem = player.equipment[equipSlot];
+            
+            if (!currentItem || drop.item.price > currentItem.price) {
+              player.equipment[equipSlot] = drop.item;
+              player.statsTotal = calculateTotalStats(player);
+              io.to(id).emit('notification', { message: 'Equipaste: ' + drop.item.name, type: 'success' });
+              io.to(id).emit('inventoryUpdate', { equipment: player.equipment, gold: player.gold });
+            } else {
+              const goldVal = Math.floor(drop.item.price * 0.5);
+              player.gold += goldVal;
+              io.to(id).emit('floatingText', { x: player.x, y: player.y - 20, text: `+${goldVal} 🪙`, color: '#fbbf24' });
+              io.to(id).emit('inventoryUpdate', { equipment: player.equipment, gold: player.gold });
+            }
+            delete state.droppedItems[did];
           }
         }
-        delete state.droppedItems[did];
       }
     }
   }
@@ -1810,6 +1900,32 @@ setInterval(() => {
               x: goldX, y: goldY,
               spawnX: mob.x, spawnY: mob.y,
               spawnTime: Date.now() + (coinIndex * 100) // delay para que salten espaciadas
+            };
+            coinIndex++;
+          }
+
+          // === NUEVO: DROP DE ESENCIAS ===
+          let essenceAmount = Math.floor(Math.random() * 3); // 0, 1 o 2
+          for (let i = 0; i < essenceAmount; i++) {
+            let essX = mob.x;
+            let essY = mob.y;
+            for (let tries = 0; tries < 10; tries++) {
+              const angle = Math.random() * Math.PI * 2;
+              const dist = 15 + Math.random() * 25;
+              const tx = mob.x + Math.cos(angle) * dist;
+              const ty = mob.y + Math.sin(angle) * dist;
+              if (isWalkable(tx, ty, 10) && isNotBlockedByObjects(tx, ty)) {
+                essX = tx; essY = ty;
+                break;
+              }
+            }
+            const essDropId = 'drop_' + nextDropId++;
+            state.droppedItems[essDropId] = {
+              id: essDropId,
+              item: { id: 'essence', name: 'Esencia', slot: 'resource', amount: 1 },
+              x: essX, y: essY,
+              spawnX: mob.x, spawnY: mob.y,
+              spawnTime: Date.now() + (coinIndex * 100)
             };
             coinIndex++;
           }

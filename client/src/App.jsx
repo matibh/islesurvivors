@@ -136,6 +136,9 @@ export default function App() {
   const [shopItems, setShopItems] = useState([]);
   const [showShop, setShowShop] = useState(false);
   const [showInventory, setShowInventory] = useState(false);
+  const [draggedSlot, setDraggedSlot] = useState(null);
+  const [selectedSlot, setSelectedSlot] = useState(null);
+  const [hoveredSlot, setHoveredSlot] = useState(null);
   const [notifications, setNotifications] = useState([]);
   const [chatMessages, setChatMessages] = useState([]);
   const [chatInput, setChatInput] = useState('');
@@ -454,10 +457,15 @@ export default function App() {
       }
       if (keys.hasOwnProperty(key)) { keys[key] = isDown; updateInputsFromKeys(); }
     };
-    const onKeyDown = (e) => {
-      const isInputFocused = document.activeElement && document.activeElement.tagName === 'INPUT';
-      if (e.key === 'Escape') { setShowHelp(false); document.activeElement?.blur(); return; }
-      if (!isInputFocused && e.key.toLowerCase() === 't') {
+      const onKeyDown = (e) => {
+        const isInputFocused = document.activeElement && document.activeElement.tagName === 'INPUT';
+        if (e.key === 'Escape') { setShowHelp(false); setShowInventory(false); setShowShop(false); document.activeElement?.blur(); return; }
+        if (!isInputFocused && (e.key.toLowerCase() === 'e' || e.key.toLowerCase() === 'i')) {
+          setShowInventory(prev => !prev);
+          setShowShop(false);
+          return;
+        }
+        if (!isInputFocused && e.key.toLowerCase() === 't') {
         e.preventDefault(); // Evitar que la 't' se escriba en el chat
         // Frenar jugador inmediatamente
         keys.w = keys.a = keys.s = keys.d = keys.ArrowUp = keys.ArrowDown = keys.ArrowLeft = keys.ArrowRight = false;
@@ -1097,6 +1105,80 @@ export default function App() {
     ['💍 Anillos (Slot 2)', rings, 'ring2'],
   ];
 
+  const renderSlot = (slot, label) => {
+    const item = inventory[slot];
+    const isSelected = selectedSlot === slot;
+    const isHovered = hoveredSlot === slot;
+    const isDragging = draggedSlot === slot;
+
+    return (
+      <div 
+        key={slot} 
+        className={`inv-slot ${item ? 'has-item' : 'empty'} ${isSelected ? 'selected-slot' : ''} ${isDragging ? 'dragging-slot' : ''}`}
+        onClick={(e) => {
+          e.stopPropagation();
+          if (selectedSlot) {
+            if (selectedSlot !== slot) {
+              socketRef.current?.emit('moveItem', { sourceSlot: selectedSlot, targetSlot: slot });
+            }
+            setSelectedSlot(null);
+          } else if (item) {
+            setSelectedSlot(slot);
+          }
+        }}
+        onMouseEnter={() => setHoveredSlot(slot)}
+        onMouseLeave={() => setHoveredSlot(null)}
+        draggable={!!item}
+        onDragStart={(e) => {
+          e.dataTransfer.setData('text/plain', slot);
+          setDraggedSlot(slot);
+        }}
+        onDragOver={(e) => e.preventDefault()}
+        onDrop={(e) => {
+          e.preventDefault();
+          const source = e.dataTransfer.getData('text/plain');
+          if (source && source !== slot) {
+            socketRef.current?.emit('moveItem', { sourceSlot: source, targetSlot: slot });
+          }
+          setDraggedSlot(null);
+        }}
+        onDragEnd={() => setDraggedSlot(null)}
+      >
+        <div className="inv-slot-label">{label}</div>
+        {item ? (
+          <>
+            <div className="inv-item-icon">
+              {item.slot === 'resource' && item.id === 'essence' ? <span className="essence-glow">🪐</span> : ITEM_EMOJIS[item.slot] || '📦'}
+            </div>
+            {item.amount > 1 && <div className="item-amount-badge">{item.amount}</div>}
+            
+            {(isHovered || isSelected) && (
+              <div className="inv-item-tooltip">
+                <div className="inv-item-name">{item.name}</div>
+                {item.stats && (
+                  <div className="inv-item-stats">
+                    {Object.entries(item.stats).map(([k, v]) => (
+                      <span key={k} className="stat-badge">
+                        +{typeof v === 'number' && v < 1 ? (v * 100).toFixed(0) + '%' : v} {k}
+                      </span>
+                    ))}
+                  </div>
+                )}
+                {item.price && (
+                  <button className="sell-btn" onClick={(e) => { e.stopPropagation(); sellItem(slot); }}>
+                    Vender (🪙{Math.floor(item.price * 0.5)})
+                  </button>
+                )}
+              </div>
+            )}
+          </>
+        ) : (
+          <div className="inv-empty-text">— Vacío —</div>
+        )}
+      </div>
+    );
+  };
+
   return (
     <div className="game-wrapper">
 
@@ -1486,33 +1568,25 @@ export default function App() {
                   </div>
                 </div>
               </div>
-              <h3 style={{ color: '#a78bfa', fontSize: '14px', marginTop: '14px', borderBottom: '1px solid rgba(167,139,250,0.3)', paddingBottom: '5px' }}>🎒 Slots de Equipo</h3>
-              <div className="inventory-grid">
-                {Object.entries(SLOT_LABELS).map(([slot, label]) => {
-                  const item = inventory[slot];
-                  return (
-                    <div key={slot} className={'inv-slot ' + (item ? 'has-item' : 'empty')}>
-                      <div className="inv-slot-label">{label}</div>
-                      {item ? (
-                        <>
-                          <div className="inv-item-name">{item.name}</div>
-                          <div className="inv-item-stats">
-                            {Object.entries(item.stats).map(([k, v]) => (
-                              <span key={k} className="stat-badge">
-                                +{typeof v === 'number' && v < 1 ? (v * 100).toFixed(0) + '%' : v} {k}
-                              </span>
-                            ))}
-                          </div>
-                          <button className="sell-btn" onClick={() => sellItem(slot)}>
-                            Vender (🪙{Math.floor(item.price * 0.5)})
-                          </button>
-                        </>
-                      ) : (
-                        <div className="inv-empty-text">— Vacío —</div>
-                      )}
-                    </div>
-                  );
-                })}
+              <div className="inventory-panels-container" style={{ display: 'flex', gap: '20px' }}>
+                <div className="inventory-left-panel">
+                  <h3 style={{ color: '#a78bfa', fontSize: '14px', marginTop: '14px', borderBottom: '1px solid rgba(167,139,250,0.3)', paddingBottom: '5px' }}>🎒 Equipo</h3>
+                  <div className="inventory-grid">
+                    {Object.entries(SLOT_LABELS).map(([slot, label]) => renderSlot(slot, label))}
+                  </div>
+                  
+                  <h3 style={{ color: '#fbbf24', fontSize: '14px', marginTop: '14px', borderBottom: '1px solid rgba(251,191,36,0.3)', paddingBottom: '5px' }}>⚒️ Crafting</h3>
+                  <div className="crafting-grid">
+                    {Array.from({length: 4}).map((_, i) => renderSlot(`craft${i}`, `C${i+1}`))}
+                  </div>
+                </div>
+
+                <div className="inventory-right-panel">
+                  <h3 style={{ color: '#34d399', fontSize: '14px', marginTop: '14px', borderBottom: '1px solid rgba(52,211,153,0.3)', paddingBottom: '5px' }}>🎒 Mochila</h3>
+                  <div className="backpack-grid">
+                    {Array.from({length: 20}).map((_, i) => renderSlot(`inv${i}`, `${i+1}`))}
+                  </div>
+                </div>
               </div>
             </div>
           </div>

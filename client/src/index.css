@@ -407,56 +407,98 @@ canvas {
 }
 
 /* ───────────── INVENTORY ───────────── */
-.inventory-grid {
+.equipment-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
-  gap: 12px;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 10px;
 }
 
-.inv-slot {
-  background: rgba(255,255,255,0.04);
-  border: 1px solid rgba(255,255,255,0.1);
-  border-radius: 10px;
-  padding: 12px;
+.crafting-container {
   display: flex;
   flex-direction: column;
-  gap: 6px;
-  min-height: 120px;
+  align-items: center;
+  gap: 10px;
 }
 
-.inv-slot.has-item {
-  border-color: rgba(74,222,128,0.4);
-  background: rgba(74,222,128,0.06);
+.crafting-grid {
+  display: grid;
+  grid-template-columns: repeat(2, 45px);
+  grid-template-rows: repeat(2, 45px);
+  gap: 5px;
 }
 
-.inv-slot.empty { opacity: 0.5; }
-
-.inv-slot-label {
-  font-size: 11px;
-  font-weight: 700;
-  color: #a78bfa;
-  text-transform: uppercase;
-  letter-spacing: 0.5px;
+.backpack-grid {
+  display: grid;
+  grid-template-columns: repeat(5, 45px);
+  grid-auto-rows: 45px;
+  gap: 5px;
+  justify-content: center;
 }
 
-.inv-item-name {
-  font-size: 13px;
-  font-weight: 700;
-  color: #e2e8f0;
-}
-
-.inv-item-stats {
+.inv-grid-slot {
+  background: rgba(255,255,255,0.05);
+  border: 1px solid rgba(255,255,255,0.15);
+  border-radius: 6px;
   display: flex;
-  flex-wrap: wrap;
-  gap: 4px;
+  justify-content: center;
+  align-items: center;
+  position: relative;
+  transition: border-color 0.2s;
 }
 
-.inv-empty-text {
-  font-size: 12px;
-  color: #555;
-  margin: auto;
-  text-align: center;
+.inv-grid-slot:hover {
+  border-color: #fff;
 }
+
+.inv-grid-slot.empty { opacity: 0.6; }
+.inv-grid-slot.has-item { border-color: rgba(167,139,250,0.5); background: rgba(167,139,250,0.1); }
+
+.eq-slot {
+  min-height: 50px;
+  flex-direction: column;
+  padding: 5px;
+}
+
+.slot-label {
+  font-size: 10px;
+  color: #a78bfa;
+  position: absolute;
+  top: 2px;
+  left: 4px;
+}
+
+.grid-item {
+  width: 100%;
+  height: 100%;
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  cursor: grab;
+  font-size: 11px;
+  color: #fff;
+  font-weight: bold;
+  text-shadow: 1px 1px 2px #000;
+  user-select: none;
+  overflow: hidden;
+}
+
+.grid-item:active {
+  cursor: grabbing;
+}
+
+.craft-btn {
+  background: linear-gradient(135deg, #fb923c, #ea580c);
+  color: #fff;
+  border: none;
+  border-radius: 6px;
+  padding: 6px 16px;
+  font-size: 12px;
+  font-weight: 700;
+  cursor: pointer;
+  transition: transform 0.15s;
+}
+
+.craft-btn:hover { transform: scale(1.05); filter: brightness(1.1); }
 
 .sell-btn {
   background: rgba(239,68,68,0.2);
@@ -472,6 +514,68 @@ canvas {
 }
 
 .sell-btn:hover { background: rgba(239,68,68,0.4); }
+
+/* ───────────── ITEM TOOLTIP ───────────── */
+.item-tooltip {
+  position: fixed;
+  z-index: 9999;
+  pointer-events: none;
+  background: linear-gradient(135deg, rgba(15,15,35,0.98), rgba(30,20,60,0.98));
+  border: 1px solid rgba(167,139,250,0.5);
+  border-radius: 10px;
+  padding: 10px 14px;
+  min-width: 170px;
+  max-width: 230px;
+  box-shadow: 0 8px 30px rgba(0,0,0,0.7), 0 0 12px rgba(124,58,237,0.3);
+  animation: tooltip-in 0.12s ease;
+}
+
+@keyframes tooltip-in {
+  from { opacity: 0; transform: translateY(4px); }
+  to   { opacity: 1; transform: translateY(0); }
+}
+
+.item-tooltip-name {
+  font-size: 13px;
+  font-weight: 800;
+  color: #e2e8f0;
+  margin-bottom: 8px;
+  padding-bottom: 6px;
+  border-bottom: 1px solid rgba(167,139,250,0.3);
+}
+
+.item-tooltip-stats {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.item-tooltip-stat {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  font-size: 12px;
+}
+
+.tip-label {
+  color: #94a3b8;
+}
+
+.tip-val {
+  color: #4ade80;
+  font-weight: 700;
+  font-size: 13px;
+}
+
+.item-tooltip-price {
+  margin-top: 8px;
+  padding-top: 6px;
+  border-top: 1px solid rgba(255,215,0,0.2);
+  font-size: 11px;
+  color: #fbbf24;
+  font-weight: 600;
+}
+
 
 /* ───────────── TOASTS ───────────── */
 .toast-container {
@@ -580,3 +684,75 @@ canvas {
   .toast-levelup { font-size: 11px; }
   .help-panel { max-width: 90vw; font-size: 11px; }
 }
+
+.essence-glow {
+  text-shadow: 0 0 10px #c084fc, 0 0 20px #c084fc;
+  animation: pulse-glow 2s infinite alternate;
+}
+
+@keyframes pulse-glow {
+  from { text-shadow: 0 0 5px #c084fc, 0 0 10px #c084fc; transform: scale(1); }
+  to { text-shadow: 0 0 15px #c084fc, 0 0 30px #a855f7; transform: scale(1.1); }
+}
+
+.item-amount-badge {
+  position: absolute;
+  bottom: 2px;
+  right: 2px;
+  background: rgba(0, 0, 0, 0.8);
+  color: white;
+  font-size: 11px;
+  font-weight: bold;
+  padding: 1px 4px;
+  border-radius: 4px;
+  border: 1px solid #fb923c;
+  pointer-events: none;
+}
+
+/* INVENTORY GRIDS */
+.inventory-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 8px; }
+.backpack-grid { display: grid; grid-template-columns: repeat(5, 1fr); gap: 8px; }
+.crafting-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 8px; justify-content: center; max-width: max-content; }
+
+.inv-slot { 
+  background: rgba(0,0,0,0.3); border: 1px solid rgba(255,255,255,0.1); 
+  border-radius: 6px; padding: 10px; position: relative; 
+  display: flex; flex-direction: column; align-items: center; justify-content: center;
+  min-height: 60px; cursor: pointer; transition: all 0.2s ease;
+}
+.inv-slot:hover { border-color: rgba(255,255,255,0.3); background: rgba(255,255,255,0.05); }
+.inv-slot.selected-slot { border-color: #34d399; box-shadow: 0 0 10px rgba(52,211,153,0.3); }
+.inv-slot.dragging-slot { opacity: 0.5; border-style: dashed; }
+.inv-slot.has-item { border-color: rgba(167,139,250,0.3); }
+
+.inv-slot-label { position: absolute; top: 4px; left: 4px; font-size: 10px; color: #888; pointer-events: none; }
+.inv-item-icon { font-size: 28px; filter: drop-shadow(0 2px 4px rgba(0,0,0,0.5)); user-select: none; }
+.inv-empty-text { color: #555; font-size: 12px; }
+
+.item-amount-badge {
+  position: absolute; bottom: 2px; right: 4px;
+  background: #fbbf24; color: #000; font-weight: bold; font-size: 11px;
+  padding: 1px 4px; border-radius: 4px; pointer-events: none;
+  box-shadow: 0 1px 2px rgba(0,0,0,0.5);
+}
+
+.inv-item-tooltip {
+  position: absolute; top: -10px; left: 50%; transform: translate(-50%, -100%);
+  background: rgba(15,23,42,0.95); border: 1px solid #475569; border-radius: 6px;
+  padding: 10px; min-width: 140px; z-index: 100;
+  pointer-events: none; box-shadow: 0 4px 12px rgba(0,0,0,0.5);
+  display: flex; flex-direction: column; gap: 6px;
+}
+.inv-item-tooltip::after {
+  content: ""; position: absolute; bottom: -6px; left: 50%; transform: translateX(-50%);
+  border-width: 6px 6px 0; border-style: solid; border-color: #475569 transparent transparent transparent;
+}
+.inv-item-name { font-weight: bold; color: #fff; font-size: 13px; text-align: center; margin-bottom: 2px; }
+.inv-item-stats { display: flex; flex-direction: column; gap: 4px; }
+.inv-item-tooltip .sell-btn { pointer-events: auto; width: 100%; margin-top: 4px; }
+
+@media (max-width: 768px) {
+  .backpack-grid { grid-template-columns: repeat(4, 1fr); }
+  .inventory-panels-container { flex-direction: column; gap: 10px; }
+}
+
