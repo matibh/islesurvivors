@@ -1268,7 +1268,8 @@ export default function App() {
       {/* ── PANTALLA SELECCIÓN DE PERSONAJE ── */}
       {gamePhase === 'characters' && (
         <div style={{
-          position:'fixed', inset:0, display:'flex', flexDirection:'column', alignItems:'center', justifyContent:'center',
+          position:'fixed', inset:0, display:'flex', flexDirection:'column', alignItems:'center', 
+          justifyContent:'flex-start', overflowY:'auto', padding:'40px 20px',
           background:'linear-gradient(135deg,#0d1b2a 0%,#1a2a4a 50%,#0d2c4c 100%)'
         }}>
           <h1 style={{ color:'#fff', marginBottom:4 }}>⚔️ IsleSurvivors</h1>
