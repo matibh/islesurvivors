@@ -146,7 +146,6 @@ export default function App() {
   const [showShop, setShowShop] = useState(false);
   const [showInventory, setShowInventory] = useState(false);
   const [selectedSlot, setSelectedSlot] = useState(null);
-  const [hoveredSlot, setHoveredSlot] = useState(null);
   const [notifications, setNotifications] = useState([]);
   const [chatMessages, setChatMessages] = useState([]);
   const [chatInput, setChatInput] = useState('');
@@ -1134,15 +1133,12 @@ export default function App() {
   const renderSlot = (slot, label, slotClass = '') => {
     const item = inventory[slot];
     const isSelected = selectedSlot === slot;
-    const isHovered = hoveredSlot === slot;
 
     return (
       <div 
         key={slot} 
-        className={slotClass} 
+        className={`inv-slot-wrapper ${slotClass} ${isSelected ? 'is-selected' : ''}`}
         style={{ position: 'relative' }}
-        onMouseEnter={() => setHoveredSlot(slot)}
-        onMouseLeave={() => setHoveredSlot(null)}
       >
         <div 
           className={`inv-slot ${item ? 'has-item' : 'empty'} ${isSelected ? 'selected-slot' : ''}`}
@@ -1185,7 +1181,7 @@ export default function App() {
           ) : null}
         </div>
 
-        {item && (isHovered || isSelected) && (
+        {item && (
           <div className="inv-item-tooltip">
             <div className="inv-item-name">{item.name}</div>
             {item.stats && (
