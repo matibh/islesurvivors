@@ -768,12 +768,12 @@ canvas {
 .inventory-panels-container::-webkit-scrollbar-thumb { background-color: rgba(167,139,250,0.5); border-radius: 10px; }
 
 @media (max-width: 768px) {
-  .backpack-grid { grid-template-columns: repeat(4, 1fr); }
+  /* No override for backpack grid so it stays 5 columns */
   .inventory-panels-container { 
     display: grid;
     grid-template-columns: auto auto;
     grid-template-rows: auto auto;
-    gap: 10px 20px;
+    gap: 6px 10px;
     align-items: start;
     justify-content: center;
     max-height: none;
@@ -782,6 +782,24 @@ canvas {
   .inventory-left-panel { grid-column: 1; grid-row: 1; }
   .inventory-crafting-panel { grid-column: 1; grid-row: 2; margin-top: -5px; }
   .inventory-right-panel { grid-column: 2; grid-row: 1 / span 2; }
+  
+  /* Achicar Stats Totales y títulos para que entre todo */
+  .stats-panel { padding: 6px 10px; margin-bottom: 4px; }
+  .stats-panel h3 { font-size: 11px; margin: 0 0 5px 0; padding-bottom: 3px; }
+  .stats-grid { gap: 4px 10px; }
+  .stat-label, .stat-value { font-size: 11px; }
+  .stats-exp-section { margin-top: 5px; padding-top: 4px; }
+  
+  /* Títulos de paneles */
+  .inventory-panels-container h3 {
+    font-size: 11px !important;
+    margin-top: 5px !important;
+    padding-bottom: 2px !important;
+  }
+  
+  /* Modal más compacto */
+  .modal-box { padding: 10px; }
+  .modal-header h2 { font-size: 16px; }
 }
 
 .equipment-grid {
