@@ -1121,7 +1121,6 @@ io.on('connection', async (socket) => {
     if (p.hp > p.statsTotal.maxHp) p.hp = p.statsTotal.maxHp;
 
     syncInventory(socket.id);
-    socket.emit('notification', { message: `Vendiste ${item.name} por ${sellPrice}g`, type: 'info' });
   });
 
   socket.on('input', (inputs) => {
