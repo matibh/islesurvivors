@@ -965,7 +965,7 @@ io.on('connection', async (socket) => {
           level:     charData.level,
           exp:       charData.exp,
           expToNext: charData.exp_to_next,
-          gold:      charData.gold,
+          gold:      (charData.gold && !isNaN(charData.gold)) ? charData.gold : 0,
           statsBase: charData.stats_base || {
             maxHp: charData.base_max_hp || 100,
             attack: charData.base_attack || 5,
@@ -1093,20 +1093,21 @@ io.on('connection', async (socket) => {
     const p = state.players[socket.id];
     if (!p || !p.equipment[slot]) return;
 
-    // Restore gold if it became NaN from a previous bug
-    if (isNaN(p.gold)) p.gold = 0;
+    // Restore gold if it became NaN or null from a previous bug
+    if (!p.gold || isNaN(p.gold)) p.gold = 0;
 
     const item = p.equipment[slot];
 
     // Price table for resources that don't have a price field
     const RESOURCE_PRICES = {
-      essence: 10,
-      ore1: 20,   // oro
-      ore2: 15,   // hierro
+      essence: 50,  // esencia vale 50g base → 25g al vender
+      ore1: 20,     // mineral de oro
+      ore2: 15,     // mineral de hierro
     };
 
     const basePrice = item.price ?? (item.id ? RESOURCE_PRICES[item.id] : undefined) ?? 0;
-    const sellPrice = Math.floor(basePrice * 0.5);
+    const amount = item.amount || 1;
+    const sellPrice = Math.floor(basePrice * 0.5) * amount;
 
     if (sellPrice <= 0 && basePrice <= 0) {
       socket.emit('notification', { message: `${item.name} no se puede vender.`, type: 'error' });
