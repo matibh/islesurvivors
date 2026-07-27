@@ -1114,6 +1114,7 @@ export default function App() {
   };
 
   const buyItem = (itemId, slot) => { socketRef.current?.emit('buyItem', { itemId, slot }); };
+  const RESOURCE_SELL_PRICES = { essence: 50, ore1: 20, ore2: 15 };
   const sellItem = (slot) => { socketRef.current?.emit('sellItem', { slot }); };
 
   const expPercent = Math.min(100, (playerStats.exp / playerStats.expToNext) * 100);
@@ -1202,7 +1203,18 @@ export default function App() {
                 ))}
               </div>
             )}
-          </div>
+          {(() => {
+            const basePrice = item.price ?? RESOURCE_SELL_PRICES[item.id] ?? 0;
+            const amount = item.amount || 1;
+            const totalSell = Math.floor(basePrice * 0.5) * amount;
+            if (totalSell <= 0) return null;
+            return (
+              <div style={{ marginTop: '4px', fontSize: '10px', color: '#fbbf24', borderTop: '1px solid rgba(255,255,255,0.1)', paddingTop: '4px' }}>
+                🪙 Vender: <strong>{totalSell}g</strong>{amount > 1 ? ` (${amount}×${Math.floor(basePrice * 0.5)}g)` : ''}
+              </div>
+            );
+          })()}
+        </div>
         )}
       </div>
     );
