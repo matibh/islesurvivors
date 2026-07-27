@@ -51,7 +51,7 @@ const ROWS = Math.floor(WORLD_HEIGHT / TILE_SIZE);
 const PLAYER_SIZE = 14;          // Hitbox físico real (colisión con paredes)
 const PLAYER_ATTRACT_SIZE = 26;   // Hitbox imán (zona blanda de proximidad)
 const PLAYER_SPEED = 5.5;
-const KNOCKBACK_FORCE = 40;
+const KNOCKBACK_FORCE = 35;
 const RESPAWN_TIME = 3000;
 
 const state = {

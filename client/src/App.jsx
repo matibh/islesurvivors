@@ -647,7 +647,7 @@ export default function App() {
           if (drop.item.slot === 'resource' && (drop.item.id === 'ore1' || drop.item.id === 'ore2')) {
             const img = drop.item.id === 'ore1' ? resourceImgs.pisogold : resourceImgs.pisohierro;
             if (img && img.complete) {
-              ctx.drawImage(img, -10, -10, 20, 20);
+              ctx.drawImage(img, -18, -18, 36, 36);
             }
           } else {
             ctx.fillText(emoji, 0, 0);
@@ -1181,8 +1181,8 @@ export default function App() {
               <div className="inv-item-icon">
                   {item.slot === 'resource' ? (
                     item.id === 'essence' ? <span className="essence-glow">🪐</span> : 
-                    item.id === 'ore1' ? <img src="/sprites/pisogold.png" style={{width: '24px', height: '24px', imageRendering: 'pixelated'}} /> : 
-                    item.id === 'ore2' ? <img src="/sprites/pisohierro.png" style={{width: '24px', height: '24px', imageRendering: 'pixelated'}} /> : '📦'
+                    item.id === 'ore1' ? <img src="/sprites/pisogold.png" style={{width: '32px', height: '32px', imageRendering: 'pixelated'}} /> : 
+                    item.id === 'ore2' ? <img src="/sprites/pisohierro.png" style={{width: '32px', height: '32px', imageRendering: 'pixelated'}} /> : '📦'
                   ) : ITEM_EMOJIS[item.slot] || '📦'}
               </div>
               {item.amount > 1 && <div className="item-amount-badge">{item.amount}</div>}
