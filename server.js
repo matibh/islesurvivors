@@ -1602,13 +1602,23 @@ setInterval(() => {
               player.statsTotal = calculateTotalStats(player);
               io.to(id).emit('notification', { message: 'Equipaste: ' + drop.item.name, type: 'success' });
               io.to(id).emit('inventoryUpdate', { equipment: player.equipment, gold: player.gold });
+              delete state.droppedItems[did];
             } else {
-              const goldVal = Math.floor(drop.item.price * 0.5);
-              player.gold += goldVal;
-              io.to(id).emit('floatingText', { x: player.x, y: player.y - 20, text: `+${goldVal} 🪙`, color: '#fbbf24' });
-              io.to(id).emit('inventoryUpdate', { equipment: player.equipment, gold: player.gold });
+              // En vez de convertir a oro, intentar guardar en la mochila
+              let storedInBackpack = false;
+              for (let i = 0; i < 20; i++) {
+                const invSlot = `inv${i}`;
+                if (!player.equipment[invSlot]) {
+                  player.equipment[invSlot] = { ...drop.item };
+                  player.statsTotal = calculateTotalStats(player);
+                  io.to(id).emit('inventoryUpdate', { equipment: player.equipment, gold: player.gold });
+                  delete state.droppedItems[did];
+                  storedInBackpack = true;
+                  break;
+                }
+              }
+              // Si la mochila está llena, el item queda en el piso (no se hace nada)
             }
-            delete state.droppedItems[did];
           }
         }
       }
