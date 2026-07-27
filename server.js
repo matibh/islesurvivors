@@ -1597,14 +1597,15 @@ setInterval(() => {
             }
             const currentItem = player.equipment[equipSlot];
             
-            if (!currentItem || drop.item.price > currentItem.price) {
+            if (!currentItem) {
+              // Slot vacío → equipar directamente
               player.equipment[equipSlot] = drop.item;
               player.statsTotal = calculateTotalStats(player);
               io.to(id).emit('notification', { message: 'Equipaste: ' + drop.item.name, type: 'success' });
               io.to(id).emit('inventoryUpdate', { equipment: player.equipment, gold: player.gold });
               delete state.droppedItems[did];
             } else {
-              // En vez de convertir a oro, intentar guardar en la mochila
+              // Slot ocupado → guardar en mochila
               let storedInBackpack = false;
               for (let i = 0; i < 20; i++) {
                 const invSlot = `inv${i}`;
@@ -1617,7 +1618,7 @@ setInterval(() => {
                   break;
                 }
               }
-              // Si la mochila está llena, el item queda en el piso (no se hace nada)
+              // Si la mochila está llena, el item queda en el piso
             }
           }
         }
