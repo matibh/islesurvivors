@@ -1412,8 +1412,8 @@ setInterval(() => {
         const nx = dx / dist;
         const ny = dy / dist;
         
-        const pushX = player.x + nx * 18;
-        const pushY = player.y + ny * 18;
+        const pushX = player.x + nx * KNOCKBACK_FORCE;
+        const pushY = player.y + ny * KNOCKBACK_FORCE;
         if (isWalkable(pushX, player.y, PLAYER_SIZE)) player.x = pushX;
         if (isWalkable(player.x, pushY, PLAYER_SIZE)) player.y = pushY;
         
@@ -1444,8 +1444,8 @@ setInterval(() => {
         const dist = Math.sqrt(dx*dx + dy*dy) || 1;
         const nx = dx / dist;
         const ny = dy / dist;
-        const pushX = player.x + nx * 18;
-        const pushY = player.y + ny * 18;
+        const pushX = player.x + nx * KNOCKBACK_FORCE;
+        const pushY = player.y + ny * KNOCKBACK_FORCE;
         if (isWalkable(pushX, player.y, PLAYER_SIZE)) player.x = pushX;
         if (isWalkable(player.x, pushY, PLAYER_SIZE)) player.y = pushY;
 
