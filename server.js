@@ -1875,6 +1875,7 @@ setInterval(() => {
 
       if (dist < hardDist) {
         // Knockback exactamente opuesto al ángulo de colisión
+        const angle = Math.atan2(dy, dx);
         const pushPx = player.x + Math.cos(angle) * KNOCKBACK_FORCE;
         const pushPy = player.y + Math.sin(angle) * KNOCKBACK_FORCE;
         if (isWalkable(pushPx, player.y, PLAYER_SIZE)) player.x = pushPx;
