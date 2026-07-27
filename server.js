@@ -1342,28 +1342,6 @@ setInterval(() => {
             const slotItems = SHOP_ITEMS.filter(item => item.slot === chosenSlot || item.type === chosenSlot);
             const randItem = slotItems[Math.floor(Math.random() * slotItems.length)];
 
-            // PRE-EVALUAR: si el item es peor que lo que tiene el abridor, tirar oro en cambio
-            let dropAsGold = false;
-            if (openerPlayer) {
-              let evalSlot = chosenSlot;
-              if (chosenSlot === 'ring') {
-                // Comparar contra el anillo más barato equipado
-                const r1 = openerPlayer.equipment.ring1;
-                const r2 = openerPlayer.equipment.ring2;
-                if (r1 && r2) {
-                  // Ambos ocupados: comparar con el peor
-                  const minRing = r1.price <= r2.price ? r1 : r2;
-                  if (randItem.price <= minRing.price) dropAsGold = true;
-                }
-                // Si uno está vacío, no tirar oro (siempre equipar)
-              } else {
-                const currentEquip = openerPlayer.equipment[evalSlot];
-                if (currentEquip && randItem.price <= currentEquip.price) {
-                  dropAsGold = true;
-                }
-              }
-            }
-            
             const dropId = 'drop_' + nextDropId++;
             
             // Buscar lugar caminable fuera del rango de auto-loot
@@ -1371,10 +1349,9 @@ setInterval(() => {
             let finalY = chest.y;
             for(let tries=0; tries<25; tries++) {
               const angle = Math.random() * Math.PI * 2;
-              const dist = 35 + Math.random() * 20; // 35 a 55px
+              const dist = 35 + Math.random() * 20;
               const tx = chest.x + Math.cos(angle) * dist;
               const ty = chest.y + Math.sin(angle) * dist;
-              
               const dxP = (player.x + PLAYER_SIZE/2) - tx;
               const dyP = (player.y + PLAYER_SIZE/2) - ty;
               if (Math.sqrt(dxP*dxP + dyP*dyP) > 20 && isWalkable(tx, ty, 20)) {
@@ -1383,18 +1360,8 @@ setInterval(() => {
                 break;
               }
             }
-            
-            if (dropAsGold) {
-              // Tirar oro en lugar del item
-              state.droppedItems[dropId] = {
-                id: dropId,
-                item: { slot: 'gold', amount: Math.floor(randItem.price * 0.5) },
-                x: finalX, y: finalY,
-                spawnX: chest.x, spawnY: chest.y, spawnTime: Date.now()
-              };
-              continue;
-            }
 
+            // Siempre tirar el item (nunca convertir a oro)
             state.droppedItems[dropId] = {
               id: dropId,
               item: randItem,
