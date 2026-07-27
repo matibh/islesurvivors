@@ -502,20 +502,27 @@ canvas {
 
 .craft-btn:hover { transform: scale(1.05); filter: brightness(1.1); }
 
-.sell-btn {
-  background: rgba(239,68,68,0.2);
-  border: 1px solid rgba(239,68,68,0.4);
-  color: #fca5a5;
-  border-radius: 0px;
-  padding: 4px 8px;
-  font-size: 11px;
-  font-weight: 700;
+.sell-drop-zone {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  margin-top: 8px;
+  width: 100%;
+  min-height: 52px;
+  border: 2px dashed rgba(251,191,36,0.4);
+  border-radius: 8px;
+  background: rgba(251,191,36,0.05);
   cursor: pointer;
-  transition: background 0.2s;
-  margin-top: auto;
+  transition: all 0.2s ease;
+  gap: 2px;
 }
-
-.sell-btn:hover { background: rgba(239,68,68,0.4); }
+.sell-drop-zone:hover,
+.sell-drop-zone.sell-drag-over {
+  border-color: rgba(251,191,36,0.9);
+  background: rgba(251,191,36,0.15);
+  box-shadow: 0 0 12px rgba(251,191,36,0.3);
+}
 
 /* ───────────── ITEM TOOLTIP ───────────── */
 .item-tooltip {

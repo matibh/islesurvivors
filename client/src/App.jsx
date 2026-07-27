@@ -1202,11 +1202,6 @@ export default function App() {
                 ))}
               </div>
             )}
-            {item.price && (
-              <button className="sell-btn" onClick={(e) => { e.stopPropagation(); sellItem(slot); }}>
-                Vender (💰{Math.floor(item.price * 0.5)})
-              </button>
-            )}
           </div>
         )}
       </div>
@@ -1645,6 +1640,35 @@ export default function App() {
                   <h3 style={{ color: '#fbbf24', fontSize: '14px', marginTop: '14px', borderBottom: '1px solid rgba(251,191,36,0.3)', paddingBottom: '5px', textAlign: 'center' }}>🛠️ Crafting</h3>
                   <div className="crafting-grid">
                     {Array.from({length: 4}).map((_, i) => renderSlot(`craft${i}`, `C${i+1}`))}
+                  </div>
+
+                  {/* Sell drop-zone */}
+                  <div
+                    className="sell-drop-zone"
+                    onDragOver={(e) => { e.preventDefault(); e.currentTarget.classList.add('sell-drag-over'); }}
+                    onDragLeave={(e) => { e.currentTarget.classList.remove('sell-drag-over'); }}
+                    onDrop={(e) => {
+                      e.preventDefault();
+                      e.currentTarget.classList.remove('sell-drag-over');
+                      const source = e.dataTransfer.getData('text/plain');
+                      if (source && inventory[source]) {
+                        sellItem(source);
+                      }
+                    }}
+                    onClick={() => {
+                      if (selectedSlot && inventory[selectedSlot]) {
+                        sellItem(selectedSlot);
+                        setSelectedSlot(null);
+                      }
+                    }}
+                  >
+                    <span style={{ fontSize: '20px' }}>🪙</span>
+                    <span style={{ fontSize: '10px', color: '#fbbf24', marginTop: '2px' }}>Vender</span>
+                    {selectedSlot && inventory[selectedSlot] && (
+                      <span style={{ fontSize: '9px', color: '#a3e635' }}>
+                        +{Math.floor((inventory[selectedSlot].price || 0) * 0.5)}g
+                      </span>
+                    )}
                   </div>
                 </div>
               </div>
