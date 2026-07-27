@@ -51,7 +51,7 @@ const ROWS = Math.floor(WORLD_HEIGHT / TILE_SIZE);
 const PLAYER_SIZE = 14;          // Hitbox físico real (colisión con paredes)
 const PLAYER_ATTRACT_SIZE = 26;   // Hitbox imán (zona blanda de proximidad)
 const PLAYER_SPEED = 5.5;
-const KNOCKBACK_FORCE = 15;
+const KNOCKBACK_FORCE = 40;
 const RESPAWN_TIME = 3000;
 
 const state = {
@@ -1251,9 +1251,9 @@ setInterval(() => {
         const nx = dx / dist;
         const ny = dy / dist;
         
-        // Mayor knockback y seguro contra paredes
-        const pushX = player.x + nx * 20;
-        const pushY = player.y + ny * 20;
+        // Knockback en dirección exactamente opuesta a la colisión
+        const pushX = player.x + nx * KNOCKBACK_FORCE;
+        const pushY = player.y + ny * KNOCKBACK_FORCE;
         if (isWalkable(pushX, player.y, PLAYER_SIZE)) player.x = pushX;
         if (isWalkable(player.x, pushY, PLAYER_SIZE)) player.y = pushY;
         
@@ -1874,15 +1874,14 @@ setInterval(() => {
       }
 
       if (dist < hardDist) {
-        // Colisión real: knockback y daño
-        const angle = Math.atan2(dy, dx);
-        const pushPx = player.x + Math.cos(angle) * 15;
-        const pushPy = player.y + Math.sin(angle) * 15;
+        // Knockback exactamente opuesto al ángulo de colisión
+        const pushPx = player.x + Math.cos(angle) * KNOCKBACK_FORCE;
+        const pushPy = player.y + Math.sin(angle) * KNOCKBACK_FORCE;
         if (isWalkable(pushPx, player.y, PLAYER_SIZE)) player.x = pushPx;
         if (isWalkable(player.x, pushPy, PLAYER_SIZE)) player.y = pushPy;
         
-        const pushMx = mob.x - Math.cos(angle) * 15;
-        const pushMy = mob.y - Math.sin(angle) * 15;
+        const pushMx = mob.x - Math.cos(angle) * KNOCKBACK_FORCE;
+        const pushMy = mob.y - Math.sin(angle) * KNOCKBACK_FORCE;
         if (isWalkableRect(pushMx, mob.y, MOB_WIDTH, MOB_HEIGHT)) mob.x = pushMx;
         if (isWalkableRect(mob.x, pushMy, MOB_WIDTH, MOB_HEIGHT)) mob.y = pushMy;
         
