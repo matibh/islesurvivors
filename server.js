@@ -1559,7 +1559,6 @@ setInterval(() => {
             }
 
             if (added && drop.item.amount <= 0) {
-              io.to(id).emit('notification', { message: 'Recogiste: ' + drop.item.name, type: 'success' });
               io.to(id).emit('inventoryUpdate', { equipment: player.equipment, gold: player.gold });
               delete state.droppedItems[did];
             }
