@@ -1878,7 +1878,6 @@ setInterval(() => {
     mob.y = Math.max(0, Math.min(WORLD_HEIGHT - MOB_HEIGHT, mob.y));
 
     // --- Colisión de mobs con Árboles ---
-    if (mob.type !== 'golem') {
     for (const tid in state.trees) {
       const tree = state.trees[tid];
       const TREE_HB_HW = 12;
@@ -1909,10 +1908,8 @@ setInterval(() => {
         mob.y += (dy / dist) * 14;
       }
     }
-    } // end if not golem
 
     // --- Colisión de mobs con Obstáculos ---
-    if (mob.type !== 'golem') {
     for (const oid in state.obstacles) {
       const obs = state.obstacles[oid];
       const OB_HB_HW = 12;
@@ -1928,7 +1925,6 @@ setInterval(() => {
         mob.y += (dy / dist) * 14;
       }
     }
-    } // end if not golem
 
     if (shouldAdvanceFrame) {
       if (moving) {
