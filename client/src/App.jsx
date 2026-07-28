@@ -876,14 +876,14 @@ export default function App() {
               ctx.fill();
             }
           } else if (mob.type === 'golem') {
-            // Golem: dedicated golem.png sprite, bigger
+            // Golem: 1024x1024 spritesheet = 256x256 per frame (4 cols × 4 rows)
             if (golemImgReady) {
               const row = DIRECTION_ROW[mob.direction] ?? 0;
               const col = mob.frame || 0;
-              const FRAME_SIZE = 25;
+              const FRAME_SIZE = 256;
               ctx.drawImage(golemImg,
                 col * FRAME_SIZE, row * FRAME_SIZE, FRAME_SIZE, FRAME_SIZE,
-                mob.x - 10, mob.y - 24, 44, 44
+                mob.x - 12, mob.y - 26, 48, 48
               );
             } else {
               ctx.fillStyle = '#dc2626';
