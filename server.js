@@ -279,6 +279,9 @@ function generateIsland() {
     return { r, c, w, h };
   }
 
+  // Rastrear centros de cabañas para spawnear gólems
+  const golemZones = [];
+
   // Generar 30 cabañas simples
   for (let i = 0; i < 30; i++) {
     let r = Math.floor(ROWS * 0.1 + Math.random() * ROWS * 0.8);
@@ -288,6 +291,11 @@ function generateIsland() {
       const h = 7 + Math.floor(Math.random() * 4);
       if (canBuildRoom(r, c, w, h)) {
         buildRoom(r, c, w, h, true);
+        // Guardar el centro de la cabaña como zona de gólem
+        golemZones.push({
+          x: (c + Math.floor(w / 2)) * TILE_SIZE,
+          y: (r + Math.floor(h / 2)) * TILE_SIZE
+        });
       }
     }
   }
@@ -310,6 +318,11 @@ function generateIsland() {
         const w2 = 6 + Math.floor(Math.random() * 3);
         const h2 = 6 + Math.floor(Math.random() * 3);
         buildRoom(r, c2, w2, h2, false);
+        // Guardar centro del dungeon como zona de gólem
+        golemZones.push({
+          x: (c2 + Math.floor(w2 / 2)) * TILE_SIZE,
+          y: (r  + Math.floor(h2 / 2)) * TILE_SIZE
+        });
 
         // Corredor horizontal entre sala 1 y sala 2 (a la altura del centro)
         const corridorR = r + Math.floor(Math.min(h1, h2) / 2);
@@ -334,6 +347,7 @@ function generateIsland() {
       }
     }
   }
+
 
   // --- 4. Generar Cofres al Final ---
   // Para evitar que las ruinas superpuestas sobreescriban cofres con paredes,
@@ -509,9 +523,10 @@ function generateIsland() {
     state.obstacles[oid] = { id: oid, x: tx, y: ty, variant, isCactus: false, lastHitBy: {} };
     stoneObsPlaced++;
   }
+  return golemZones;
 }
 
-generateIsland();
+const golemZones = generateIsland();
 
 function isWalkable(x, y, size) {
   return isWalkableRect(x, y, size, size);
@@ -667,9 +682,15 @@ for (let i = 0; i < 20; i++) {
   state.mobs.push(spawnGhost());
 }
 
-// Spawn initial golems
-for (let i = 0; i < 5; i++) {
-  state.mobs.push(spawnGolem());
+// Spawn initial golems: 1 per building zone
+for (let i = 0; i < golemZones.length; i++) {
+  const zone = golemZones[i];
+  const g = spawnGolem();
+  g.x = zone.x;
+  g.y = zone.y;
+  // Assign a fixed zone so it always respawns here
+  g.homeZone = { x: zone.x, y: zone.y };
+  state.mobs.push(g);
 }
 
 // --- SHOP ITEMS ---
@@ -2023,7 +2044,14 @@ setInterval(() => {
               if (mobType === 'ghost') {
                 state.mobs[idx] = spawnGhost(mobId);
               } else if (mobType === 'golem') {
-                state.mobs[idx] = spawnGolem(mobId);
+                const newGolem = spawnGolem(mobId);
+                // Respawn at home zone if it had one
+                if (mob.homeZone) {
+                  newGolem.x = mob.homeZone.x;
+                  newGolem.y = mob.homeZone.y;
+                  newGolem.homeZone = mob.homeZone;
+                }
+                state.mobs[idx] = newGolem;
               } else {
                 state.mobs[idx] = spawnSlime(mobId);
               }
