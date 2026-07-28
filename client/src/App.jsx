@@ -881,9 +881,14 @@ export default function App() {
               const row = DIRECTION_ROW[mob.direction] ?? 0;
               const col = mob.frame || 0;
               const FRAME_SIZE = 256;
+              // Per-row adjustments
+              const baseX = mob.x - 12;
+              const baseY = mob.y - 26;
+              const drawX = (row === 0 || row === 1) ? baseX + 3 : baseX; // fila 1 y 2: +3px derecha
+              const drawH = (row === 2) ? 46 : 48;                        // fila 3 (right): -2px alto
               ctx.drawImage(golemImg,
                 col * FRAME_SIZE, row * FRAME_SIZE, FRAME_SIZE, FRAME_SIZE,
-                mob.x - 12, mob.y - 26, 48, 48
+                drawX, baseY, 48, drawH
               );
             } else {
               ctx.fillStyle = '#dc2626';
