@@ -203,6 +203,12 @@ export default function App() {
     let ghostImgReady = false;
     ghostImg.onload = () => { ghostImgReady = true; };
 
+    // Load golem sprite
+    const golemImg = new Image();
+    golemImg.src = '/sprites/golem.png';
+    let golemImgReady = false;
+    golemImg.onload = () => { golemImgReady = true; };
+
     // Load player sprite
     const playerImg = new Image();
     playerImg.src = '/sprites/ch003.png';
@@ -870,23 +876,15 @@ export default function App() {
               ctx.fill();
             }
           } else if (mob.type === 'golem') {
-            // Golem: slime sprite tinted red, bigger
-            if (slimeImgReady) {
+            // Golem: dedicated golem.png sprite, bigger
+            if (golemImgReady) {
               const row = DIRECTION_ROW[mob.direction] ?? 0;
               const col = mob.frame || 0;
               const FRAME_SIZE = 25;
-              ctx.save();
-              // Red tint via globalCompositeOperation
-              ctx.drawImage(slimeImg,
+              ctx.drawImage(golemImg,
                 col * FRAME_SIZE, row * FRAME_SIZE, FRAME_SIZE, FRAME_SIZE,
                 mob.x - 10, mob.y - 24, 44, 44
               );
-              // Red overlay
-              ctx.globalCompositeOperation = 'multiply';
-              ctx.fillStyle = 'rgba(255, 60, 60, 0.85)';
-              ctx.fillRect(mob.x - 10, mob.y - 24, 44, 44);
-              ctx.globalCompositeOperation = 'source-over';
-              ctx.restore();
             } else {
               ctx.fillStyle = '#dc2626';
               ctx.beginPath();
