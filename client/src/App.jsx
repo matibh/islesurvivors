@@ -808,7 +808,10 @@ export default function App() {
               col * FRAME_SIZE, row * FRAME_SIZE, FRAME_SIZE, FRAME_SIZE,
               rPlayer.x - 9, rPlayer.y - 18, 32, 32
             );
-
+            // Debug: hitbox de colisión (14x14 en los pies)
+            ctx.strokeStyle = 'rgba(255, 80, 80, 0.85)';
+            ctx.lineWidth = 1.5;
+            ctx.strokeRect(rPlayer.x, rPlayer.y, 14, 14);
           } else {
             ctx.fillStyle = sPlayer.color;
             ctx.beginPath();
@@ -911,7 +914,10 @@ export default function App() {
             }
           }
 
-
+          // Debug hitbox
+          ctx.strokeStyle = 'rgba(255, 0, 0, 0.6)';
+          ctx.lineWidth = 1;
+          ctx.strokeRect(mob.x, mob.y, 22, 14);
 
           // HP bar sobre el sprite
           const mobHpPct = Math.max(0, mob.hp / mob.maxHp);
