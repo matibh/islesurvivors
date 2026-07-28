@@ -807,7 +807,7 @@ function spawnPlayer(socketId, initialScore = 0, keepRPG = null) {
     charClass: keepRPG?.charClass || 'Guerrero',
     x: spawn.x,
     y: spawn.y,
-    color: state.players[socketId]?.color || getRandomColor(),
+    color: keepRPG?.color || state.players[socketId]?.color || getRandomColor(),
     direction: 'down',
     frame: 0,
     inputs: { x: 0, y: 0 },
@@ -1707,7 +1707,8 @@ setInterval(() => {
           handleDeath(p1, p2);
           
           const keepRPG = {
-            level: p1.level, exp: p1.exp, expToNext: p1.expToNext, gold: 0, statsBase: { ...p1.statsBase }
+            level: p1.level, exp: p1.exp, expToNext: p1.expToNext, gold: 0, statsBase: { ...p1.statsBase },
+            characterId: p1.characterId, name: p1.name, charClass: p1.charClass, color: p1.color
           };
           const s = p1.score;
           delete state.players[p1.id];
@@ -1720,7 +1721,8 @@ setInterval(() => {
           handleDeath(p2, p1);
           
           const keepRPG = {
-            level: p2.level, exp: p2.exp, expToNext: p2.expToNext, gold: 0, statsBase: { ...p2.statsBase }
+            level: p2.level, exp: p2.exp, expToNext: p2.expToNext, gold: 0, statsBase: { ...p2.statsBase },
+            characterId: p2.characterId, name: p2.name, charClass: p2.charClass, color: p2.color
           };
           const s = p2.score;
           delete state.players[p2.id];
@@ -1950,7 +1952,11 @@ setInterval(() => {
         if (player.hp <= 0 && state.players[pid]) {
           const keepRPG = {
             level: player.level, exp: player.exp, expToNext: player.expToNext,
-            gold: 0, statsBase: { ...player.statsBase }
+            gold: 0, statsBase: { ...player.statsBase },
+            characterId: player.characterId,
+            name: player.name,
+            charClass: player.charClass,
+            color: player.color
           };
           const s = player.score;
           delete state.players[pid];
