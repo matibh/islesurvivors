@@ -870,27 +870,27 @@ export default function App() {
               ctx.fill();
             }
           } else if (mob.type === 'golem') {
-            // Gólem: sprite de ghost escalado más grande con tinte marrón
-            if (ghostImgReady) {
-              ctx.save();
-              ctx.globalCompositeOperation = 'source-over';
+            // Golem: slime sprite tinted red, bigger
+            if (slimeImgReady) {
               const row = DIRECTION_ROW[mob.direction] ?? 0;
               const col = mob.frame || 0;
-              const FRAME_SIZE = 256;
-              // Dibujamos más grande (40x40) para que parezca más amenazante
-              ctx.drawImage(ghostImg,
+              const FRAME_SIZE = 25;
+              ctx.save();
+              // Red tint via globalCompositeOperation
+              ctx.drawImage(slimeImg,
                 col * FRAME_SIZE, row * FRAME_SIZE, FRAME_SIZE, FRAME_SIZE,
-                mob.x - 9, mob.y - 22, 40, 40
+                mob.x - 10, mob.y - 24, 44, 44
               );
-              // Overlay marrón-rojizo semitransparente para diferenciarlo
+              // Red overlay
               ctx.globalCompositeOperation = 'multiply';
-              ctx.fillStyle = 'rgba(180, 90, 40, 0.6)';
-              ctx.fillRect(mob.x - 9, mob.y - 22, 40, 40);
+              ctx.fillStyle = 'rgba(255, 60, 60, 0.85)';
+              ctx.fillRect(mob.x - 10, mob.y - 24, 44, 44);
+              ctx.globalCompositeOperation = 'source-over';
               ctx.restore();
             } else {
-              ctx.fillStyle = '#b45309';
+              ctx.fillStyle = '#dc2626';
               ctx.beginPath();
-              ctx.arc(mob.x + 11, mob.y + 7, 11, 0, Math.PI * 2);
+              ctx.arc(mob.x + 11, mob.y + 7, 14, 0, Math.PI * 2);
               ctx.fill();
             }
           } else {
@@ -1018,8 +1018,9 @@ export default function App() {
           if (!mob.alive) continue;
           const cx2 = mx + (mob.x / (MMAP_COLS * 40)) * MMAP_SIZE;
           const cy2 = my + (mob.y / (MMAP_ROWS * 40)) * MMAP_SIZE;
-          ctx.fillStyle = mob.type === 'ghost' ? '#c084fc' : mob.type === 'golem' ? '#f97316' : '#22c55e';
-          ctx.fillRect(cx2 - 1.5, cy2 - 1.5, 3, 3);
+          ctx.fillStyle = mob.type === 'ghost' ? '#c084fc' : mob.type === 'golem' ? '#ef4444' : '#22c55e';
+          const dotSize = mob.type === 'golem' ? 4 : 3;
+          ctx.fillRect(cx2 - dotSize/2, cy2 - dotSize/2, dotSize, dotSize);
         }
 
         // Jugadores
