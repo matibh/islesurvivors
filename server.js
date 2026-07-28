@@ -2092,7 +2092,7 @@ setInterval(() => {
 
   // --- FOV (Field of View) Culling Espacial ---
   // Tamaño máximo de la pantalla + margen. 1200px es suficiente para resoluciones anchas.
-  const VIEW_DIST = 1200; 
+  const VIEW_DIST = 800; 
   const VIEW_DIST_SQ = VIEW_DIST * VIEW_DIST;
 
   for (const pid of playerIds) {
@@ -2191,7 +2191,7 @@ setInterval(() => {
 
     io.to(pid).emit('world', localState);
   }
-}, 50);
+}, 100);
 
 const PORT = process.env.PORT || 3000;
 server.listen(PORT, () => {
