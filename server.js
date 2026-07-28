@@ -1881,7 +1881,8 @@ setInterval(() => {
       }
     }
 
-    if (shouldAdvanceFrame) {
+    const mobShouldAdvanceFrame = mob.type === 'golem' ? (mobFrameTick % (MOB_FRAME_TICKS * 2) === 0) : shouldAdvanceFrame;
+    if (mobShouldAdvanceFrame) {
       if (moving) {
         mob.frame++;
         if (mob.frame > 3 || mob.frame < 1) mob.frame = 1;
