@@ -1794,47 +1794,36 @@ setInterval(() => {
         const nx = dx / dist;
         const ny = dy / dist;
 
-        if (mob.type === 'golem') {
-          // === GOLEM STEERING: usa isGolemClear para detectar objetos antes de tocarlos ===
-          if (mob.steerAngle === undefined) mob.steerAngle = 0;
-          if (mob.steerDir === undefined) mob.steerDir = 1;
+        // === STEERING para todos los mobs: detecta objetos antes de tocarlos ===
+        if (mob.steerAngle === undefined) mob.steerAngle = 0;
+        if (mob.steerDir === undefined) mob.steerDir = 1;
 
-          const baseAngle = Math.atan2(ny, nx);
-          const testAngle = baseAngle + mob.steerAngle;
-          const steerNx = Math.cos(testAngle);
-          const steerNy = Math.sin(testAngle);
-          const nXPos = mob.x + steerNx * mob.chaseSpeed;
-          const nYPos = mob.y + steerNy * mob.chaseSpeed;
+        const baseAngle = Math.atan2(ny, nx);
+        const testAngle = baseAngle + mob.steerAngle;
+        const steerNx = Math.cos(testAngle);
+        const steerNy = Math.sin(testAngle);
+        const nXPos = mob.x + steerNx * mob.chaseSpeed;
+        const nYPos = mob.y + steerNy * mob.chaseSpeed;
 
-          const pathClear = isGolemClear(nXPos, nYPos);
+        const pathClear = isGolemClear(nXPos, nYPos);
 
-          if (pathClear) {
-            // Camino libre → avanzar y reducir steerAngle hacia 0
-            mob.x = nXPos;
-            mob.y = nYPos;
-            mob.steerAngle *= 0.80;
-            if (Math.abs(mob.steerAngle) < 0.04) mob.steerAngle = 0;
-          } else {
-            // Obstaculizado → girar el ángulo de avance
-            mob.steerAngle += mob.steerDir * 0.20;
-            if (Math.abs(mob.steerAngle) > Math.PI) {
-              mob.steerDir *= -1;
-              mob.steerAngle = mob.steerDir * 0.15;
-            }
-            // Intentar moverse con el ángulo actualizado
-            const sa = baseAngle + mob.steerAngle;
-            const sx = mob.x + Math.cos(sa) * mob.chaseSpeed;
-            const sy = mob.y + Math.sin(sa) * mob.chaseSpeed;
-            if (isGolemClear(sx, sy)) { mob.x = sx; mob.y = sy; }
-            else if (isGolemClear(sx, mob.y)) { mob.x = sx; }
-            else if (isGolemClear(mob.x, sy)) { mob.y = sy; }
-          }
+        if (pathClear) {
+          mob.x = nXPos;
+          mob.y = nYPos;
+          mob.steerAngle *= 0.80;
+          if (Math.abs(mob.steerAngle) < 0.04) mob.steerAngle = 0;
         } else {
-          // Slime / Ghost: movimiento directo original
-          const nXPos = mob.x + nx * mob.chaseSpeed;
-          const nYPos = mob.y + ny * mob.chaseSpeed;
-          if (isWalkableRect(nXPos, mob.y, MOB_WIDTH, MOB_HEIGHT)) mob.x = nXPos;
-          if (isWalkableRect(mob.x, nYPos, MOB_WIDTH, MOB_HEIGHT)) mob.y = nYPos;
+          mob.steerAngle += mob.steerDir * 0.20;
+          if (Math.abs(mob.steerAngle) > Math.PI) {
+            mob.steerDir *= -1;
+            mob.steerAngle = mob.steerDir * 0.15;
+          }
+          const sa = baseAngle + mob.steerAngle;
+          const sx = mob.x + Math.cos(sa) * mob.chaseSpeed;
+          const sy = mob.y + Math.sin(sa) * mob.chaseSpeed;
+          if (isGolemClear(sx, sy)) { mob.x = sx; mob.y = sy; }
+          else if (isGolemClear(sx, mob.y)) { mob.x = sx; }
+          else if (isGolemClear(mob.x, sy)) { mob.y = sy; }
         }
 
         moving = true;
@@ -1865,8 +1854,8 @@ setInterval(() => {
         const nXPos = mob.x + mob.moveDirX * mob.speed;
         const nYPos = mob.y + mob.moveDirY * mob.speed;
         
-        // Si choca contra la pared al hacer wander, que cambie de dirección antes
-        if (!isWalkableRect(nXPos, mob.y, MOB_WIDTH, MOB_HEIGHT) || !isWalkableRect(mob.x, nYPos, MOB_WIDTH, MOB_HEIGHT)) {
+        // Si choca contra la pared o un objeto al hacer wander, cambia de dirección
+        if (!isGolemClear(nXPos, nYPos)) {
           mob.moveTimer = 0;
           mob.stuckFrames = (mob.stuckFrames || 0) + 1;
           // Anti-stuck: si lleva muchos frames bloqueado, teletransportar a zona segura
@@ -1898,56 +1887,7 @@ setInterval(() => {
     mob.x = Math.max(0, Math.min(WORLD_WIDTH - MOB_WIDTH, mob.x));
     mob.y = Math.max(0, Math.min(WORLD_HEIGHT - MOB_HEIGHT, mob.y));
 
-    // --- Colisión de mobs con Árboles (solo slime/ghost) ---
-    if (mob.type !== 'golem') {
-      for (const tid in state.trees) {
-        const tree = state.trees[tid];
-        const TREE_HB_HW = 12;
-        const TREE_HB_HH = 7;
-        const hbCY = tree.y + 22;
-        const mobCX = mob.x + MOB_WIDTH / 2;
-        const mobCY = mob.y + MOB_HEIGHT / 2;
-        const dx = mobCX - tree.x;
-        const dy = mobCY - hbCY;
-        if (Math.abs(dx) < TREE_HB_HW + MOB_WIDTH/2 && Math.abs(dy) < TREE_HB_HH + MOB_HEIGHT/2) {
-          const dist = Math.sqrt(dx*dx + dy*dy) || 1;
-          mob.x += (dx / dist) * 14;
-          mob.y += (dy / dist) * 14;
-        }
-      }
-
-      // --- Colisión de mobs con Cofres ---
-      for (const cid in state.chests) {
-        const chest = state.chests[cid];
-        const size = 12;
-        const mobCX = mob.x + MOB_WIDTH / 2;
-        const mobCY = mob.y + MOB_HEIGHT / 2;
-        const dx = mobCX - chest.x;
-        const dy = mobCY - chest.y;
-        if (Math.abs(dx) < size + MOB_WIDTH/2 && Math.abs(dy) < size + MOB_HEIGHT/2) {
-          const dist = Math.sqrt(dx*dx + dy*dy) || 1;
-          mob.x += (dx / dist) * 14;
-          mob.y += (dy / dist) * 14;
-        }
-      }
-
-      // --- Colisión de mobs con Obstáculos ---
-      for (const oid in state.obstacles) {
-        const obs = state.obstacles[oid];
-        const OB_HB_HW = 12;
-        const OB_HB_HH = 7;
-        const hbCY = obs.y + 22;
-        const mobCX = mob.x + MOB_WIDTH / 2;
-        const mobCY = mob.y + MOB_HEIGHT / 2;
-        const dx = mobCX - obs.x;
-        const dy = mobCY - hbCY;
-        if (Math.abs(dx) < OB_HB_HW + MOB_WIDTH/2 && Math.abs(dy) < OB_HB_HH + MOB_HEIGHT/2) {
-          const dist = Math.sqrt(dx*dx + dy*dy) || 1;
-          mob.x += (dx / dist) * 14;
-          mob.y += (dy / dist) * 14;
-        }
-      }
-    } // golem usa steering, no push
+    // Todos los mobs usan steering, no push por objetos
 
     if (shouldAdvanceFrame) {
       if (moving) {
