@@ -626,7 +626,8 @@ export default function App() {
           const drop = serverWorld.droppedItems[did];
           let emoji = ITEM_EMOJIS[drop.item.slot] || '📦';
           if (drop.item.slot === 'resource') {
-            if (drop.item.id === 'essence') emoji = '🪐';
+            if (drop.item.id === 'superior_essence') emoji = '💎';
+            else if (drop.item.id === 'essence') emoji = '✨';
             else if (drop.item.id === 'ore1') emoji = '🪨';
             else if (drop.item.id === 'ore2') emoji = '🧊';
           }
@@ -1142,7 +1143,7 @@ export default function App() {
   };
 
   const buyItem = (itemId, slot) => { socketRef.current?.emit('buyItem', { itemId, slot }); };
-  const RESOURCE_SELL_PRICES = { essence: 50, ore1: 20, ore2: 15 };
+  const RESOURCE_SELL_PRICES = { superior_essence: 300, essence: 50, ore1: 20, ore2: 15 };
   const sellItem = (slot) => { socketRef.current?.emit('sellItem', { slot }); };
 
   const expPercent = Math.min(100, (playerStats.exp / playerStats.expToNext) * 100);
@@ -1209,7 +1210,8 @@ export default function App() {
             <>
               <div className="inv-item-icon">
                   {item.slot === 'resource' ? (
-                    item.id === 'essence' ? <span className="essence-glow">🪐</span> : 
+                    item.id === 'superior_essence' ? <span className="essence-glow" style={{color: '#a855f7', textShadow: '0 0 8px #a855f7'}}>💎</span> :
+                  item.id === 'essence' ? <span className="essence-glow">✨</span> : 
                     item.id === 'ore1' ? <img src="/sprites/pisogold.png" style={{width: '32px', height: '32px', imageRendering: 'pixelated'}} /> : 
                     item.id === 'ore2' ? <img src="/sprites/pisohierro.png" style={{width: '32px', height: '32px', imageRendering: 'pixelated'}} /> : '📦'
                   ) : ITEM_EMOJIS[item.slot] || '📦'}

@@ -1153,6 +1153,7 @@ io.on('connection', async (socket) => {
 
     // Price table for resources that don't have a price field
     const RESOURCE_PRICES = {
+      superior_essence: 300, // esencia superior vale 300g base → 150g al vender
       essence: 50,  // esencia vale 50g base → 25g al vender
       ore1: 20,     // mineral de oro
       ore2: 15,     // mineral de hierro
@@ -1881,8 +1882,7 @@ setInterval(() => {
       }
     }
 
-    const mobShouldAdvanceFrame = mob.type === 'golem' ? (mobFrameTick % (MOB_FRAME_TICKS * 2) === 0) : shouldAdvanceFrame;
-    if (mobShouldAdvanceFrame) {
+    if (shouldAdvanceFrame) {
       if (moving) {
         mob.frame++;
         if (mob.frame > 3 || mob.frame < 1) mob.frame = 1;
@@ -2020,9 +2020,17 @@ setInterval(() => {
               }
             }
             const essDropId = 'drop_' + nextDropId++;
+            
+            let essenceItem;
+            if (mob.type === 'golem') {
+              essenceItem = { id: 'superior_essence', name: 'Esencia Mágica Superior', slot: 'resource', amount: 1 };
+            } else {
+              essenceItem = { id: 'essence', name: 'Esencia', slot: 'resource', amount: 1 };
+            }
+
             state.droppedItems[essDropId] = {
               id: essDropId,
-              item: { id: 'essence', name: 'Esencia', slot: 'resource', amount: 1 },
+              item: essenceItem,
               x: essX, y: essY,
               spawnX: mob.x, spawnY: mob.y,
               spawnTime: Date.now() + (coinIndex * 100)
