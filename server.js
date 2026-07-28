@@ -42,8 +42,8 @@ app.use('/api', (req, res, next) => {
 });
 
 // --- GAME CONSTANTS ---
-const WORLD_WIDTH = 4000;
-const WORLD_HEIGHT = 4000;
+const WORLD_WIDTH = 8000;
+const WORLD_HEIGHT = 8000;
 const TILE_SIZE = 40;
 const COLS = Math.floor(WORLD_WIDTH / TILE_SIZE);
 const ROWS = Math.floor(WORLD_HEIGHT / TILE_SIZE);
@@ -111,7 +111,7 @@ const MOB_HEIGHT = 14; // Alto del hitbox del mob
 const SLIME_CHASE_RANGE = 120;
 const SLIME_LOSE_RANGE = 150;
 const SLIME_RESPAWN_TIME = 10000;
-const SLIME_COUNT = 5;
+const SLIME_COUNT = 20;
 const MOB_FRAME_TICKS = 3; // ticks por frame de animación
 let mobFrameTick = 0;
 let nextMobId = 1;
@@ -279,51 +279,42 @@ function generateIsland() {
     return { r, c, w, h };
   }
 
-  // Generar 30 cabañas simples
-  for (let i = 0; i < 30; i++) {
+  // Generar 80 cabañas simples distribuidas en zonas
+  for (let i = 0; i < 80; i++) {
     let r = Math.floor(ROWS * 0.1 + Math.random() * ROWS * 0.8);
     let c = Math.floor(COLS * 0.1 + Math.random() * COLS * 0.8);
     if (worldMap[r][c] === 1) {
-      const w = 7 + Math.floor(Math.random() * 4);
-      const h = 7 + Math.floor(Math.random() * 4);
+      const w = 7 + Math.floor(Math.random() * 6);
+      const h = 7 + Math.floor(Math.random() * 6);
       if (canBuildRoom(r, c, w, h)) {
         buildRoom(r, c, w, h, true);
       }
     }
   }
 
-  // Generar 8 mini-dungeons (2-3 cuartos conectados con corredores)
-  for (let i = 0; i < 8; i++) {
+  // Generar 20 mini-dungeons (2-3 cuartos conectados con corredores)
+  for (let i = 0; i < 20; i++) {
     let r = Math.floor(ROWS * 0.1 + Math.random() * ROWS * 0.8);
     let c = Math.floor(COLS * 0.1 + Math.random() * COLS * 0.8);
     if (worldMap[r][c] === 1) {
-      // Verificar espacio amplio para todo el minidungeon (aprox 22x15 tiles)
       if (!canBuildRoom(r, c, 22, 15)) continue;
-
-      const w1 = 7 + Math.floor(Math.random() * 3);
-      const h1 = 7 + Math.floor(Math.random() * 3);
-      buildRoom(r, c, w1, h1, false); // Sala entrada
-
-      // Sala 2 a la derecha, conectada con corredor
-      const c2 = c + w1 + 1; // dejar 2 tiles de gap entre salas
+      const w1 = 7 + Math.floor(Math.random() * 4);
+      const h1 = 7 + Math.floor(Math.random() * 4);
+      buildRoom(r, c, w1, h1, false);
+      const c2 = c + w1 + 1;
       if (c2 + 10 < COLS && worldMap[r+1] && worldMap[r+1][c2]) {
-        const w2 = 6 + Math.floor(Math.random() * 3);
-        const h2 = 6 + Math.floor(Math.random() * 3);
+        const w2 = 6 + Math.floor(Math.random() * 4);
+        const h2 = 6 + Math.floor(Math.random() * 4);
         buildRoom(r, c2, w2, h2, false);
-
-        // Corredor horizontal entre sala 1 y sala 2 (a la altura del centro)
         const corridorR = r + Math.floor(Math.min(h1, h2) / 2);
         for (let cx = c + w1 - 1; cx <= c2 + 1; cx++) {
           if (corridorR >= 0 && corridorR < ROWS && cx >= 0 && cx < COLS) {
-            worldMap[corridorR][cx] = 6; // piso de pasillo
+            worldMap[corridorR][cx] = 6;
           }
         }
-
-        // Sala del tesoro debajo de sala 2, conectada con corredor
         const r3 = r + h2 + 1;
         if (r3 + 6 < ROWS) {
-          buildRoom(r3, c2, 5, 5, true); // Sala con cofre
-          // Corredor vertical entre sala 2 y sala tesoro
+          buildRoom(r3, c2, 5, 5, true);
           const corridorC = c2 + Math.floor(w2 / 2);
           for (let ry = r + h2 - 1; ry <= r3 + 1; ry++) {
             if (ry >= 0 && ry < ROWS && corridorC >= 0 && corridorC < COLS) {
@@ -353,8 +344,8 @@ function generateIsland() {
     [allFloorTiles[i], allFloorTiles[j]] = [allFloorTiles[j], allFloorTiles[i]];
   }
 
-  // Poner 40 cofres en la isla
-  const chestCount = Math.min(40, allFloorTiles.length);
+  // Poner 120 cofres en la isla
+  const chestCount = Math.min(120, allFloorTiles.length);
   for (let i = 0; i < chestCount; i++) {
     const tile = allFloorTiles[i];
     const chestId = 'chest_' + nextChestId++;
@@ -370,7 +361,7 @@ function generateIsland() {
   // --- 5. Generar Árboles en Tiles de Pasto ---
   const treeVariants = ['tree1', 'tree2', 'tree3'];
   let treesPlaced = 0;
-  const maxTrees = 250;
+  const maxTrees = 800;
   // Iterar en orden aleatorio para distribuir bien
   const allGrassTiles = [];
   for (let r = 1; r < ROWS - 1; r++) {
@@ -454,10 +445,10 @@ function generateIsland() {
     return true;
   }
 
-  // Colocar 80 obstáculos en pasto
+  // Colocar 280 obstáculos en pasto
   let grassObsPlaced = 0;
   for (const tile of allObstacleGrassTiles) {
-    if (grassObsPlaced >= 80) break;
+    if (grassObsPlaced >= 280) break;
     const tx = tile.c * TILE_SIZE + TILE_SIZE / 2;
     const ty = tile.r * TILE_SIZE + TILE_SIZE / 2;
     if (!isFarFromOthers(tx, ty, 60)) continue;
@@ -467,10 +458,10 @@ function generateIsland() {
     grassObsPlaced++;
   }
 
-  // Colocar 40 cactus en arena
+  // Colocar 120 cactus en arena
   let cactusPlaced = 0;
   for (const tile of allSandTiles) {
-    if (cactusPlaced >= 40) break;
+    if (cactusPlaced >= 120) break;
     const tx = tile.c * TILE_SIZE + TILE_SIZE / 2;
     const ty = tile.r * TILE_SIZE + TILE_SIZE / 2;
     if (!isFarFromOthers(tx, ty, 55)) continue;
@@ -488,9 +479,8 @@ function generateIsland() {
     'column1', 'column2', 'column3'
   ];
   let stoneObsPlaced = 0;
-  // Usamos los tiles de piso (6) que sobraron después de ubicar los cofres
-  for (let i = Math.min(40, allFloorTiles.length); i < allFloorTiles.length; i++) {
-    if (stoneObsPlaced >= 60) break;
+  for (let i = Math.min(120, allFloorTiles.length); i < allFloorTiles.length; i++) {
+    if (stoneObsPlaced >= 200) break;
     const tile = allFloorTiles[i];
     const tx = tile.c * TILE_SIZE + TILE_SIZE / 2;
     const ty = tile.r * TILE_SIZE + TILE_SIZE / 2;
@@ -629,6 +619,33 @@ function spawnGhost(id) {
   };
 }
 
+function spawnGolem(id) {
+  const spawn = getValidSpawnPoint();
+  return {
+    id: id || ('golem_' + nextMobId++),
+    type: 'golem',
+    x: spawn.x,
+    y: spawn.y,
+    direction: 'down',
+    frame: 0,
+    state: 'idle',
+    moveTimer: 0,
+    moveDirX: 0,
+    moveDirY: 0,
+    targetPlayerId: null,
+    hp: 80,
+    maxHp: 80,
+    attack: 8,
+    defense: 5,
+    speed: 0.8,
+    chaseSpeed: 1.8,
+    chaseRange: 180,
+    goldDrop: 60,
+    expDrop: 120,
+    alive: true,
+  };
+}
+
 // Spawn initial slimes
 for (let i = 0; i < SLIME_COUNT * 4; i++) {
   state.mobs.push(spawnSlime('slime_' + (i + 1)));
@@ -636,8 +653,13 @@ for (let i = 0; i < SLIME_COUNT * 4; i++) {
 }
 
 // Spawn initial ghosts
-for (let i = 0; i < 20; i++) {
+for (let i = 0; i < 80; i++) {
   state.mobs.push(spawnGhost());
+}
+
+// Spawn initial golems
+for (let i = 0; i < 30; i++) {
+  state.mobs.push(spawnGolem());
 }
 
 // --- SHOP ITEMS ---
@@ -1901,7 +1923,7 @@ setInterval(() => {
           const s = player.score;
           delete state.players[pid];
           io.to(pid).emit('playerDied', { respawnTime: RESPAWN_TIME });
-          const mobName = mob.type === 'ghost' ? 'fantasma' : 'slime';
+          const mobName = mob.type === 'ghost' ? 'fantasma' : mob.type === 'golem' ? 'gólem' : 'slime';
           io.emit('notification', { message: `💀 Un ${mobName} mató a ${player.name || pid.substring(0,4)}`, type: 'error' });
           if (respawnTimers[pid]) clearTimeout(respawnTimers[pid]);
           respawnTimers[pid] = setTimeout(() => spawnPlayer(pid, s, keepRPG), RESPAWN_TIME);
@@ -1911,7 +1933,7 @@ setInterval(() => {
         if (mob.hp <= 0 && mob.alive) {
           mob.alive = false;
           mob.hp = 0;
-          const mobName = mob.type === 'ghost' ? 'fantasma' : 'slime';
+          const mobName = mob.type === 'ghost' ? 'fantasma' : mob.type === 'golem' ? 'gólem' : 'slime';
           // Drop de oro en el piso con pequeña animación (varias monedas)
           // Total de oro random (Slime ~10-22, Fantasma ~25-37)
           let totalGold = mob.goldDrop + Math.floor(Math.random() * 13);
@@ -1990,6 +2012,8 @@ setInterval(() => {
             if (idx !== -1) {
               if (mobType === 'ghost') {
                 state.mobs[idx] = spawnGhost(mobId);
+              } else if (mobType === 'golem') {
+                state.mobs[idx] = spawnGolem(mobId);
               } else {
                 state.mobs[idx] = spawnSlime(mobId);
               }
