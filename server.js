@@ -1934,8 +1934,10 @@ setInterval(() => {
         
         const pushMx = mob.x - Math.cos(angle) * KNOCKBACK_FORCE;
         const pushMy = mob.y - Math.sin(angle) * KNOCKBACK_FORCE;
-        if (isWalkableRect(pushMx, mob.y, MOB_WIDTH, MOB_HEIGHT)) mob.x = pushMx;
-        if (isWalkableRect(mob.x, pushMy, MOB_WIDTH, MOB_HEIGHT)) mob.y = pushMy;
+        if (mob.type !== 'golem') {
+          if (isWalkableRect(pushMx, mob.y, MOB_WIDTH, MOB_HEIGHT)) mob.x = pushMx;
+          if (isWalkableRect(mob.x, pushMy, MOB_WIDTH, MOB_HEIGHT)) mob.y = pushMy;
+        }
         
         // Slow por impacto
         player.proximitySlowMult = Math.min(player.proximitySlowMult ?? 1.0, 0.4);
