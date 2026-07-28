@@ -566,6 +566,31 @@ function isNotBlockedByObjects(cx, cy) {
   return true;
 }
 
+// Chequeo completo para el golem: tiles + objetos del juego (árboles, cofres, obstáculos)
+function isGolemClear(x, y) {
+  if (!isWalkableRect(x, y, MOB_WIDTH, MOB_HEIGHT)) return false;
+  const cx = x + MOB_WIDTH / 2;
+  const cy = y + MOB_HEIGHT / 2;
+  // Árboles
+  for (const tid in state.trees) {
+    const t = state.trees[tid];
+    const hbCY = t.y + 22;
+    if (Math.abs(cx - t.x) < 18 && Math.abs(cy - hbCY) < 16) return false;
+  }
+  // Cofres
+  for (const cid in state.chests) {
+    const c = state.chests[cid];
+    if (Math.abs(cx - c.x) < 18 && Math.abs(cy - c.y) < 18) return false;
+  }
+  // Obstáculos
+  for (const oid in state.obstacles) {
+    const o = state.obstacles[oid];
+    const hbCY = o.y + 22;
+    if (Math.abs(cx - o.x) < 18 && Math.abs(cy - hbCY) < 16) return false;
+  }
+  return true;
+}
+
 function getValidSpawnPoint(forPlayer = false) {
   let r, c;
   let attempts = 0;
@@ -1770,11 +1795,9 @@ setInterval(() => {
         const ny = dy / dist;
 
         if (mob.type === 'golem') {
-          // === GOLEM STEERING: navega alrededor de obstáculos ===
-          // Inicializar steerAngle si no existe
+          // === GOLEM STEERING: usa isGolemClear para detectar objetos antes de tocarlos ===
           if (mob.steerAngle === undefined) mob.steerAngle = 0;
           if (mob.steerDir === undefined) mob.steerDir = 1;
-          if (mob.steerFrames === undefined) mob.steerFrames = 0;
 
           const baseAngle = Math.atan2(ny, nx);
           const testAngle = baseAngle + mob.steerAngle;
@@ -1783,30 +1806,28 @@ setInterval(() => {
           const nXPos = mob.x + steerNx * mob.chaseSpeed;
           const nYPos = mob.y + steerNy * mob.chaseSpeed;
 
-          const canX = isWalkableRect(nXPos, mob.y, MOB_WIDTH, MOB_HEIGHT);
-          const canY = isWalkableRect(mob.x, nYPos, MOB_WIDTH, MOB_HEIGHT);
+          const pathClear = isGolemClear(nXPos, nYPos);
 
-          if (canX && canY) {
-            // Camino libre: reducir steerAngle gradualmente hacia 0
+          if (pathClear) {
+            // Camino libre → avanzar y reducir steerAngle hacia 0
             mob.x = nXPos;
             mob.y = nYPos;
-            mob.steerAngle *= 0.85;
-            if (Math.abs(mob.steerAngle) < 0.05) mob.steerAngle = 0;
-            mob.steerFrames = 0;
+            mob.steerAngle *= 0.80;
+            if (Math.abs(mob.steerAngle) < 0.04) mob.steerAngle = 0;
           } else {
-            // Bloqueado: aumentar steerAngle en la dirección de giro
-            mob.steerFrames++;
-            mob.steerAngle += mob.steerDir * 0.18;
-            // Si gira más de 180° sin encontrar camino, invertir dirección de giro
+            // Obstaculizado → girar el ángulo de avance
+            mob.steerAngle += mob.steerDir * 0.20;
             if (Math.abs(mob.steerAngle) > Math.PI) {
               mob.steerDir *= -1;
-              mob.steerAngle = mob.steerDir * 0.1;
+              mob.steerAngle = mob.steerDir * 0.15;
             }
-            // Intentar mover igual con el nuevo ángulo
-            const sx = mob.x + Math.cos(baseAngle + mob.steerAngle) * mob.chaseSpeed;
-            const sy = mob.y + Math.sin(baseAngle + mob.steerAngle) * mob.chaseSpeed;
-            if (isWalkableRect(sx, mob.y, MOB_WIDTH, MOB_HEIGHT)) mob.x = sx;
-            if (isWalkableRect(mob.x, sy, MOB_WIDTH, MOB_HEIGHT)) mob.y = sy;
+            // Intentar moverse con el ángulo actualizado
+            const sa = baseAngle + mob.steerAngle;
+            const sx = mob.x + Math.cos(sa) * mob.chaseSpeed;
+            const sy = mob.y + Math.sin(sa) * mob.chaseSpeed;
+            if (isGolemClear(sx, sy)) { mob.x = sx; mob.y = sy; }
+            else if (isGolemClear(sx, mob.y)) { mob.x = sx; }
+            else if (isGolemClear(mob.x, sy)) { mob.y = sy; }
           }
         } else {
           // Slime / Ghost: movimiento directo original
@@ -1877,54 +1898,56 @@ setInterval(() => {
     mob.x = Math.max(0, Math.min(WORLD_WIDTH - MOB_WIDTH, mob.x));
     mob.y = Math.max(0, Math.min(WORLD_HEIGHT - MOB_HEIGHT, mob.y));
 
-    // --- Colisión de mobs con Árboles ---
-    for (const tid in state.trees) {
-      const tree = state.trees[tid];
-      const TREE_HB_HW = 12;
-      const TREE_HB_HH = 7;
-      const hbCY = tree.y + 22;
-      const mobCX = mob.x + MOB_WIDTH / 2;
-      const mobCY = mob.y + MOB_HEIGHT / 2;
-      const dx = mobCX - tree.x;
-      const dy = mobCY - hbCY;
-      if (Math.abs(dx) < TREE_HB_HW + MOB_WIDTH/2 && Math.abs(dy) < TREE_HB_HH + MOB_HEIGHT/2) {
-        const dist = Math.sqrt(dx*dx + dy*dy) || 1;
-        mob.x += (dx / dist) * 14;
-        mob.y += (dy / dist) * 14;
+    // --- Colisión de mobs con Árboles (solo slime/ghost) ---
+    if (mob.type !== 'golem') {
+      for (const tid in state.trees) {
+        const tree = state.trees[tid];
+        const TREE_HB_HW = 12;
+        const TREE_HB_HH = 7;
+        const hbCY = tree.y + 22;
+        const mobCX = mob.x + MOB_WIDTH / 2;
+        const mobCY = mob.y + MOB_HEIGHT / 2;
+        const dx = mobCX - tree.x;
+        const dy = mobCY - hbCY;
+        if (Math.abs(dx) < TREE_HB_HW + MOB_WIDTH/2 && Math.abs(dy) < TREE_HB_HH + MOB_HEIGHT/2) {
+          const dist = Math.sqrt(dx*dx + dy*dy) || 1;
+          mob.x += (dx / dist) * 14;
+          mob.y += (dy / dist) * 14;
+        }
       }
-    }
 
-    // --- Colisión de mobs con Cofres ---
-    for (const cid in state.chests) {
-      const chest = state.chests[cid];
-      const size = 12;
-      const mobCX = mob.x + MOB_WIDTH / 2;
-      const mobCY = mob.y + MOB_HEIGHT / 2;
-      const dx = mobCX - chest.x;
-      const dy = mobCY - chest.y;
-      if (Math.abs(dx) < size + MOB_WIDTH/2 && Math.abs(dy) < size + MOB_HEIGHT/2) {
-        const dist = Math.sqrt(dx*dx + dy*dy) || 1;
-        mob.x += (dx / dist) * 14;
-        mob.y += (dy / dist) * 14;
+      // --- Colisión de mobs con Cofres ---
+      for (const cid in state.chests) {
+        const chest = state.chests[cid];
+        const size = 12;
+        const mobCX = mob.x + MOB_WIDTH / 2;
+        const mobCY = mob.y + MOB_HEIGHT / 2;
+        const dx = mobCX - chest.x;
+        const dy = mobCY - chest.y;
+        if (Math.abs(dx) < size + MOB_WIDTH/2 && Math.abs(dy) < size + MOB_HEIGHT/2) {
+          const dist = Math.sqrt(dx*dx + dy*dy) || 1;
+          mob.x += (dx / dist) * 14;
+          mob.y += (dy / dist) * 14;
+        }
       }
-    }
 
-    // --- Colisión de mobs con Obstáculos ---
-    for (const oid in state.obstacles) {
-      const obs = state.obstacles[oid];
-      const OB_HB_HW = 12;
-      const OB_HB_HH = 7;
-      const hbCY = obs.y + 22;
-      const mobCX = mob.x + MOB_WIDTH / 2;
-      const mobCY = mob.y + MOB_HEIGHT / 2;
-      const dx = mobCX - obs.x;
-      const dy = mobCY - hbCY;
-      if (Math.abs(dx) < OB_HB_HW + MOB_WIDTH/2 && Math.abs(dy) < OB_HB_HH + MOB_HEIGHT/2) {
-        const dist = Math.sqrt(dx*dx + dy*dy) || 1;
-        mob.x += (dx / dist) * 14;
-        mob.y += (dy / dist) * 14;
+      // --- Colisión de mobs con Obstáculos ---
+      for (const oid in state.obstacles) {
+        const obs = state.obstacles[oid];
+        const OB_HB_HW = 12;
+        const OB_HB_HH = 7;
+        const hbCY = obs.y + 22;
+        const mobCX = mob.x + MOB_WIDTH / 2;
+        const mobCY = mob.y + MOB_HEIGHT / 2;
+        const dx = mobCX - obs.x;
+        const dy = mobCY - hbCY;
+        if (Math.abs(dx) < OB_HB_HW + MOB_WIDTH/2 && Math.abs(dy) < OB_HB_HH + MOB_HEIGHT/2) {
+          const dist = Math.sqrt(dx*dx + dy*dy) || 1;
+          mob.x += (dx / dist) * 14;
+          mob.y += (dy / dist) * 14;
+        }
       }
-    }
+    } // golem usa steering, no push
 
     if (shouldAdvanceFrame) {
       if (moving) {
