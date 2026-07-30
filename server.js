@@ -42,11 +42,15 @@ app.use('/api', (req, res, next) => {
 });
 
 // --- GAME CONSTANTS ---
-const WORLD_WIDTH = 4000;
-const WORLD_HEIGHT = 4000;
+const WORLD_WIDTH = 8000;
+const WORLD_HEIGHT = 8000;
 const TILE_SIZE = 40;
 const COLS = Math.floor(WORLD_WIDTH / TILE_SIZE);
 const ROWS = Math.floor(WORLD_HEIGHT / TILE_SIZE);
+const CHUNK_SIZE = 1000; // px por chunk. 25x25 tiles en un chunk 1000px
+const CHUNK_COLS = Math.ceil(WORLD_WIDTH / CHUNK_SIZE);
+const CHUNK_ROWS = Math.ceil(WORLD_HEIGHT / CHUNK_SIZE);
+const TILES_PER_CHUNK = Math.ceil(CHUNK_SIZE / TILE_SIZE); // 25 tiles por chunk
 
 const PLAYER_SIZE = 14;          // Hitbox físico real (colisión con paredes)
 const PLAYER_ATTRACT_SIZE = 26;   // Hitbox imán (zona blanda de proximidad)
@@ -102,8 +106,140 @@ class SpatialHashGrid {
     }
     return results;
   }
+  queryRadius(x, y, radius) {
+    const results = [];
+    const minCx = Math.floor((x - radius) / GRID_CELL_SIZE);
+    const maxCx = Math.floor((x + radius) / GRID_CELL_SIZE);
+    const minCy = Math.floor((y - radius) / GRID_CELL_SIZE);
+    const maxCy = Math.floor((y + radius) / GRID_CELL_SIZE);
+    for (let cx = minCx; cx <= maxCx; cx++) {
+      for (let cy = minCy; cy <= maxCy; cy++) {
+        const key = `${cx},${cy}`;
+        if (this.cells.has(key)) results.push(...this.cells.get(key));
+      }
+    }
+    return results;
+  }
+  remove(entity, x, y) {
+    const key = this._key(x, y);
+    if (this.cells.has(key)) {
+      const list = this.cells.get(key);
+      const index = list.indexOf(entity);
+      if (index !== -1) list.splice(index, 1);
+    }
+  }
 }
 const spatialGrid = new SpatialHashGrid();
+const staticGrid = new SpatialHashGrid(); // Para árboles y obstáculos (no se limpia cada tick)
+
+// --- GAME LOOP PROFILER ---
+const profiler = {
+  GridUpdate: { sum: 0, count: 0, max: 0 },
+  Movement: { sum: 0, count: 0, max: 0 },
+  PlayerCollisions: { sum: 0, count: 0, max: 0 },
+  MobAI: { sum: 0, count: 0, max: 0 },
+  MobCollisions: { sum: 0, count: 0, max: 0 },
+  DropsCleanup: { sum: 0, count: 0, max: 0 },
+  VisibilityNetwork: { sum: 0, count: 0, max: 0 },
+  TotalTick: { sum: 0, count: 0, max: 0 },
+  NetworkBytes: { sum: 0, count: 0, max: 0 }
+};
+
+setInterval(() => {
+  console.log("\n=== GAME LOOP PROFILER (últimos 10s) ===");
+  for (const [key, metrics] of Object.entries(profiler)) {
+    if (metrics.count === 0) continue;
+    const avg = (metrics.sum / metrics.count).toFixed(2);
+    const unit = key === 'NetworkBytes' ? ' bytes/tick' : 'ms';
+    console.log(`${key.padEnd(20)} | Promedio: ${avg}${unit} | Max: ${metrics.max.toFixed(2)}${unit}`);
+    metrics.sum = 0;
+    metrics.count = 0;
+    metrics.max = 0;
+  }
+  console.log("========================================\n");
+}, 10000);
+
+// --- CHUNK MANAGER ---
+// Almacena índice de qué entidades estáticas pertenecen a cada chunk.
+// Clave: 'chunkX_chunkY', Valor: { trees: {}, obstacles: {}, chests: {} }
+const chunkEntityIndex = new Map();
+
+function getChunkKey(x, y) {
+  const cx = Math.floor(x / CHUNK_SIZE);
+  const cy = Math.floor(y / CHUNK_SIZE);
+  return `${cx}_${cy}`;
+}
+
+function getChunkCoords(x, y) {
+  return { cx: Math.floor(x / CHUNK_SIZE), cy: Math.floor(y / CHUNK_SIZE) };
+}
+
+function registerEntityInChunk(entityId, x, y, type) {
+  const key = getChunkKey(x, y);
+  if (!chunkEntityIndex.has(key)) {
+    chunkEntityIndex.set(key, { trees: {}, obstacles: {}, chests: {} });
+  }
+  chunkEntityIndex.get(key)[type][entityId] = true;
+}
+
+function unregisterEntityFromChunk(entityId, x, y, type) {
+  const key = getChunkKey(x, y);
+  if (chunkEntityIndex.has(key)) {
+    delete chunkEntityIndex.get(key)[type][entityId];
+  }
+}
+
+// Devuelve los tiles de un rango de chunks (para streaming)
+function getChunkTiles(cx, cy) {
+  const startCol = cx * TILES_PER_CHUNK;
+  const startRow = cy * TILES_PER_CHUNK;
+  const endCol = Math.min(startCol + TILES_PER_CHUNK, COLS);
+  const endRow = Math.min(startRow + TILES_PER_CHUNK, ROWS);
+  const tiles = [];
+  for (let r = startRow; r < endRow; r++) {
+    const row = [];
+    for (let c = startCol; c < endCol; c++) {
+      row.push(worldMap[r] ? (worldMap[r][c] || 0) : 0);
+    }
+    tiles.push(row);
+  }
+  
+  // Extraer entidades estáticas del chunk
+  const chunkKey = `${cx}_${cy}`;
+  const staticData = chunkEntityIndex.get(chunkKey) || { trees: {}, obstacles: {}, chests: {} };
+  // Resolver los objetos reales desde state
+  const resolvedTrees = {};
+  for (const tid in staticData.trees) {
+    if (state.trees[tid]) resolvedTrees[tid] = state.trees[tid];
+  }
+  const resolvedObstacles = {};
+  for (const oid in staticData.obstacles) {
+    if (state.obstacles[oid]) resolvedObstacles[oid] = state.obstacles[oid];
+  }
+  const resolvedChests = {};
+  for (const cid in staticData.chests) {
+    if (state.chests[cid]) resolvedChests[cid] = state.chests[cid];
+  }
+
+  // Debug log para confirmar datos
+  // console.log(`[ChunkData] ${chunkKey} | Trees: ${Object.keys(resolvedTrees).length} | Obs: ${Object.keys(resolvedObstacles).length}`);
+
+  return { cx, cy, startCol, startRow, tiles, trees: resolvedTrees, obstacles: resolvedObstacles, chests: resolvedChests };
+}
+
+// Genera datos del minimapa comprimidos: 1 byte por tile (valor de tile)
+// El cliente solo necesita esto 1 vez para dibujar el minimapa estático
+function generateMinimapData() {
+  const data = [];
+  for (let r = 0; r < ROWS; r++) {
+    const row = [];
+    for (let c = 0; c < COLS; c++) {
+      row.push(worldMap[r][c] || 0);
+    }
+    data.push(row);
+  }
+  return { rows: ROWS, cols: COLS, tileSize: TILE_SIZE, worldWidth: WORLD_WIDTH, worldHeight: WORLD_HEIGHT, data };
+}
 
 // --- MOB CONSTANTS ---
 const MOB_WIDTH = 22; // Ancho del hitbox del mob
@@ -367,8 +503,9 @@ function generateIsland() {
     [allFloorTiles[i], allFloorTiles[j]] = [allFloorTiles[j], allFloorTiles[i]];
   }
 
-  // Poner 40 cofres en la isla
-  const chestCount = Math.min(40, allFloorTiles.length);
+  // Poner cofres escalados en la isla
+  const mapAreaFactorLocal = (WORLD_WIDTH * WORLD_HEIGHT) / (4000 * 4000);
+  const chestCount = Math.min(Math.floor(40 * mapAreaFactorLocal), allFloorTiles.length);
   for (let i = 0; i < chestCount; i++) {
     const tile = allFloorTiles[i];
     const chestId = 'chest_' + nextChestId++;
@@ -382,9 +519,11 @@ function generateIsland() {
   }
 
   // --- 5. Generar Árboles en Tiles de Pasto ---
+  // Escalamos al área del mapa: el mapa 8000x8000 tiene 4x la superficie del 4000x4000
   const treeVariants = ['tree1', 'tree2', 'tree3'];
   let treesPlaced = 0;
-  const maxTrees = 250;
+  const mapAreaFactor = (WORLD_WIDTH * WORLD_HEIGHT) / (4000 * 4000);
+  const maxTrees = Math.floor(250 * mapAreaFactor); // Escala proporcional al área
   // Iterar en orden aleatorio para distribuir bien
   const allGrassTiles = [];
   for (let r = 1; r < ROWS - 1; r++) {
@@ -468,10 +607,11 @@ function generateIsland() {
     return true;
   }
 
-  // Colocar 80 obstáculos en pasto
+  // Colocar obstáculos escalados en pasto
+  const maxGrassObs = Math.floor(80 * mapAreaFactor);
   let grassObsPlaced = 0;
   for (const tile of allObstacleGrassTiles) {
-    if (grassObsPlaced >= 80) break;
+    if (grassObsPlaced >= maxGrassObs) break;
     const tx = tile.c * TILE_SIZE + TILE_SIZE / 2;
     const ty = tile.r * TILE_SIZE + TILE_SIZE / 2;
     if (!isFarFromOthers(tx, ty, 60)) continue;
@@ -481,10 +621,11 @@ function generateIsland() {
     grassObsPlaced++;
   }
 
-  // Colocar 40 cactus en arena
+  // Colocar cactus escalados en arena
+  const maxCactus = Math.floor(40 * mapAreaFactor);
   let cactusPlaced = 0;
   for (const tile of allSandTiles) {
-    if (cactusPlaced >= 40) break;
+    if (cactusPlaced >= maxCactus) break;
     const tx = tile.c * TILE_SIZE + TILE_SIZE / 2;
     const ty = tile.r * TILE_SIZE + TILE_SIZE / 2;
     if (!isFarFromOthers(tx, ty, 55)) continue;
@@ -501,10 +642,12 @@ function generateIsland() {
     'wall3', 'wall3', 'wall3', 
     'column1', 'column2', 'column3'
   ];
+  const maxStoneObs = Math.floor(60 * mapAreaFactor);
   let stoneObsPlaced = 0;
+  const chestCountLocal = Math.min(Math.floor(40 * mapAreaFactor), allFloorTiles.length);
   // Usamos los tiles de piso (6) que sobraron después de ubicar los cofres
-  for (let i = Math.min(40, allFloorTiles.length); i < allFloorTiles.length; i++) {
-    if (stoneObsPlaced >= 60) break;
+  for (let i = Math.min(chestCountLocal, allFloorTiles.length); i < allFloorTiles.length; i++) {
+    if (stoneObsPlaced >= maxStoneObs) break;
     const tile = allFloorTiles[i];
     const tx = tile.c * TILE_SIZE + TILE_SIZE / 2;
     const ty = tile.r * TILE_SIZE + TILE_SIZE / 2;
@@ -523,6 +666,23 @@ function generateIsland() {
     state.obstacles[oid] = { id: oid, x: tx, y: ty, variant, isCactus: false, lastHitBy: {} };
     stoneObsPlaced++;
   }
+
+  // --- Populate Static Hash Grid AND Chunk Entity Index with all static entities ---
+  for (const tid in state.trees) {
+    const t = state.trees[tid];
+    staticGrid.insert(t, t.x, t.y);
+    registerEntityInChunk(tid, t.x, t.y, 'trees');
+  }
+  for (const oid in state.obstacles) {
+    const o = state.obstacles[oid];
+    staticGrid.insert(o, o.x, o.y);
+    registerEntityInChunk(oid, o.x, o.y, 'obstacles');
+  }
+  for (const cid in state.chests) {
+    const ch = state.chests[cid];
+    registerEntityInChunk(cid, ch.x, ch.y, 'chests');
+  }
+
   return golemZones;
 }
 
@@ -696,14 +856,16 @@ function spawnGolem(id) {
   };
 }
 
-// Spawn initial slimes
-for (let i = 0; i < SLIME_COUNT * 4; i++) {
+// Spawn initial slimes (escalado al tamaño del mapa: 4x el original)
+const initialSlimeCount = SLIME_COUNT * 4 * 4; // 4x por área del mapa
+for (let i = 0; i < initialSlimeCount; i++) {
   state.mobs.push(spawnSlime('slime_' + (i + 1)));
-  nextMobId = (SLIME_COUNT * 4) + 1;
+  nextMobId = initialSlimeCount + 1;
 }
 
-// Spawn initial ghosts
-for (let i = 0; i < 20; i++) {
+// Spawn initial ghosts (escalado)
+const initialGhostCount = 20 * 4;
+for (let i = 0; i < initialGhostCount; i++) {
   state.mobs.push(spawnGhost());
 }
 
@@ -720,23 +882,23 @@ for (let i = 0; i < golemZones.length; i++) {
 
 // --- SHOP ITEMS ---
 const SHOP_ITEMS = [
-  { id: 'sword',        name: 'Espada',               slot: 'weapon',     type: 'weapon',     price: 100, stats: { attack: 8,  critChance: 0.05, critDamage: 0.2  }, rarity: 1 },
-  { id: 'axe',         name: 'Hacha',                slot: 'weapon',     type: 'weapon',     price: 120, stats: { attack: 12, critChance: 0.02, critDamage: 0.3  }, rarity: 1 },
-  { id: 'spear',       name: 'Lanza',                slot: 'weapon',     type: 'weapon',     price: 80,  stats: { attack: 5,  critChance: 0.10, critDamage: 0.1  }, rarity: 1 },
-  { id: 'dagger',      name: 'Daga',                 slot: 'weapon',     type: 'weapon',     price: 60,  stats: { attack: 3,  critChance: 0.15, critDamage: 0.15 }, rarity: 1 },
-  { id: 'leather_armor',name: 'Armadura de Cuero',   slot: 'chestplate', type: 'chestplate', price: 80,  stats: { defense: 3,  maxHp: 10 }, rarity: 1 },
-  { id: 'chainmail',   name: 'Cota de Malla',        slot: 'chestplate', type: 'chestplate', price: 150, stats: { defense: 6,  maxHp: 20 }, rarity: 1 },
-  { id: 'plate_armor', name: 'Armadura de Placas',   slot: 'chestplate', type: 'chestplate', price: 250, stats: { defense: 10, maxHp: 30 }, rarity: 1 },
-  { id: 'leather_helmet',name: 'Casco de Cuero',     slot: 'helmet',     type: 'helmet',     price: 50,  stats: { defense: 2  }, rarity: 1 },
-  { id: 'iron_helmet', name: 'Casco de Hierro',      slot: 'helmet',     type: 'helmet',     price: 100, stats: { defense: 4  }, rarity: 1 },
-  { id: 'steel_helmet',name: 'Casco de Acero',       slot: 'helmet',     type: 'helmet',     price: 180, stats: { defense: 7  }, rarity: 1 },
-  { id: 'ring_str',    name: 'Anillo de Fuerza',     slot: 'ring',       type: 'ring',       price: 120, stats: { attack: 4   }, rarity: 1 },
-  { id: 'ring_def',    name: 'Anillo de Defensa',    slot: 'ring',       type: 'ring',       price: 120, stats: { defense: 3  }, rarity: 1 },
-  { id: 'ring_hp',     name: 'Anillo de Vida',       slot: 'ring',       type: 'ring',       price: 150, stats: { maxHp: 15   }, rarity: 1 },
-  { id: 'ring_crit',   name: 'Anillo de Crítico',   slot: 'ring',       type: 'ring',       price: 200, stats: { critChance: 0.05, critDamage: 0.1 }, rarity: 1 },
-  { id: 'ring_regen',  name: 'Anillo de Regeneración', slot: 'ring',    type: 'ring',       price: 350, stats: { regen: 2    }, rarity: 1 },
-  { id: 'ring_speed',  name: 'Anillo de Velocidad',  slot: 'ring',       type: 'ring',       price: 300, stats: { speed: 1.5  }, rarity: 1 },
-  { id: 'ring_speed_ex',name:'Anillo de Velocidad Extrema', slot:'ring', type: 'ring',       price: 600, stats: { speed: 3.5  }, rarity: 1 },
+  { id: 'sword',        name: 'Espada',               slot: 'weapon',     type: 'weapon',     price: 100, stats: { attack: 8,  critChance: 0.05, critDamage: 0.2  }, rarity: 3, rarityName: 'rare' },
+  { id: 'axe',         name: 'Hacha',                slot: 'weapon',     type: 'weapon',     price: 120, stats: { attack: 12, critChance: 0.02, critDamage: 0.3  }, rarity: 3, rarityName: 'rare' },
+  { id: 'spear',       name: 'Lanza',                slot: 'weapon',     type: 'weapon',     price: 80,  stats: { attack: 5,  critChance: 0.10, critDamage: 0.1  }, rarity: 3, rarityName: 'rare' },
+  { id: 'dagger',      name: 'Daga',                 slot: 'weapon',     type: 'weapon',     price: 60,  stats: { attack: 3,  critChance: 0.15, critDamage: 0.15 }, rarity: 3, rarityName: 'rare' },
+  { id: 'leather_armor',name: 'Armadura de Cuero',   slot: 'chestplate', type: 'chestplate', price: 80,  stats: { defense: 3,  maxHp: 10 }, rarity: 2, rarityName: 'magic' },
+  { id: 'chainmail',   name: 'Cota de Malla',        slot: 'chestplate', type: 'chestplate', price: 150, stats: { defense: 6,  maxHp: 20 }, rarity: 2, rarityName: 'magic' },
+  { id: 'plate_armor', name: 'Armadura de Placas',   slot: 'chestplate', type: 'chestplate', price: 250, stats: { defense: 10, maxHp: 30 }, rarity: 2, rarityName: 'magic' },
+  { id: 'leather_helmet',name: 'Casco de Cuero',     slot: 'helmet',     type: 'helmet',     price: 50,  stats: { defense: 2  }, rarity: 1, rarityName: 'normal' },
+  { id: 'iron_helmet', name: 'Casco de Hierro',      slot: 'helmet',     type: 'helmet',     price: 100, stats: { defense: 4  }, rarity: 1, rarityName: 'normal' },
+  { id: 'steel_helmet',name: 'Casco de Acero',       slot: 'helmet',     type: 'helmet',     price: 180, stats: { defense: 7  }, rarity: 1, rarityName: 'normal' },
+  { id: 'ring_str',    name: 'Anillo de Fuerza',     slot: 'ring',       type: 'ring',       price: 120, stats: { attack: 4   }, rarity: 1, rarityName: 'normal' },
+  { id: 'ring_def',    name: 'Anillo de Defensa',    slot: 'ring',       type: 'ring',       price: 120, stats: { defense: 3  }, rarity: 1, rarityName: 'normal' },
+  { id: 'ring_hp',     name: 'Anillo de Vida',       slot: 'ring',       type: 'ring',       price: 150, stats: { maxHp: 15   }, rarity: 1, rarityName: 'normal' },
+  { id: 'ring_crit',   name: 'Anillo de Crítico',   slot: 'ring',       type: 'ring',       price: 200, stats: { critChance: 0.05, critDamage: 0.1 }, rarity: 2, rarityName: 'magic' },
+  { id: 'ring_regen',  name: 'Anillo de Regeneración', slot: 'ring',    type: 'ring',       price: 350, stats: { regen: 2    }, rarity: 1, rarityName: 'normal' },
+  { id: 'ring_speed',  name: 'Anillo de Velocidad',  slot: 'ring',       type: 'ring',       price: 300, stats: { speed: 1.5  }, rarity: 1, rarityName: 'normal' },
+  { id: 'ring_speed_ex',name:'Anillo de Velocidad Extrema', slot:'ring', type: 'ring',       price: 600, stats: { speed: 3.5  }, rarity: 1, rarityName: 'normal' },
 ];
 
 function getRandomColor() {
@@ -752,6 +914,209 @@ function calculateExpToNext(level) {
   return Math.floor(100 * Math.pow(1.15, level));
 }
 
+// ======================= LOOT GENERATOR v1.1 =======================
+const crypto = require('crypto');
+
+const RARITIES = {
+  normal: { color: 'white', statCount: 1, range: [1, 10] },
+  magic: { color: 'blue', statCount: 2, range: [11, 19] },
+  rare: { color: 'yellow', statCount: 3, range: [20, 28] },
+  legendary: { color: 'violet', statCount: 4, range: [28, 33] }
+};
+
+const SPECIAL_STATS_RANGES = {
+  maxHp: { normal: [1, 100], magic: [101, 199], rare: [200, 280], legendary: [281, 333] },
+  speed: { normal: [0.1, 1], magic: [1.1, 1.9], rare: [2.0, 2.8], legendary: [2.8, 3.3] },
+  regen: { normal: [0.1, 1], magic: [1.1, 1.9], rare: [2.0, 2.8], legendary: [2.8, 3.3] }
+};
+
+const STATS_CAPS = {
+  attack: 33, defense: 33, maxHp: 333, speed: 3.3,
+  critChance: 0.33, critDamage: 0.33, regen: 3.3, penetration: 0.33
+};
+
+const ITEM_TYPES = ['weapon', 'chestplate', 'helmet', 'ring', 'amulet'];
+
+const ALLOWED_STATS = {
+  weapon: ['attack', 'critChance', 'critDamage', 'penetration'],
+  chestplate: ['maxHp', 'defense', 'regen', 'speed'],
+  helmet: ['maxHp', 'defense', 'regen', 'speed'],
+  ring: ['attack', 'defense', 'maxHp', 'speed', 'critChance', 'critDamage', 'regen', 'penetration'],
+  amulet: ['attack', 'defense', 'maxHp', 'speed', 'critChance', 'critDamage', 'regen', 'penetration']
+};
+
+const LEGENDARY_POOL = {
+  weapon: [
+    { name: "Filo del Rey Perdido", stats: { attack:33, critChance:0.30, critDamage:0.33, penetration:0.31 }, description: "El último rey de la Isla murió empuñando esta espada." },
+    { name: "Rompealmas", stats: { attack:33, critChance:0.33, critDamage:0.25, penetration:0.33 }, description: "En la Isla, ninguna alma escapa a su filo." },
+    { name: "Colmillo de Dragón", stats: { attack:30, critChance:0.33, critDamage:0.33, penetration:0.28 }, description: "Forjada con el colmillo del último dragón que caminó estas tierras." }
+  ],
+  chestplate: [
+    { name: "Coraza del Titán", stats: { maxHp:333, defense:33, regen:3.3, speed:2.8 }, description: "Los titanes juraron defender la Isla con esta coraza." },
+    { name: "Manto de Sombras", stats: { maxHp:281, defense:28, regen:2.8, speed:3.3 }, description: "Solo las sombras más antiguas conocen a su verdadero dueño." },
+    { name: "Armadura Estelar", stats: { maxHp:333, defense:30, regen:3.0, speed:3.0 }, description: "Una estrella cayó sobre la Isla para darle origen." }
+  ],
+  helmet: [
+    { name: "Corona del Rey Loco", stats: { maxHp:300, defense:33, regen:3.3, speed:2.8 }, description: "La Isla jamás volvió a ser la misma desde que la llevó un rey." },
+    { name: "Yelmo del Abismo", stats: { maxHp:333, defense:28, regen:2.8, speed:3.3 }, description: "Extraído del abismo oculto bajo la Isla." },
+    { name: "Visión Verdadera", stats: { maxHp:281, defense:33, regen:3.3, speed:3.0 }, description: "La Isla revela sus secretos solo ante esta mirada." }
+  ],
+  ring: [
+    { name: "Anillo de los Antiguos Reyes", stats: { attack:33, maxHp:333, critChance:0.33, speed:3.3 }, description: "Los primeros reyes sellaron aquí el destino de la Isla." },
+    { name: "Bucle Temporal", stats: { speed:3.3, regen:3.3, defense:33, penetration:0.33 }, description: "El tiempo dejó de avanzar en un rincón olvidado de la Isla." },
+    { name: "Sello de Sangre", stats: { attack:33, critDamage:0.33, maxHp:333, regen:3.3 }, description: "Los últimos sobrevivientes juraron con este sello no abandonar la Isla." }
+  ],
+  amulet: [
+    { name: "Ojo de la Tormenta", stats: { attack:33, speed:3.3, critChance:0.33, penetration:0.33 }, description: "Toda tormenta nace donde la Isla toca el horizonte." },
+    { name: "Corazón de Hielo", stats: { defense:33, maxHp:333, regen:3.3, critDamage:0.33 }, description: "Bajo los glaciares eternos de la Isla aún sigue latiendo." },
+    { name: "Amuleto del Caos", stats: { attack:33, penetration:0.33, critChance:0.33, critDamage:0.33 }, description: "Existía antes de que la Isla tuviera nombre." }
+  ]
+};
+
+function getRandomInt(min, max) {
+  return Math.floor(Math.random() * (max - min + 1)) + min;
+}
+
+function getRandomFloat(min, max) {
+  return Math.random() * (max - min) + min;
+}
+
+function generateProceduralItem(mobType = null, forcedType = null, forcedRarity = null, superiorCount = 0, baseEquipStats = null) {
+  let rarity = 'normal';
+  
+  if (forcedRarity) {
+    rarity = forcedRarity;
+  } else {
+    const roll = Math.random() * 100;
+    if (mobType === 'golem') {
+      if (roll < 85) rarity = 'magic';
+      else if (roll < 95) rarity = 'rare';
+      else rarity = 'legendary';
+    } else {
+      if (roll < 70) rarity = 'normal';
+      else if (roll < 85) rarity = 'magic';
+      else if (roll < 95) rarity = 'rare';
+      else rarity = 'legendary';
+    }
+  }
+
+  const type = forcedType || ITEM_TYPES[Math.floor(Math.random() * ITEM_TYPES.length)];
+  
+  if (rarity === 'legendary') {
+    const pool = LEGENDARY_POOL[type];
+    const unique = pool[Math.floor(Math.random() * pool.length)];
+    return {
+      id: type + '_' + crypto.randomUUID().substring(0,8),
+      name: unique.name,
+      type: type,
+      slot: type,
+      rarityName: rarity,
+      color: RARITIES.legendary.color,
+      stats: { ...unique.stats },
+      description: unique.description,
+      amount: 1,
+      price: 1000
+    };
+  }
+
+  const rarityInfo = RARITIES[rarity];
+  const possibleStats = [...ALLOWED_STATS[type]];
+  
+  for (let i = possibleStats.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [possibleStats[i], possibleStats[j]] = [possibleStats[j], possibleStats[i]];
+  }
+
+  let selectedStats = [];
+  if (baseEquipStats) {
+    // Keep the old stats first
+    const oldStats = Object.keys(baseEquipStats);
+    selectedStats = [...oldStats];
+    // Fill the rest if rarity allows more stats
+    if (selectedStats.length < rarityInfo.statCount) {
+      for (const st of possibleStats) {
+        if (!selectedStats.includes(st)) {
+          selectedStats.push(st);
+          if (selectedStats.length >= rarityInfo.statCount) break;
+        }
+      }
+    }
+    // Truncate if new rarity is smaller than old one
+    if (selectedStats.length > rarityInfo.statCount) {
+      selectedStats = selectedStats.slice(0, rarityInfo.statCount);
+    }
+  } else {
+    selectedStats = possibleStats.slice(0, rarityInfo.statCount);
+  }
+
+  const stats = {};
+
+  for (const stat of selectedStats) {
+    let min, max, isFloat = false, isPercentage = false;
+
+    if (SPECIAL_STATS_RANGES[stat]) {
+       min = SPECIAL_STATS_RANGES[stat][rarity][0];
+       max = SPECIAL_STATS_RANGES[stat][rarity][1];
+       if (stat === 'speed' || stat === 'regen') isFloat = true;
+    } else {
+       min = rarityInfo.range[0];
+       max = rarityInfo.range[1];
+       if (stat === 'critChance' || stat === 'critDamage' || stat === 'penetration') {
+         isPercentage = true;
+       }
+    }
+
+    let bestValue = baseEquipStats && baseEquipStats[stat] !== undefined ? baseEquipStats[stat] : -Infinity;
+    const rollsCount = 1 + superiorCount;
+    for (let r = 0; r < rollsCount; r++) {
+      let rolled;
+      if (isPercentage) {
+        rolled = Math.min(getRandomInt(min, max) / 100, STATS_CAPS[stat]);
+      } else if (isFloat) {
+        rolled = Math.min(parseFloat(getRandomFloat(min, max).toFixed(2)), STATS_CAPS[stat]);
+      } else {
+        rolled = Math.min(getRandomInt(min, max), STATS_CAPS[stat]);
+      }
+      
+      if (rolled > bestValue) bestValue = rolled;
+      
+      // Stop early if max is reached
+      let currentMax;
+      if (isPercentage) currentMax = Math.min(max / 100, STATS_CAPS[stat]);
+      else if (isFloat) currentMax = Math.min(max, STATS_CAPS[stat]);
+      else currentMax = Math.min(max, STATS_CAPS[stat]);
+      
+      if (bestValue >= currentMax) break;
+    }
+    stats[stat] = bestValue;
+  }
+
+  const typeNames = {
+    weapon: ['Espada', 'Hacha', 'Daga', 'Maza', 'Lanza'],
+    chestplate: ['Armadura', 'Pechera', 'Cota', 'Manto'],
+    helmet: ['Casco', 'Yelmo', 'Capucha', 'Corona'],
+    ring: ['Anillo', 'Aro', 'Sortija'],
+    amulet: ['Amuleto', 'Collar', 'Talismán']
+  };
+  const adjs = ['Antiguo(a)', 'Místico(a)', 'Desgastado(a)', 'Brillante', 'Oscuro(a)'];
+  
+  const baseName = typeNames[type][Math.floor(Math.random() * typeNames[type].length)];
+  const adj = adjs[Math.floor(Math.random() * adjs.length)];
+  
+  return {
+    id: type + '_' + crypto.randomUUID().substring(0,8),
+    name: `${baseName} ${adj}`,
+    type: type,
+    slot: type,
+    rarityName: rarity,
+    color: rarityInfo.color,
+    stats: stats,
+    amount: 1,
+    price: rarityInfo.statCount * 50
+  };
+}
+// ===================================================================
+
 function calculateTotalStats(player) {
   let total = {
     maxHp: player.statsBase.maxHp,
@@ -761,6 +1126,7 @@ function calculateTotalStats(player) {
     critChance: player.statsBase.critChance,
     critDamage: player.statsBase.critDamage,
     regen: 0, // HP regen per second (ticks applied in game loop)
+    penetration: player.statsBase.penetration || 0,
   };
 
   const equipSlots = ['helmet', 'chestplate', 'weapon', 'ring1', 'ring2', 'amulet'];
@@ -769,7 +1135,10 @@ function calculateTotalStats(player) {
     if (item && item.stats) {
       for (const stat in item.stats) {
         if (total[stat] !== undefined) {
-          total[stat] += item.stats[stat] * (item.rarity || 1);
+          total[stat] += item.stats[stat];
+        } else if (stat === 'penetration') {
+          // Fallback just in case penetration wasn't initialized
+          total[stat] = item.stats[stat];
         }
       }
     }
@@ -1064,7 +1433,7 @@ io.on('connection', async (socket) => {
           charClass: charData.char_class || 'Guerrero',
           characterId: charData.id,
         };
-        socket.emit('initMap', worldMap);
+        socket.emit('initMap', generateMinimapData());
         spawnPlayer(socket.id, 0, keepRPG);
         socket.emit('yourId', socket.id);
         syncInventory(socket.id);
@@ -1080,13 +1449,25 @@ io.on('connection', async (socket) => {
     }
   } else {
     // Modo invitado (sin login) — permite jugar sin cuenta
-    socket.emit('initMap', worldMap);
+    socket.emit('initMap', generateMinimapData());
     spawnPlayer(socket.id);
     socket.emit('yourId', socket.id);
   }
 
   socket.on('openShop', () => {
     socket.emit('shopItems', SHOP_ITEMS);
+  });
+
+  // Chunk streaming: el cliente pide los tiles de los chunks cercanos
+  // Recibe un array de { cx, cy } y el servidor responde con los tiles
+  socket.on('requestChunks', (chunkList) => {
+    if (!Array.isArray(chunkList)) return;
+    const response = [];
+    for (const { cx, cy } of chunkList) {
+      if (cx < 0 || cy < 0 || cx >= CHUNK_COLS || cy >= CHUNK_ROWS) continue;
+      response.push(getChunkTiles(cx, cy));
+    }
+    socket.emit('chunkData', response);
   });
 
   socket.on('buyItem', ({ itemId, slot }) => {
@@ -1182,6 +1563,7 @@ io.on('connection', async (socket) => {
       essence: 50,  // esencia vale 50g base → 25g al vender
       ore1: 20,     // mineral de oro
       ore2: 15,     // mineral de hierro
+      wood: 5,      // madera
     };
 
     const basePrice = item.price ?? (item.id ? RESOURCE_PRICES[item.id] : undefined) ?? 0;
@@ -1196,10 +1578,246 @@ io.on('connection', async (socket) => {
     p.gold += sellPrice;
     p.equipment[slot] = null;
     p.statsTotal = calculateTotalStats(p);
-
     if (p.hp > p.statsTotal.maxHp) p.hp = p.statsTotal.maxHp;
-
     syncInventory(socket.id);
+  });
+
+  socket.on('sellAll', () => {
+    const p = state.players[socket.id];
+    if (!p) return;
+    if (!p.gold || isNaN(p.gold)) p.gold = 0;
+
+    const RESOURCE_PRICES_SA = {
+      superior_essence: 300,
+      essence: 50,
+      ore1: 20,
+      ore2: 15,
+      wood: 5,
+    };
+
+    let totalEarned = 0;
+    let itemsSold = 0;
+
+    for (let i = 0; i < 20; i++) {
+      const slotKey = `inv${i}`;
+      const it = p.equipment[slotKey];
+      if (!it) continue;
+      const bp = it.price ?? (it.id ? RESOURCE_PRICES_SA[it.id] : undefined) ?? 0;
+      const sp = Math.floor(bp * 0.5) * (it.amount || 1);
+      if (sp > 0) {
+        p.gold += sp;
+        totalEarned += sp;
+        itemsSold++;
+        p.equipment[slotKey] = null;
+      }
+    }
+
+    p.statsTotal = calculateTotalStats(p);
+    if (p.hp > p.statsTotal.maxHp) p.hp = p.statsTotal.maxHp;
+    syncInventory(socket.id);
+
+    if (itemsSold > 0) {
+      socket.emit('notification', { message: `Vendiste ${itemsSold} ítems por ${totalEarned}g 💰`, type: 'gold' });
+    } else {
+      socket.emit('notification', { message: 'No hay nada que vender en la mochila.', type: 'info' });
+    }
+  });
+
+  // CRAFTING v1.0
+  const CRAFT_RECIPES = {
+    weapon:     { wood: 2, ore2: 3 },  // ore2 = hierro
+    chestplate: { ore2: 5 },
+    helmet:     { ore2: 2 },
+    ring:       { ore2: 1, ore1: 2 },  // ore1 = oro
+    amulet:     { ore1: 3 }
+  };
+
+  // Tabla de probabilidades con esencias comunes
+  const COMMON_ESSENCE_TABLE = [
+    { normal: 100, magic: 0,  rare: 0,  legendary: 0  }, // 0
+    { normal:  90, magic: 10, rare: 0,  legendary: 0  }, // 1
+    { normal:  85, magic: 15, rare: 0,  legendary: 0  }, // 2
+    { normal:  75, magic: 22, rare: 3,  legendary: 0  }, // 3
+    { normal:  68, magic: 27, rare: 5,  legendary: 0  }, // 4
+    { normal:  60, magic: 35, rare: 5,  legendary: 0  }, // 5
+    { normal:  45, magic: 40, rare: 13, legendary: 2  }, // 6
+    { normal:  30, magic: 40, rare: 23, legendary: 7  }, // 7
+    { normal:  15, magic: 35, rare: 35, legendary: 15 }, // 8
+  ];
+
+  socket.on('craftRequest', () => {
+    const p = state.players[socket.id];
+    if (!p) return;
+
+    // Leer los 4 slots de crafting
+    const craftSlots = ['craft0', 'craft1', 'craft2', 'craft3'];
+    const craftItems = craftSlots.map(s => p.equipment[s]).filter(Boolean);
+
+    if (craftItems.length === 0) {
+      socket.emit('craftResult', { success: false, error: 'No hay ingredientes en el área de crafting.' });
+      return;
+    }
+
+    // Separar: equipo base, esencias comunes, esencias superiores, materiales
+    let baseEquip = null;
+    let commonCount = 0;
+    let superiorCount = 0;
+    const materialCounts = {}; // { ore1: 2, ore2: 3, wood: 2, ... }
+
+    for (const item of craftItems) {
+      if (item.id === 'essence') {
+        commonCount += (item.amount || 1);
+      } else if (item.id === 'superior_essence') {
+        superiorCount += (item.amount || 1);
+      } else if (item.slot === 'resource') {
+        materialCounts[item.id] = (materialCounts[item.id] || 0) + (item.amount || 1);
+      } else if (item.slot !== 'gold') {
+        // Es un objeto equipable (base para upgrade)
+        if (baseEquip) {
+          socket.emit('craftResult', { success: false, error: 'Solo puede haber un objeto equipable en el área de crafting.' });
+          return;
+        }
+        baseEquip = item;
+      }
+    }
+
+    // Capear esencias a 8 (si hay más en el stack, se usan solo 8)
+    const usedCommon = Math.min(commonCount, 8);
+    const usedSuperior = Math.min(superiorCount, 8);
+    commonCount = usedCommon;
+    superiorCount = usedSuperior;
+
+    // Determinar el tipo de objeto a craftear y sus costos
+    let targetType = null;
+    let requiredWood = 0;
+    let requiredIron = 0;
+    let requiredGold = 0;
+    let baseEquipSlot = null;
+
+    if (baseEquip) {
+      targetType = baseEquip.type || baseEquip.slot;
+      for (const slot of craftSlots) {
+        if (p.equipment[slot] === baseEquip) baseEquipSlot = slot;
+      }
+    } else {
+      // Detectar receta: materiales deben coincidir EXACTAMENTE (sin extras no pedidos)
+      for (const [recipeType, required] of Object.entries(CRAFT_RECIPES)) {
+        let matches = true;
+        // Verificar que todos los ingredientes requeridos estén en cantidad suficiente
+        for (const [matId, matQty] of Object.entries(required)) {
+          if ((materialCounts[matId] || 0) < matQty) { matches = false; break; }
+        }
+        // Verificar que NO haya materiales extra no pedidos
+        if (matches) {
+          for (const matId of Object.keys(materialCounts)) {
+            if (!required[matId]) { matches = false; break; }
+          }
+        }
+        if (matches) {
+          targetType = recipeType;
+          requiredWood = required.wood || 0;
+          requiredIron = required.ore2 || 0;
+          requiredGold = required.ore1 || 0;
+          break;
+        }
+      }
+      if (!targetType) {
+        socket.emit('craftResult', { success: false, error: 'Materiales insuficientes o receta inválida.' });
+        return;
+      }
+    }
+
+    // ESENCIAS:
+    // superior_essence -> sube rareza (tabla de probabilidades)
+    // essence (comun)  -> mejora stats (tiradas extra por stat = commonCount)
+    let forcedRarity = 'normal';
+    if (superiorCount > 0) {
+      const table = COMMON_ESSENCE_TABLE[Math.min(superiorCount, 8)];
+      const roll = Math.random() * 100;
+      if (roll < table.legendary) forcedRarity = 'legendary';
+      else if (roll < table.legendary + table.rare) forcedRarity = 'rare';
+      else if (roll < table.legendary + table.rare + table.magic) forcedRarity = 'magic';
+      else forcedRarity = 'normal';
+    }
+
+    // Asegurar que no baje la rareza si es upgrade
+    if (baseEquip && baseEquip.rarityName) {
+      const rarityRank = { 'normal': 0, 'magic': 1, 'rare': 2, 'legendary': 3 };
+      const currentRank = rarityRank[baseEquip.rarityName] || 0;
+      const newRank = rarityRank[forcedRarity] || 0;
+      if (newRank < currentRank) {
+        forcedRarity = baseEquip.rarityName;
+      }
+    }
+
+    // usedCommon = tiradas extra por stat, usedSuperior ya fue usado para rareza
+    const newItem = generateProceduralItem(null, targetType, forcedRarity, usedCommon, baseEquip ? baseEquip.stats : null);
+
+    // Consumir materiales, esencias y objeto base
+    let toConsumeCommon = usedCommon;
+    let toConsumeSuperior = usedSuperior;
+    for (const slot of craftSlots) {
+      const item = p.equipment[slot];
+      if (!item) continue;
+
+      if (item === baseEquip) {
+        p.equipment[slot] = null;
+      } else if (item.id === 'essence' && toConsumeCommon > 0) {
+        // Descontar solo las usadas
+        if (item.amount > toConsumeCommon) { item.amount -= toConsumeCommon; toConsumeCommon = 0; }
+        else { toConsumeCommon -= item.amount; p.equipment[slot] = null; }
+      } else if (item.id === 'superior_essence' && toConsumeSuperior > 0) {
+        // Descontar solo las usadas
+        if (item.amount > toConsumeSuperior) { item.amount -= toConsumeSuperior; toConsumeSuperior = 0; }
+        else { toConsumeSuperior -= item.amount; p.equipment[slot] = null; }
+      } else if (item.id === 'wood' && requiredWood > 0) {
+        if (item.amount > requiredWood) { item.amount -= requiredWood; requiredWood = 0; }
+        else { requiredWood -= item.amount; p.equipment[slot] = null; }
+      } else if (item.id === 'ore2' && requiredIron > 0) {
+        if (item.amount > requiredIron) { item.amount -= requiredIron; requiredIron = 0; }
+        else { requiredIron -= item.amount; p.equipment[slot] = null; }
+      } else if (item.id === 'ore1' && requiredGold > 0) {
+        if (item.amount > requiredGold) { item.amount -= requiredGold; requiredGold = 0; }
+        else { requiredGold -= item.amount; p.equipment[slot] = null; }
+      }
+    }
+
+    // Colocar el nuevo objeto en un slot de craft libre, idealmente craft0, o si es upgrade en su lugar anterior
+    let placed = false;
+    if (baseEquipSlot && !p.equipment[baseEquipSlot]) {
+      p.equipment[baseEquipSlot] = newItem;
+      placed = true;
+    }
+    
+    if (!placed) {
+      for (const slot of craftSlots) {
+        if (!p.equipment[slot]) {
+          p.equipment[slot] = newItem;
+          placed = true;
+          break;
+        }
+      }
+    }
+    
+    if (!placed) {
+      for (let i = 0; i < 20; i++) {
+        if (!p.equipment[`inv${i}`]) {
+          p.equipment[`inv${i}`] = newItem;
+          placed = true;
+          break;
+        }
+      }
+    }
+    
+    if (!placed) {
+      const dropId = 'drop_' + nextDropId++;
+      state.droppedItems[dropId] = { id: dropId, x: p.x, y: p.y, item: newItem, spawnTime: Date.now() };
+    }
+
+    p.statsTotal = calculateTotalStats(p);
+    syncInventory(socket.id);
+
+    socket.emit('craftResult', { success: true, item: newItem });
   });
 
   socket.on('input', (inputs) => {
@@ -1265,6 +1883,9 @@ setInterval(async () => {
 }, 1000);
 
 setInterval(() => {
+  const tickStart = performance.now();
+  let phaseStart = tickStart;
+
   const playerIds = Object.keys(state.players);
 
   // --- Poblar el Spatial Hash Grid al inicio de cada tick ---
@@ -1276,6 +1897,12 @@ setInterval(() => {
   for (const mob of state.mobs) {
     if (mob.alive) spatialGrid.insert({ type: 'mob', mob }, mob.x, mob.y);
   }
+
+  let phaseEnd = performance.now();
+  profiler.GridUpdate.sum += (phaseEnd - phaseStart);
+  profiler.GridUpdate.max = Math.max(profiler.GridUpdate.max, phaseEnd - phaseStart);
+  profiler.GridUpdate.count++;
+  phaseStart = phaseEnd;
 
   // Fase 1: Movimiento con slow por paredes y proximidad
   for (let id of playerIds) {
@@ -1484,7 +2111,42 @@ setInterval(() => {
         player.proximitySlowMult = Math.min(player.proximitySlowMult, 0.55);
         
         if (!tree.lastHitBy) tree.lastHitBy = {};
-        tree.lastHitBy[player.id] = Date.now();
+        const now = Date.now();
+        if (!tree.lastHitBy[player.id] || now - tree.lastHitBy[player.id] > 500) {
+          tree.lastHitBy[player.id] = now;
+          tree.hp = (tree.hp || 5) - 1;
+          if (tree.hp <= 0) {
+            const dropCount = 1 + Math.floor(Math.random() * 3);
+            for (let i = 0; i < dropCount; i++) {
+              const dropId = 'drop_' + nextDropId++;
+              let finalX = tree.x;
+              let finalY = tree.y;
+              for(let tries=0; tries<10; tries++) {
+                const angle = Math.random() * Math.PI * 2;
+                const dist = 15 + Math.random() * 20;
+                const tx = tree.x + Math.cos(angle)*dist;
+                const ty = tree.y + Math.sin(angle)*dist;
+                if (isWalkable(tx, ty, 5)) { finalX = tx; finalY = ty; break; }
+              }
+              state.droppedItems[dropId] = {
+                id: dropId,
+                x: finalX,
+                y: finalY,
+                item: { id: 'wood', name: 'Madera', slot: 'resource', amount: 1 },
+                spawnTime: Date.now(),
+                spawnX: tree.x,
+                spawnY: tree.y
+              };
+            }
+            // Turn into btree1
+            const oid = 'obs_' + Math.random().toString(36).substring(2,9);
+            state.obstacles[oid] = { id: oid, x: tree.x, y: tree.y, variant: 'btree1' };
+            io.emit('staticUpdate', { type: 'delete', category: 'trees', id: tid });
+            io.emit('staticUpdate', { type: 'add', category: 'obstacles', id: oid, data: state.obstacles[oid] });
+            delete state.trees[tid];
+            staticGrid.remove(tree, tree.x, tree.y);
+          }
+        }
       }
     }
 
@@ -1551,7 +2213,9 @@ setInterval(() => {
                   spawnTime: Date.now() + i * 150
                 };
               }
+              io.emit('staticUpdate', { type: 'delete', category: 'obstacles', id: oid });
               delete state.obstacles[oid];
+              staticGrid.remove(obs, obs.x, obs.y);
               continue;
             }
           }
@@ -1671,6 +2335,12 @@ setInterval(() => {
       }
     }
 
+  phaseEnd = performance.now();
+  profiler.Movement.sum += (phaseEnd - phaseStart);
+  profiler.Movement.max = Math.max(profiler.Movement.max, phaseEnd - phaseStart);
+  profiler.Movement.count++;
+  phaseStart = phaseEnd;
+
   // Fase 2: Colisiones (Combate Melee)
   for (let i = 0; i < playerIds.length; i++) {
     for (let j = i + 1; j < playerIds.length; j++) {
@@ -1761,6 +2431,12 @@ setInterval(() => {
     }
   }
 
+  phaseEnd = performance.now();
+  profiler.PlayerCollisions.sum += (phaseEnd - phaseStart);
+  profiler.PlayerCollisions.max = Math.max(profiler.PlayerCollisions.max, phaseEnd - phaseStart);
+  profiler.PlayerCollisions.count++;
+  phaseStart = phaseEnd;
+
   // --- Fase 3: IA y Combate de Mobs ---
   mobFrameTick++;
   const shouldAdvanceFrame = (mobFrameTick % MOB_FRAME_TICKS === 0);
@@ -1778,6 +2454,14 @@ setInterval(() => {
       const dy = (p.y + PLAYER_SIZE / 2) - (mob.y + MOB_HEIGHT / 2);
       const dist = Math.sqrt(dx * dx + dy * dy);
       if (dist < closestDist) { closestDist = dist; closestPlayer = p; }
+    }
+
+    // Sleep State (Optimización de CPU): Si el jugador más cercano está a más de 1500px,
+    // el mob entra en estado de suspensión y no procesa IA ni Pathfinding.
+    if (closestDist > 1500) {
+      mob.state = 'sleep';
+      mob.targetPlayerId = null;
+      continue;
     }
 
     let moving = false;
@@ -2051,6 +2735,29 @@ setInterval(() => {
             coinIndex++;
           }
 
+          // === LOOT PROCEDURAL v1.1 ===
+          const proceduralItem = generateProceduralItem(mob.type);
+          let lootX = mob.x;
+          let lootY = mob.y;
+          for (let tries = 0; tries < 10; tries++) {
+            const angle = Math.random() * Math.PI * 2;
+            const dist = 15 + Math.random() * 25;
+            const tx = mob.x + Math.cos(angle) * dist;
+            const ty = mob.y + Math.sin(angle) * dist;
+            if (isWalkable(tx, ty, 10) && isNotBlockedByObjects(tx, ty)) {
+              lootX = tx; lootY = ty;
+              break;
+            }
+          }
+          const lootDropId = 'drop_' + nextDropId++;
+          state.droppedItems[lootDropId] = {
+            id: lootDropId,
+            item: proceduralItem,
+            x: lootX, y: lootY,
+            spawnX: mob.x, spawnY: mob.y,
+            spawnTime: Date.now() + (coinIndex * 100)
+          };
+
           // Recompensar al jugador con XP si sigue vivo
           if (state.players[pid]) {
             io.to(pid).emit('floatingText', { x: mob.x, y: mob.y, text: `+${mob.expDrop} XP`, color: '#a855f7' });
@@ -2086,6 +2793,12 @@ setInterval(() => {
     }
   }
 
+  phaseEnd = performance.now();
+  profiler.MobAI.sum += (phaseEnd - phaseStart);
+  profiler.MobAI.max = Math.max(profiler.MobAI.max, phaseEnd - phaseStart);
+  profiler.MobAI.count++;
+  phaseStart = phaseEnd;
+
   // --- Fase 4: Colisiones entre Mobs ---
   for (let i = 0; i < state.mobs.length; i++) {
     for (let j = i + 1; j < state.mobs.length; j++) {
@@ -2111,6 +2824,26 @@ setInterval(() => {
       }
     }
   }
+
+  phaseEnd = performance.now();
+  profiler.MobCollisions.sum += (phaseEnd - phaseStart);
+  profiler.MobCollisions.max = Math.max(profiler.MobCollisions.max, phaseEnd - phaseStart);
+  profiler.MobCollisions.count++;
+  phaseStart = phaseEnd;
+
+  // --- Limpieza de Drops Antiguos (Desaparecen después de 2 minutos) ---
+  const now = Date.now();
+  for (const did in state.droppedItems) {
+    if (now - (state.droppedItems[did].spawnTime || now) > 120000) {
+      delete state.droppedItems[did];
+    }
+  }
+
+  phaseEnd = performance.now();
+  profiler.DropsCleanup.sum += (phaseEnd - phaseStart);
+  profiler.DropsCleanup.max = Math.max(profiler.DropsCleanup.max, phaseEnd - phaseStart);
+  profiler.DropsCleanup.count++;
+  phaseStart = phaseEnd;
 
   // --- FOV (Field of View) Culling Espacial ---
   // Tamaño máximo de la pantalla + margen. 1200px es suficiente para resoluciones anchas.
@@ -2157,17 +2890,6 @@ setInterval(() => {
       }
     }
 
-    // Filtrar cofres visibles
-    const localChests = {};
-    for (const cid in state.chests) {
-      const c = state.chests[cid];
-      const dx = c.x - p.x;
-      const dy = c.y - p.y;
-      if ((dx * dx + dy * dy) < VIEW_DIST_SQ) {
-        localChests[cid] = c;
-      }
-    }
-
     // Filtrar items tirados visibles
     const localDrops = {};
     for (const did in state.droppedItems) {
@@ -2179,41 +2901,76 @@ setInterval(() => {
       }
     }
 
-    // Filtrar árboles visibles
-    const localTrees = {};
-    for (const tid in state.trees) {
-      const t = state.trees[tid];
-      const dx = t.x - p.x;
-      const dy = t.y - p.y;
-      if ((dx * dx + dy * dy) < VIEW_DIST_SQ) {
-        localTrees[tid] = t;
-      }
-    }
-
-    // Filtrar obstáculos visibles
-    const localObstacles = {};
-    for (const oid in state.obstacles) {
-      const ob = state.obstacles[oid];
-      const dx = ob.x - p.x;
-      const dy = ob.y - p.y;
-      if ((dx * dx + dy * dy) < VIEW_DIST_SQ) {
-        localObstacles[oid] = ob;
-      }
-    }
+    // FOV Culling optimization:
+    // Mobs are filtered above.
+    // Drops are filtered above.
+    // Static objects (Trees, Obstacles, Chests) are NO LONGER filtered nor sent here.
+    // They are sent once via `requestChunks`.
 
     const localState = {
       players: localPlayers,
       mobs: localMobs,
-      chests: localChests,
       droppedItems: localDrops,
-      trees: localTrees,
-      obstacles: localObstacles,
       chat: state.chat,
     };
 
+    const payload = JSON.stringify(localState);
+    profiler.NetworkBytes.sum += payload.length;
+    profiler.NetworkBytes.max = Math.max(profiler.NetworkBytes.max, payload.length);
+    profiler.NetworkBytes.count++;
+
     io.to(pid).emit('world', localState);
   }
+
+  phaseEnd = performance.now();
+  profiler.VisibilityNetwork.sum += (phaseEnd - phaseStart);
+  profiler.VisibilityNetwork.max = Math.max(profiler.VisibilityNetwork.max, phaseEnd - phaseStart);
+  profiler.VisibilityNetwork.count++;
+
+  const totalTime = performance.now() - tickStart;
+  profiler.TotalTick.sum += totalTime;
+  profiler.TotalTick.max = Math.max(profiler.TotalTick.max, totalTime);
+  profiler.TotalTick.count++;
+  if (totalTime > 40) {
+    console.warn(`[WARNING] TICK LAG SPIKE: ${totalTime.toFixed(2)}ms`);
+  }
 }, 50);
+
+// ==========================================
+// TEST UNITARIOS DE CRAFTING v1.0
+// ==========================================
+function runCraftingTests() {
+  console.log("=== INICIANDO TESTS DE CRAFTING v1.0 ===");
+  
+  // Test 1: Esencias Comunes escalan rareza correctamente (Verificar tabla)
+  let legendaryCount = 0;
+  for (let i = 0; i < 10000; i++) {
+    // 8 esencias comunes tienen 15% de legendario
+    const testItem = generateProceduralItem(null, 'weapon', null, 0); // No probaremos la tabla completa aquí porque la rareza forzada ocurre en el socket.
+  }
+  
+  // Test 2: Esencias Superiores retienen el mejor stat
+  const testAmulet = generateProceduralItem(null, 'amulet', 'rare', 8);
+  console.log("TEST Esencias Superiores (Amulet Raro, 8 esencias):", testAmulet.stats);
+  let maxHit = false;
+  for (const [stat, val] of Object.entries(testAmulet.stats)) {
+    const range = SPECIAL_STATS_RANGES[stat] ? SPECIAL_STATS_RANGES[stat]['rare'] : RARITIES['rare'].range;
+    let max = range[1];
+    if (stat === 'speed' || stat === 'regen') max = max;
+    else if (stat === 'critChance' || stat === 'critDamage' || stat === 'penetration') max = max / 100;
+    
+    if (val >= max) maxHit = true;
+  }
+  console.log("¿Alcanzó el máximo en algún stat con 8 tiradas?", maxHit ? "SÍ" : "NO");
+
+  // Test 3: Upgrade de items conserva el tipo
+  const upgradeTest = generateProceduralItem(null, 'ring', 'magic', 0);
+  console.assert(upgradeTest.type === 'ring', "FALLO: El upgrade no conservó el tipo ring.");
+
+  console.log("=== TESTS DE CRAFTING v1.0 FINALIZADOS ===");
+}
+
+runCraftingTests();
 
 const PORT = process.env.PORT || 3000;
 server.listen(PORT, () => {

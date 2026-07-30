@@ -10,12 +10,10 @@ const SLOT_LABELS = {
 };
 
 const ITEM_EMOJIS = {
-  weapon: '⚔️',
-  helmet: '⛑️',
-  chestplate: '🛡️',
-  ring: '💍',
-  gold: '🪙'
+  weapon: '⚔️', chestplate: '🛡️', helmet: '🪖', ring: '💍', amulet: '📿'
 };
+
+const RESOURCE_SELL_PRICES = { superior_essence: 300, essence: 50, ore1: 20, ore2: 15, wood: 5 };
 
 
 export default function App() {
@@ -141,7 +139,7 @@ export default function App() {
     level: 1, exp: 0, expToNext: 100, gold: 0, hp: 100, maxHp: 100,
     attack: 5, defense: 0, speed: 4.5, critChance: 0.05, critDamage: 1.5
   });
-  const [inventory, setInventory] = useState({ weapon: null, helmet: null, chestplate: null, ring1: null, ring2: null });
+  const [inventory, setInventory] = useState({ weapon: null, helmet: null, chestplate: null, ring1: null, ring2: null, amulet: null });
   const [shopItems, setShopItems] = useState([]);
   const [showShop, setShowShop] = useState(false);
   const [showInventory, setShowInventory] = useState(false);
@@ -155,6 +153,8 @@ export default function App() {
   const [showPlayersMenu, setShowPlayersMenu] = useState(false);
   const [playerNameInput, setPlayerNameInput] = useState('');
   const [showHelp, setShowHelp] = useState(false);
+  const [isCrafting, setIsCrafting] = useState(false);
+  const [craftResultItem, setCraftResultItem] = useState(null);
   const chatHideTimer = useRef(null);
   const chatEndRef = useRef(null);
   const floatingTextsRef = useRef([]);
@@ -178,6 +178,7 @@ export default function App() {
 
     let myId = null;
     let serverWorld = { players: {}, mobs: [] };
+    let clientStaticEntities = { trees: {}, obstacles: {}, chests: {} };
     let renderPlayers = {};
     let inputs = { x: 0, y: 0 };
     let lastInputs = { x: 0, y: 0 };
@@ -186,10 +187,17 @@ export default function App() {
     let isPointerDown = false;
     let pointerScreenPos = { x: 0, y: 0 };
     let deadUntil = 0;
-    let worldMap = null;
-    let mapCanvas = null;
-    let mapCtx = null;
+    // --- CHUNK STREAMING SYSTEM ---
+    // Reemplaza el mapCanvas gigante. Cada chunk es un canvas de 1000x1000px
+    // que se renderiza una sola vez y se descarta cuando el jugador se aleja.
     const TILE_SIZE = 40;
+    const CHUNK_SIZE = 1000; // px por chunk (mismo que servidor)
+    let minimapData = null;        // Datos comprimidos del mapa completo (minimap)
+    let minimapCanvas = null;      // Canvas estático del minimapa (dibujado 1 vez)
+    const chunkCanvasCache = new Map(); // 'cx_cy' -> canvas 1000x1000
+    const loadedChunkKeys = new Set(); // Chunks que ya pedimos al servidor
+    let lastPlayerChunk = { cx: -1, cy: -1 }; // Último chunk donde estaba el jugador
+    const CHUNK_LOAD_RADIUS = 2; // Cargar chunks en radio de 2 alrededor del jugador
 
     // Load slime sprite
     const slimeImg = new Image();
@@ -285,104 +293,130 @@ export default function App() {
 
     socket.on('connect', () => setIsConnected(true));
     socket.on('disconnect', () => setIsConnected(false));
-    socket.on('initMap', (map) => {
-      worldMap = map;
-      renderMapCanvas();
+
+    // initMap recibe minimapData (comprimido), NO el worldMap completo
+    socket.on('initMap', (data) => {
+      minimapData = data;
+      buildMinimapCanvas();
     });
 
-    const renderMapCanvas = () => {
-      if (!worldMap) return;
-      const ROWS = worldMap.length;
-      const COLS = worldMap[0].length;
-      
-      if (!mapCanvas) {
-        mapCanvas = document.createElement('canvas');
-        mapCanvas.width = COLS * TILE_SIZE;
-        mapCanvas.height = ROWS * TILE_SIZE;
-        mapCtx = mapCanvas.getContext('2d');
+    // chunkData: el servidor nos manda los tiles de los chunks solicitados
+    socket.on('chunkData', (chunks) => {
+      for (const chunk of chunks) {
+        const key = `${chunk.cx}_${chunk.cy}`;
+        renderChunkToCanvas(chunk);
+        loadedChunkKeys.add(key);
+        
+        // Agregar entidades estáticas a la memoria local (Phase 2)
+        if (chunk.trees) Object.assign(clientStaticEntities.trees, chunk.trees);
+        if (chunk.obstacles) Object.assign(clientStaticEntities.obstacles, chunk.obstacles);
+        if (chunk.chests) Object.assign(clientStaticEntities.chests, chunk.chests);
+
+        console.log(`Chunk recibido ${chunk.cx},${chunk.cy} - árboles: ${chunk.trees ? Object.keys(chunk.trees).length : 0} - obstáculos: ${chunk.obstacles ? Object.keys(chunk.obstacles).length : 0}`);
       }
-      
-      for (let r = 0; r < ROWS; r++) {
-        for (let c = 0; c < COLS; c++) {
-          const tile = worldMap[r][c];
-          if (tile === 0) {
-            mapCtx.fillStyle = '#0d2c4c'; // Agua
-            mapCtx.fillRect(c * TILE_SIZE, r * TILE_SIZE, TILE_SIZE, TILE_SIZE);
-            continue;
-          }
+    });
+
+    socket.on('staticUpdate', (update) => {
+      const categoryMap = clientStaticEntities[update.category];
+      if (!categoryMap) return;
+      if (update.type === 'delete') {
+        delete categoryMap[update.id];
+      } else if (update.type === 'add') {
+        categoryMap[update.id] = update.data;
+      }
+    });
+
+    // Dibuja el minimapa estático 1 sola vez a partir de minimapData
+    const buildMinimapCanvas = () => {
+      if (!minimapData) return;
+      const { rows, cols, data } = minimapData;
+      minimapCanvas = document.createElement('canvas');
+      minimapCanvas.width = cols;
+      minimapCanvas.height = rows;
+      const mCtx = minimapCanvas.getContext('2d');
+      const TILE_COLORS_MM = { 1:'#2d6a2d', 2:'#c8b560', 3:'#555566', 4:'#7c5c30', 5:'#3a3a4a', 6:'#1c3a1c' };
+      for (let r = 0; r < rows; r++) {
+        for (let c = 0; c < cols; c++) {
+          const color = TILE_COLORS_MM[data[r][c]];
+          if (!color) continue; // Agua = fondo oscuro, no dibujamos
+          mCtx.fillStyle = color;
+          mCtx.fillRect(c, r, 1, 1);
+        }
+      }
+    };
+
+    // Renderiza los tiles de un chunk a su canvas offline
+    const renderChunkToCanvas = (chunk) => {
+      const { cx, cy, startCol, startRow, tiles } = chunk;
+      const key = `${cx}_${cy}`;
+      let chunkCanvas = chunkCanvasCache.get(key);
+      if (!chunkCanvas) {
+        chunkCanvas = document.createElement('canvas');
+        chunkCanvas.width = CHUNK_SIZE;
+        chunkCanvas.height = CHUNK_SIZE;
+        chunkCanvasCache.set(key, chunkCanvas);
+      }
+      const chunkCtx = chunkCanvas.getContext('2d');
+      chunkCtx.fillStyle = '#0d2c4c'; // Agua base
+      chunkCtx.fillRect(0, 0, CHUNK_SIZE, CHUNK_SIZE);
+      for (let r = 0; r < tiles.length; r++) {
+        for (let c = 0; c < tiles[r].length; c++) {
+          const tile = tiles[r][c];
+          if (tile === 0) continue; // Agua ya es el fondo
           const tx = c * TILE_SIZE;
           const ty = r * TILE_SIZE;
-          
           switch(tile) {
             case 1: // Pasto
-              if (grassImgReady) {
-                mapCtx.drawImage(grassImg, tx, ty, TILE_SIZE, TILE_SIZE);
-              } else {
-                mapCtx.fillStyle = (c + r) % 2 === 0 ? '#22c55e' : '#20b55a';
-                mapCtx.fillRect(tx, ty, TILE_SIZE, TILE_SIZE);
-              }
+              if (grassImgReady) { chunkCtx.drawImage(grassImg, tx, ty, TILE_SIZE, TILE_SIZE); }
+              else { chunkCtx.fillStyle = (c + r) % 2 === 0 ? '#22c55e' : '#20b55a'; chunkCtx.fillRect(tx, ty, TILE_SIZE, TILE_SIZE); }
               break;
             case 2: // Arena
-              if (sandImgReady) {
-                mapCtx.drawImage(sandImg, tx, ty, TILE_SIZE, TILE_SIZE);
-              } else {
-                mapCtx.fillStyle = '#fde047';
-                mapCtx.fillRect(tx, ty, TILE_SIZE, TILE_SIZE);
-              }
+              if (sandImgReady) { chunkCtx.drawImage(sandImg, tx, ty, TILE_SIZE, TILE_SIZE); }
+              else { chunkCtx.fillStyle = '#fde047'; chunkCtx.fillRect(tx, ty, TILE_SIZE, TILE_SIZE); }
               break;
             case 3: // Roca
-              mapCtx.fillStyle = '#4b5563';
-              mapCtx.fillRect(tx, ty, TILE_SIZE, TILE_SIZE);
-              mapCtx.fillStyle = '#374151';
-              mapCtx.fillRect(tx+2, ty+2, TILE_SIZE-4, TILE_SIZE-4);
+              chunkCtx.fillStyle = '#4b5563'; chunkCtx.fillRect(tx, ty, TILE_SIZE, TILE_SIZE);
+              chunkCtx.fillStyle = '#374151'; chunkCtx.fillRect(tx+2, ty+2, TILE_SIZE-4, TILE_SIZE-4);
               break;
-            case 4: // Puente
-              // Base de madera (tablones)
-              mapCtx.fillStyle = '#b45309'; 
-              mapCtx.fillRect(tx, ty, TILE_SIZE, TILE_SIZE);
-              mapCtx.fillStyle = '#92400e';
-              for (let i = 4; i < TILE_SIZE; i += 8) {
-                mapCtx.fillRect(tx, ty + i, TILE_SIZE, 1);
-              }
-              // Barandas (arriba y abajo) si no hay puente adyacente
-              if (r > 0 && worldMap[r-1][c] !== 4) {
-                 mapCtx.fillStyle = '#78350f'; // Baranda superior
-                 mapCtx.fillRect(tx, ty, TILE_SIZE, 6);
-                 mapCtx.fillStyle = '#451a03'; // Postes
-                 mapCtx.fillRect(tx + 4, ty, 5, 8);
-                 mapCtx.fillRect(tx + TILE_SIZE - 9, ty, 5, 8);
-              }
-              if (r < ROWS-1 && worldMap[r+1][c] !== 4) {
-                 mapCtx.fillStyle = '#78350f'; // Baranda inferior
-                 mapCtx.fillRect(tx, ty + TILE_SIZE - 6, TILE_SIZE, 6);
-                 mapCtx.fillStyle = '#451a03'; // Postes
-                 mapCtx.fillRect(tx + 4, ty + TILE_SIZE - 8, 5, 8);
-                 mapCtx.fillRect(tx + TILE_SIZE - 9, ty + TILE_SIZE - 8, 5, 8);
-              }
+            case 4: { // Puente
+              chunkCtx.fillStyle = '#b45309'; chunkCtx.fillRect(tx, ty, TILE_SIZE, TILE_SIZE);
+              chunkCtx.fillStyle = '#92400e';
+              for (let i = 4; i < TILE_SIZE; i += 8) chunkCtx.fillRect(tx, ty + i, TILE_SIZE, 1);
               break;
-            case 5: // Pared cabaña
-              mapCtx.fillStyle = '#3f3f46';
-              mapCtx.fillRect(tx, ty, TILE_SIZE, TILE_SIZE);
-              mapCtx.fillStyle = '#52525b';
-              mapCtx.fillRect(tx+1, ty+1, TILE_SIZE-2, TILE_SIZE-2);
-              mapCtx.fillStyle = '#3f3f46';
-              mapCtx.fillRect(tx+4, ty+4, TILE_SIZE-8, TILE_SIZE-8);
+            }
+            case 5: // Pared
+              chunkCtx.fillStyle = '#3f3f46'; chunkCtx.fillRect(tx, ty, TILE_SIZE, TILE_SIZE);
+              chunkCtx.fillStyle = '#52525b'; chunkCtx.fillRect(tx+1, ty+1, TILE_SIZE-2, TILE_SIZE-2);
+              chunkCtx.fillStyle = '#3f3f46'; chunkCtx.fillRect(tx+4, ty+4, TILE_SIZE-8, TILE_SIZE-8);
               break;
             case 6: // Piso cabaña
-              if (piso1ImgReady) {
-                mapCtx.drawImage(piso1Img, tx, ty, TILE_SIZE, TILE_SIZE);
-              } else {
-                mapCtx.fillStyle = '#78716c';
-                mapCtx.fillRect(tx, ty, TILE_SIZE, TILE_SIZE);
-                mapCtx.strokeStyle = '#57534e';
-                mapCtx.lineWidth = 0.5;
-                mapCtx.strokeRect(tx+1, ty+1, TILE_SIZE-2, TILE_SIZE-2);
-              }
+              if (piso1ImgReady) { chunkCtx.drawImage(piso1Img, tx, ty, TILE_SIZE, TILE_SIZE); }
+              else { chunkCtx.fillStyle = '#78716c'; chunkCtx.fillRect(tx, ty, TILE_SIZE, TILE_SIZE); }
               break;
           }
         }
       }
     };
+
+    // Solicita al servidor los chunks visibles alrededor del jugador
+    const requestVisibleChunks = (playerX, playerY) => {
+      const pcx = Math.floor(playerX / CHUNK_SIZE);
+      const pcy = Math.floor(playerY / CHUNK_SIZE);
+      if (pcx === lastPlayerChunk.cx && pcy === lastPlayerChunk.cy) return; // No cambió de chunk
+      lastPlayerChunk = { cx: pcx, cy: pcy };
+      const needed = [];
+      for (let dy = -CHUNK_LOAD_RADIUS; dy <= CHUNK_LOAD_RADIUS; dy++) {
+        for (let dx = -CHUNK_LOAD_RADIUS; dx <= CHUNK_LOAD_RADIUS; dx++) {
+          const cx = pcx + dx;
+          const cy = pcy + dy;
+          if (cx < 0 || cy < 0) continue;
+          const key = `${cx}_${cy}`;
+          if (!loadedChunkKeys.has(key)) needed.push({ cx, cy });
+        }
+      }
+      if (needed.length > 0) socket.emit('requestChunks', needed);
+    };
+
     socket.on('yourId', (id) => { myId = id; });
     socket.on('authError', (msg) => {
       alert('Error: ' + msg);
@@ -437,6 +471,17 @@ export default function App() {
       addNotification('⬆️ ¡NIVEL UP! Ahora eres nivel ' + level, 'levelup');
     });
     socket.on('playerDied', (data) => { deadUntil = Date.now() + data.respawnTime; });
+
+    socket.on('craftResult', ({ success, item, error }) => {
+      setIsCrafting(false);
+      if (success && item) {
+        setCraftResultItem(item);
+        const rarityLabel = item.rarityName === 'legendary' ? 'Legendario' : item.rarityName === 'rare' ? 'Raro' : item.rarityName === 'magic' ? 'Mágico' : 'Normal';
+        addNotification(`✅ Crafteaste: ${item.name} (${rarityLabel})`, 'success');
+      } else {
+        addNotification(`❌ ${error || 'Error al craftear.'}`, 'error');
+      }
+    });
 
     const pingInterval = setInterval(() => { socket.emit('ping', Date.now()); }, 1000);
     socket.on('pong', (timestamp) => { setPing(Date.now() - timestamp); });
@@ -576,9 +621,25 @@ export default function App() {
     resizeCanvas();
 
     // --- Render loop (60 FPS) ---
+    let frameCount = 0;
+    let lastFpsTime = performance.now();
+    let currentFps = 0;
+
     let animationFrameId;
     const render = () => {
       if (!canvasRef.current) return;
+      
+      // Calculate FPS
+      frameCount++;
+      const currentPerformanceNow = performance.now();
+      if (currentPerformanceNow - lastFpsTime >= 1000) {
+        currentFps = frameCount;
+        frameCount = 0;
+        lastFpsTime = currentPerformanceNow;
+        const fpsEl = document.getElementById('fps-counter');
+        if (fpsEl) fpsEl.innerText = `${currentFps} FPS`;
+      }
+
       const canvas = canvasRef.current;
       const ctx = canvas.getContext('2d');
       
@@ -608,13 +669,33 @@ export default function App() {
       ctx.save();
       ctx.translate(-cameraX, -cameraY);
 
-      // 3. Dibujar mapa usando el canvas pre-renderizado (BOOST DE FPS MASIVO)
-      if (mapCanvas) {
-        ctx.drawImage(
-          mapCanvas,
-          cameraX, cameraY, canvas.width, canvas.height, // fuente: recorte visible del mapa
-          cameraX, cameraY, canvas.width, canvas.height  // destino: mismo lugar en pantalla
-        );
+      // 3. Dibujar mapa por chunks con Viewport Culling (solo chunks visibles)
+      // Solicitar chunks si el jugador cambió de chunk
+      if (myId && serverWorld.players[myId]) {
+        const p = serverWorld.players[myId];
+        requestVisibleChunks(p.x, p.y);
+      }
+
+      // Calcular qué chunks están en pantalla
+      const viewLeft   = cameraX;
+      const viewTop    = cameraY;
+      const viewRight  = cameraX + canvas.width;
+      const viewBottom = cameraY + canvas.height;
+
+      const chunkStartX = Math.floor(viewLeft   / CHUNK_SIZE);
+      const chunkStartY = Math.floor(viewTop    / CHUNK_SIZE);
+      const chunkEndX   = Math.floor(viewRight  / CHUNK_SIZE);
+      const chunkEndY   = Math.floor(viewBottom / CHUNK_SIZE);
+
+      for (let cy = chunkStartY; cy <= chunkEndY; cy++) {
+        for (let cx = chunkStartX; cx <= chunkEndX; cx++) {
+          if (cx < 0 || cy < 0) continue;
+          const key = `${cx}_${cy}`;
+          const chunkCanvas = chunkCanvasCache.get(key);
+          if (chunkCanvas) {
+            ctx.drawImage(chunkCanvas, cx * CHUNK_SIZE, cy * CHUNK_SIZE);
+          }
+        }
       }
 
       // 2.5 Drops en el suelo (se dibujan primero, siempre debajo de todo)
@@ -624,13 +705,23 @@ export default function App() {
         ctx.font = '18px Arial';
         for (const did in serverWorld.droppedItems) {
           const drop = serverWorld.droppedItems[did];
-          let emoji = ITEM_EMOJIS[drop.item.slot] || '📦';
-          if (drop.item.slot === 'resource') {
+          let emoji;
+          const slot = drop.item.slot;
+          if (slot === 'gold') {
+            emoji = '🪙';
+          } else if (slot === 'resource') {
             if (drop.item.id === 'superior_essence') emoji = '💎';
             else if (drop.item.id === 'essence') emoji = '✨';
-            else if (drop.item.id === 'ore1') emoji = '🪨';
-            else if (drop.item.id === 'ore2') emoji = '🧊';
-          }
+            else if (drop.item.id === 'ore1') emoji = '🟡'; // mineral oro
+            else if (drop.item.id === 'ore2') emoji = '🔩'; // mineral hierro
+            else if (drop.item.id === 'wood') emoji = '🪵';
+            else emoji = '📦';
+          } else if (slot === 'weapon') emoji = '⚔️';
+          else if (slot === 'chestplate') emoji = '🛡️';
+          else if (slot === 'helmet') emoji = '🪖';
+          else if (slot === 'ring') emoji = '💍';
+          else if (slot === 'amulet') emoji = '📿';
+          else emoji = '📦';
           
           const timeDiff = Date.now() - (drop.spawnTime || Date.now());
           if (timeDiff < 0) continue;
@@ -651,13 +742,32 @@ export default function App() {
           ctx.save();
           ctx.translate(renderX, renderY + 6);
           ctx.scale(scale, scale);
-          if (drop.item.slot === 'resource' && (drop.item.id === 'ore1' || drop.item.id === 'ore2')) {
+          if ((slot === 'resource') && (drop.item.id === 'ore1' || drop.item.id === 'ore2')) {
             const img = drop.item.id === 'ore1' ? resourceImgs.pisogold : resourceImgs.pisohierro;
-            if (img && img.complete) {
-              ctx.drawImage(img, -18, -18, 36, 36);
+            if (img && img.complete && img.naturalWidth > 0) {
+              ctx.drawImage(img, -14, -14, 28, 28);
+            } else {
+              // fallback mientras carga
+              ctx.font = '18px Arial';
+              ctx.fillStyle = 'white';
+              ctx.fillText(drop.item.id === 'ore1' ? '🟡' : '🔩', 0, 0);
             }
           } else {
+            ctx.font = '18px Arial';
+            ctx.fillStyle = 'white';
             ctx.fillText(emoji, 0, 0);
+            if (drop.item.name && slot !== 'resource' && slot !== 'gold') {
+              ctx.font = 'bold 11px Arial';
+              const rColor = drop.item.rarityName === 'legendary' ? '#a855f7' :
+                             drop.item.rarityName === 'rare' ? '#facc15' :
+                             drop.item.rarityName === 'magic' ? '#3b82f6' : '#ffffff';
+              ctx.fillStyle = rColor;
+              ctx.shadowColor = rColor;
+              ctx.shadowBlur = 5;
+              ctx.fillText(drop.item.name, 0, -20);
+              ctx.shadowBlur = 0;
+              ctx.font = '18px Arial';
+            }
           }
           ctx.restore();
         }
@@ -681,26 +791,26 @@ export default function App() {
       const entities = [];
 
       // Cofres
-      if (serverWorld.chests) {
-        for (const cid in serverWorld.chests) {
-          const chest = serverWorld.chests[cid];
+      if (clientStaticEntities.chests) {
+        for (const cid in clientStaticEntities.chests) {
+          const chest = clientStaticEntities.chests[cid];
           entities.push({ type: 'chest', chest, sortY: chest.y + 12 });
         }
       }
 
       // Árboles
-      if (serverWorld.trees) {
-        for (const tid in serverWorld.trees) {
-          const tree = serverWorld.trees[tid];
+      if (clientStaticEntities.trees) {
+        for (const tid in clientStaticEntities.trees) {
+          const tree = clientStaticEntities.trees[tid];
           // sortY = base del tronco (fondo del hitbox)
           entities.push({ type: 'tree', tree, sortY: tree.y + 30 });
         }
       }
 
       // Obstáculos (piedras, cactus) se renderizan igual que los árboles
-      if (serverWorld.obstacles) {
-        for (const oid in serverWorld.obstacles) {
-          const obs = serverWorld.obstacles[oid];
+      if (clientStaticEntities.obstacles) {
+        for (const oid in clientStaticEntities.obstacles) {
+          const obs = clientStaticEntities.obstacles[oid];
           entities.push({ type: 'tree', tree: obs, sortY: obs.y + 30 });
         }
       }
@@ -782,7 +892,7 @@ export default function App() {
             ctx.drawImage(img, tree.x - size.w / 2 + offsetX, tree.y + 30 - size.h + offsetY, size.w, size.h);
           } else {
             ctx.font = '36px Arial';
-            ctx.fillText('🌲', tree.x + offsetX, tree.y + 8 + offsetY);
+            ctx.fillText('🪵', tree.x + offsetX, tree.y + 8 + offsetY);
           }
           // Hitbox tronco (centro en y + 22, acorde al servidor)
           const hbCY = tree.y + 22 + offsetY;
@@ -976,18 +1086,18 @@ export default function App() {
       ctx.restore(); // Restaurar translate de cámara
 
       // ─────────── MINIMAPA ───────────
-      if (worldMap && worldMap.length > 0) {
+      if (minimapData) {
         const MMAP_SIZE   = Math.min(canvas.width, canvas.height) < 500 ? 120 : 160;
-        const MMAP_ROWS   = worldMap.length;
-        const MMAP_COLS   = worldMap[0].length;
+        const MMAP_ROWS   = minimapData.rows;
+        const MMAP_COLS   = minimapData.cols;
+        const WORLD_W     = minimapData.worldWidth || (MMAP_COLS * 40);
+        const WORLD_H     = minimapData.worldHeight || (MMAP_ROWS * 40);
         const MMAP_MARGIN = 10;
         const mx = canvas.width  - MMAP_SIZE - MMAP_MARGIN;
         const my = canvas.height - MMAP_SIZE - MMAP_MARGIN;
-        const cellW = MMAP_SIZE / MMAP_COLS;
-        const cellH = MMAP_SIZE / MMAP_ROWS;
 
         // Fondo + borde
-        ctx.fillStyle   = 'rgba(0,0,0,0.65)';
+        ctx.fillStyle   = 'rgba(0,0,0,0.7)';
         ctx.strokeStyle = 'rgba(255,255,255,0.3)';
         ctx.lineWidth   = 1.5;
         ctx.beginPath();
@@ -995,23 +1105,21 @@ export default function App() {
         ctx.fill();
         ctx.stroke();
 
-        // Tiles
-        const TILE_COLORS = { 1:'#2d6a2d', 2:'#c8b560', 3:'#555566', 4:'#7c5c30', 5:'#3a3a4a', 6:'#1c3a1c' };
-        for (let r = 0; r < MMAP_ROWS; r++) {
-          for (let c = 0; c < MMAP_COLS; c++) {
-            const color = TILE_COLORS[worldMap[r][c]];
-            if (!color) continue;
-            ctx.fillStyle = color;
-            ctx.fillRect(mx + c * cellW, my + r * cellH, Math.max(1, cellW), Math.max(1, cellH));
-          }
+        // Fondo agua
+        ctx.fillStyle = '#0d2c4c';
+        ctx.fillRect(mx, my, MMAP_SIZE, MMAP_SIZE);
+
+        // Canvas estático de tiles (dibujado 1 vez al conectar)
+        if (minimapCanvas) {
+          ctx.drawImage(minimapCanvas, mx, my, MMAP_SIZE, MMAP_SIZE);
         }
 
         // Cofres (amarillo)
-        if (serverWorld.chests) {
-          for (const cid in serverWorld.chests) {
-            const ch = serverWorld.chests[cid];
-            const cx2 = mx + (ch.x / (MMAP_COLS * 40)) * MMAP_SIZE;
-            const cy2 = my + (ch.y / (MMAP_ROWS * 40)) * MMAP_SIZE;
+        if (clientStaticEntities.chests) {
+          for (const cid in clientStaticEntities.chests) {
+            const ch = clientStaticEntities.chests[cid];
+            const cx2 = mx + (ch.x / WORLD_W) * MMAP_SIZE;
+            const cy2 = my + (ch.y / WORLD_H) * MMAP_SIZE;
             ctx.fillStyle = '#ffd700';
             ctx.fillRect(cx2 - 2, cy2 - 2, 4, 4);
           }
@@ -1020,8 +1128,8 @@ export default function App() {
         // Mobs
         for (const mob of serverWorld.mobs || []) {
           if (!mob.alive) continue;
-          const cx2 = mx + (mob.x / (MMAP_COLS * 40)) * MMAP_SIZE;
-          const cy2 = my + (mob.y / (MMAP_ROWS * 40)) * MMAP_SIZE;
+          const cx2 = mx + (mob.x / WORLD_W) * MMAP_SIZE;
+          const cy2 = my + (mob.y / WORLD_H) * MMAP_SIZE;
           ctx.fillStyle = mob.type === 'ghost' ? '#c084fc' : mob.type === 'golem' ? '#ef4444' : '#22c55e';
           const dotSize = mob.type === 'golem' ? 4 : 3;
           ctx.fillRect(cx2 - dotSize/2, cy2 - dotSize/2, dotSize, dotSize);
@@ -1030,8 +1138,8 @@ export default function App() {
         // Jugadores
         for (const pid in serverWorld.players) {
           const p = serverWorld.players[pid];
-          const cx2 = mx + (p.x / (MMAP_COLS * 40)) * MMAP_SIZE;
-          const cy2 = my + (p.y / (MMAP_ROWS * 40)) * MMAP_SIZE;
+          const cx2 = mx + (p.x / WORLD_W) * MMAP_SIZE;
+          const cy2 = my + (p.y / WORLD_H) * MMAP_SIZE;
           const isMe = pid === myId;
           ctx.fillStyle = isMe ? '#ffffff' : (p.color || '#ff8844');
           ctx.beginPath();
@@ -1045,10 +1153,10 @@ export default function App() {
         }
 
         // Area de camara visible
-        const vx = mx + (cameraX / (MMAP_COLS * 40)) * MMAP_SIZE;
-        const vy = my + (cameraY / (MMAP_ROWS * 40)) * MMAP_SIZE;
-        const vw = (canvas.width  / (MMAP_COLS * 40)) * MMAP_SIZE;
-        const vh = (canvas.height / (MMAP_ROWS * 40)) * MMAP_SIZE;
+        const vx = mx + (cameraX / WORLD_W) * MMAP_SIZE;
+        const vy = my + (cameraY / WORLD_H) * MMAP_SIZE;
+        const vw = (canvas.width  / WORLD_W) * MMAP_SIZE;
+        const vh = (canvas.height / WORLD_H) * MMAP_SIZE;
         ctx.strokeStyle = 'rgba(255,255,255,0.5)';
         ctx.lineWidth = 1;
         ctx.strokeRect(vx, vy, vw, vh);
@@ -1142,8 +1250,12 @@ export default function App() {
     setShowInventory(false);
   };
 
+  const closeAll = () => {
+    setShowShop(false);
+    setShowInventory(false);
+  };
+
   const buyItem = (itemId, slot) => { socketRef.current?.emit('buyItem', { itemId, slot }); };
-  const RESOURCE_SELL_PRICES = { superior_essence: 300, essence: 50, ore1: 20, ore2: 15 };
   const sellItem = (slot) => { socketRef.current?.emit('sellItem', { slot }); };
 
   const expPercent = Math.min(100, (playerStats.exp / playerStats.expToNext) * 100);
@@ -1169,22 +1281,17 @@ export default function App() {
         key={slot} 
         className={`inv-slot-wrapper ${slotClass} ${isSelected ? 'is-selected' : ''}`}
         style={{ position: 'relative' }}
-        onMouseEnter={() => {
-          if (document.body.classList.contains('is-dragging-global')) return;
-          if (selectedSlot && selectedSlot !== slot) setSelectedSlot(null);
-        }}
       >
         <div 
           className={`inv-slot ${item ? 'has-item' : 'empty'} ${isSelected ? 'selected-slot' : ''}`}
           onClick={(e) => {
             e.stopPropagation();
-            if (selectedSlot) {
-              if (selectedSlot !== slot) {
-                socketRef.current?.emit('moveItem', { sourceSlot: selectedSlot, targetSlot: slot });
-              }
+            if (selectedSlot === slot) {
               setSelectedSlot(null);
             } else if (item) {
               setSelectedSlot(slot);
+            } else {
+              setSelectedSlot(null);
             }
           }}
           draggable={!!item}
@@ -1213,7 +1320,8 @@ export default function App() {
                     item.id === 'superior_essence' ? <span className="essence-glow" style={{color: '#a855f7', textShadow: '0 0 8px #a855f7'}}>💎</span> :
                   item.id === 'essence' ? <span className="essence-glow">✨</span> : 
                     item.id === 'ore1' ? <img src="/sprites/pisogold.png" style={{width: '32px', height: '32px', imageRendering: 'pixelated'}} /> : 
-                    item.id === 'ore2' ? <img src="/sprites/pisohierro.png" style={{width: '32px', height: '32px', imageRendering: 'pixelated'}} /> : '📦'
+                    item.id === 'ore2' ? <img src="/sprites/pisohierro.png" style={{width: '32px', height: '32px', imageRendering: 'pixelated'}} /> :
+                    item.id === 'wood' ? '🪵' : '📦'
                   ) : ITEM_EMOJIS[item.slot] || '📦'}
               </div>
               {item.amount > 1 && <div className="item-amount-badge">{item.amount}</div>}
@@ -1223,7 +1331,14 @@ export default function App() {
 
         {item && (
           <div className="inv-item-tooltip">
-            <div className="inv-item-name">{item.name}</div>
+            <div className={`inv-item-name rarity-${item.rarityName || 'normal'}`}>{item.name}</div>
+            
+            {item.rarityName && (
+              <div style={{fontSize: '10px', color: '#94a3b8', marginBottom: '6px', textTransform: 'uppercase'}}>
+                Rareza: {item.rarityName === 'normal' ? 'Normal' : item.rarityName === 'magic' ? 'Mágico' : item.rarityName === 'rare' ? 'Raro' : 'Legendario'}
+              </div>
+            )}
+            
             {item.stats && (
               <div className="inv-item-stats">
                 {Object.entries(item.stats).map(([k, v]) => (
@@ -1233,6 +1348,13 @@ export default function App() {
                 ))}
               </div>
             )}
+            
+            {item.description && (
+              <div className="item-desc" style={item.rarityName === 'legendary' ? { color: '#fbbf24', fontStyle: 'italic', textShadow: '0 0 6px rgba(251,191,36,0.4)' } : {}}>
+                "{item.description}"
+              </div>
+            )}
+            
           {(() => {
             const basePrice = item.price ?? RESOURCE_SELL_PRICES[item.id] ?? 0;
             const amount = item.amount || 1;
@@ -1427,6 +1549,7 @@ export default function App() {
       {/* ── TOP HUD ── */}
       <div className="hud-top">
         <div className="hud-left">
+          <div id="fps-counter" style={{ background: 'rgba(0,0,0,0.8)', padding: '4px 8px', borderRadius: '6px', color: '#4ade80', fontWeight: 'bold', fontSize: '14px', fontFamily: 'monospace', border: '1px solid #4ade80', marginRight: '12px', boxShadow: '0 0 8px rgba(74,222,128,0.4)', whiteSpace: 'nowrap' }}>60 FPS</div>
           <span className="hud-title">⚔️ IsleSurvivors</span>
           <span className="hud-status" style={{ color: isConnected ? '#4ade80' : '#ef4444' }}>
             {isConnected ? '🟢 Online' : '🔴 Offline'}
@@ -1519,7 +1642,7 @@ export default function App() {
                       const cls = 'shop-item' + (equipped ? ' equipped' : '') + (!canAfford ? ' cant-afford' : '');
                       return (
                         <div key={item.id + slot} className={cls}>
-                          <div className="shop-item-name">{item.name}</div>
+                          <div className={`shop-item-name rarity-${item.rarityName || 'normal'}`}>{item.name}</div>
                           <div className="shop-item-stats">
                             {Object.entries(item.stats).map(([k, v]) => (
                               <span key={k} className="stat-badge">
@@ -1613,7 +1736,20 @@ export default function App() {
           <div className="modal-box" onClick={(e) => { e.stopPropagation(); setSelectedSlot(null); }}>
             <div className="modal-header">
               <h2>🎒 Equipo Actual</h2>
-              <span className="gold-display">🪙 {playerStats.gold}</span>
+              <span className="gold-display">
+                🪙 {playerStats.gold}
+                {selectedSlot && inventory[selectedSlot] && (() => {
+                  const item = inventory[selectedSlot];
+                  const basePrice = item.price ?? RESOURCE_SELL_PRICES[item.id] ?? 0;
+                  const sellVal = Math.floor(basePrice * 0.5) * (item.amount || 1);
+                  if (sellVal <= 0) return null;
+                  return (
+                    <span style={{ color: '#4ade80', fontSize: '14px', marginLeft: '8px' }}>
+                      +{sellVal}g
+                    </span>
+                  );
+                })()}
+              </span>
               <button className="modal-close" onClick={() => setShowInventory(false)}>✕</button>
             </div>
             <div className="modal-body">
@@ -1672,7 +1808,23 @@ export default function App() {
                 </div>
 
                 <div className="inventory-right-panel">
-                  <h3 style={{ color: '#34d399', fontSize: '14px', marginTop: '14px', borderBottom: '1px solid rgba(52,211,153,0.3)', paddingBottom: '5px' }}>🎒 Mochila</h3>
+                  <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginTop: '14px', borderBottom: '1px solid rgba(52,211,153,0.3)', paddingBottom: '5px' }}>
+                    <h3 style={{ color: '#34d399', fontSize: '14px', margin: 0 }}>🎒 Mochila</h3>
+                    <button
+                      onClick={() => socketRef.current?.emit('sellAll')}
+                      style={{
+                        fontSize: '10px', fontWeight: 'bold', padding: '3px 8px',
+                        background: 'linear-gradient(135deg, rgba(52,211,153,0.15), rgba(52,211,153,0.05))',
+                        border: '1px solid rgba(52,211,153,0.5)', borderRadius: '6px',
+                        color: '#34d399', cursor: 'pointer', transition: 'all 0.2s',
+                        letterSpacing: '0.3px',
+                      }}
+                      onMouseEnter={e => { e.target.style.background = 'rgba(52,211,153,0.25)'; e.target.style.boxShadow = '0 0 8px rgba(52,211,153,0.3)'; }}
+                      onMouseLeave={e => { e.target.style.background = 'linear-gradient(135deg, rgba(52,211,153,0.15), rgba(52,211,153,0.05))'; e.target.style.boxShadow = 'none'; }}
+                    >
+                      💰 Vender todo
+                    </button>
+                  </div>
                   <div className="backpack-grid">
                     {Array.from({length: 20}).map((_, i) => renderSlot(`inv${i}`, `${i+1}`))}
                   </div>
@@ -1680,13 +1832,31 @@ export default function App() {
 
                 <div className="inventory-crafting-panel">
                   <h3 style={{ color: '#fbbf24', fontSize: '14px', marginTop: '14px', borderBottom: '1px solid rgba(251,191,36,0.3)', paddingBottom: '5px', textAlign: 'center' }}>🛠️ Crafting</h3>
-                  <div className="crafting-grid">
-                    {Array.from({length: 4}).map((_, i) => renderSlot(`craft${i}`, `C${i+1}`))}
+
+                  <div style={{ display: 'flex', alignItems: 'flex-start', gap: '6px' }}>
+                    <div className="crafting-grid">
+                      {Array.from({length: 4}).map((_, i) => renderSlot(`craft${i}`, `C${i+1}`))}
+                    </div>
+
+                    <button
+                      className={`craft-btn ${isCrafting ? 'crafting' : ''}`}
+                      disabled={isCrafting}
+                      onClick={() => {
+                        setIsCrafting(true);
+                        setCraftResultItem(null);
+                        socketRef.current?.emit('craftRequest');
+                        setTimeout(() => setIsCrafting(false), 2000);
+                      }}
+                    >
+                      ⚒️ CRAFT
+                    </button>
                   </div>
+
+
 
                   {/* Sell drop-zone */}
                   <div
-                    className="sell-drop-zone"
+                    className={`sell-drop-zone${(selectedSlot && inventory[selectedSlot]) ? ' sell-ready' : ''}`}
                     onDragOver={(e) => { e.preventDefault(); e.currentTarget.classList.add('sell-drag-over'); }}
                     onDragLeave={(e) => { e.currentTarget.classList.remove('sell-drag-over'); }}
                     onDrop={(e) => {
@@ -1695,6 +1865,7 @@ export default function App() {
                       const source = e.dataTransfer.getData('text/plain');
                       if (source && inventory[source]) {
                         sellItem(source);
+                        setSelectedSlot(null);
                       }
                     }}
                     onClick={() => {
@@ -1705,12 +1876,7 @@ export default function App() {
                     }}
                   >
                     <span style={{ fontSize: '20px' }}>🪙</span>
-                    <span style={{ fontSize: '10px', color: '#fbbf24', marginTop: '2px' }}>Vender</span>
-                    {selectedSlot && inventory[selectedSlot] && (
-                      <span style={{ fontSize: '9px', color: '#a3e635' }}>
-                        +{Math.floor((inventory[selectedSlot].price || 0) * 0.5)}g
-                      </span>
-                    )}
+                    <span style={{ fontSize: '10px', color: (selectedSlot && inventory[selectedSlot]) ? '#fbbf24' : '#888', marginTop: '2px' }}>Vender</span>
                   </div>
                 </div>
               </div>
