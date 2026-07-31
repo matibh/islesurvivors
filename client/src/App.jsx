@@ -1,6 +1,25 @@
 import { useEffect, useRef, useState } from 'react';
 import { io } from 'socket.io-client';
 
+// --- SPRITE CACHING (Fase 2) ---
+// Pre-renderizamos emojis en canvas ocultos para evitar la asfixiante rasterización de fuentes en cada frame.
+const emojiCache = {};
+function getEmojiSprite(emoji, size = 18) {
+  if (emojiCache[emoji]) return emojiCache[emoji];
+  const cvs = document.createElement('canvas');
+  cvs.width = size * 2;
+  cvs.height = size * 2;
+  const c = cvs.getContext('2d');
+  c.font = `${size}px Arial`;
+  c.textAlign = 'center';
+  c.textBaseline = 'middle';
+  c.fillStyle = 'white';
+  // Dibujamos en el centro exacto del canvas offscreen
+  c.fillText(emoji, size, size);
+  emojiCache[emoji] = cvs;
+  return cvs;
+}
+
 const SLOT_LABELS = {
   weapon: '⚔️ Arma',
   helmet: '⛑️ Casco',
@@ -179,6 +198,25 @@ export default function App() {
     let myId = null;
     let serverWorld = { players: {}, mobs: [] };
     let clientStaticEntities = { trees: {}, obstacles: {}, chests: {} };
+
+    // --- CLIENT PROFILER ---
+    const clientProfiler = {
+      renderFrame: { sum: 0, count: 0, max: 0 },
+      renderMap: { sum: 0, count: 0, max: 0 },
+      renderDrops: { sum: 0, count: 0, max: 0 },
+      renderEntities: { sum: 0, count: 0, max: 0 },
+      renderParticles: { sum: 0, count: 0, max: 0 },
+      processWorld: { sum: 0, count: 0, max: 0 },
+      processChunk: { sum: 0, count: 0, max: 0 }
+    };
+    function profileBlock(name, startTime) {
+      const t = performance.now() - startTime;
+      const stat = clientProfiler[name];
+      stat.sum += t;
+      stat.count++;
+      if (t > stat.max) stat.max = t;
+    }
+
     let renderPlayers = {};
     let inputs = { x: 0, y: 0 };
     let lastInputs = { x: 0, y: 0 };
@@ -300,19 +338,16 @@ export default function App() {
       buildMinimapCanvas();
     });
 
+    const chunkRenderQueue = [];
     // chunkData: el servidor nos manda los tiles de los chunks solicitados
     socket.on('chunkData', (chunks) => {
       for (const chunk of chunks) {
-        const key = `${chunk.cx}_${chunk.cy}`;
-        renderChunkToCanvas(chunk);
-        loadedChunkKeys.add(key);
+        chunkRenderQueue.push(chunk);
         
         // Agregar entidades estáticas a la memoria local (Phase 2)
         if (chunk.trees) Object.assign(clientStaticEntities.trees, chunk.trees);
         if (chunk.obstacles) Object.assign(clientStaticEntities.obstacles, chunk.obstacles);
         if (chunk.chests) Object.assign(clientStaticEntities.chests, chunk.chests);
-
-        console.log(`Chunk recibido ${chunk.cx},${chunk.cy} - árboles: ${chunk.trees ? Object.keys(chunk.trees).length : 0} - obstáculos: ${chunk.obstacles ? Object.keys(chunk.obstacles).length : 0}`);
       }
     });
 
@@ -429,7 +464,13 @@ export default function App() {
     });
 
     socket.on('world', (world) => {
-      serverWorld = world;
+      const t0 = performance.now();
+      serverWorld.players = world.players;
+      serverWorld.mobs = world.mobs;
+      serverWorld.droppedItems = world.droppedItems;
+      serverWorld.projectiles = world.projectiles || [];
+      serverWorld.floatingTexts = world.floatingTexts || [];
+      
       if (myId && world.players[myId]) {
         const me = world.players[myId];
         setPlayerStats(prev => {
@@ -458,6 +499,7 @@ export default function App() {
           return next;
         });
       }
+      profileBlock('processWorld', t0);
     });
 
     socket.on('inventoryUpdate', ({ equipment, gold }) => {
@@ -627,6 +669,17 @@ export default function App() {
 
     let animationFrameId;
     const render = () => {
+      const frameStart = performance.now();
+
+      // Procesar 1 solo chunk por frame (Time Slicing)
+      if (chunkRenderQueue.length > 0) {
+        const t0 = performance.now();
+        const chunk = chunkRenderQueue.shift();
+        renderChunkToCanvas(chunk);
+        loadedChunkKeys.add(`${chunk.cx}_${chunk.cy}`);
+        profileBlock('processChunk', t0);
+      }
+
       if (!canvasRef.current) return;
       
       // Calculate FPS
@@ -643,6 +696,7 @@ export default function App() {
       const canvas = canvasRef.current;
       const ctx = canvas.getContext('2d');
       
+      const tMap = performance.now();
       // Limpiar con agua profunda
       ctx.fillStyle = '#0d2c4c';
       ctx.fillRect(0, 0, canvas.width, canvas.height);
@@ -697,7 +751,9 @@ export default function App() {
           }
         }
       }
+      profileBlock('renderMap', tMap);
 
+      const tDrops = performance.now();
       // 2.5 Drops en el suelo (se dibujan primero, siempre debajo de todo)
       ctx.textAlign = 'center';
 
@@ -748,14 +804,11 @@ export default function App() {
               ctx.drawImage(img, -14, -14, 28, 28);
             } else {
               // fallback mientras carga
-              ctx.font = '18px Arial';
-              ctx.fillStyle = 'white';
-              ctx.fillText(drop.item.id === 'ore1' ? '🟡' : '🔩', 0, 0);
+              const oreEmoji = drop.item.id === 'ore1' ? '🟡' : '🔩';
+              ctx.drawImage(getEmojiSprite(oreEmoji, 18), -18, -18);
             }
           } else {
-            ctx.font = '18px Arial';
-            ctx.fillStyle = 'white';
-            ctx.fillText(emoji, 0, 0);
+            ctx.drawImage(getEmojiSprite(emoji, 18), -18, -18);
             if (drop.item.name && slot !== 'resource' && slot !== 'gold') {
               ctx.font = 'bold 11px Arial';
               const rColor = drop.item.rarityName === 'legendary' ? '#a855f7' :
@@ -772,6 +825,7 @@ export default function App() {
           ctx.restore();
         }
       }
+      profileBlock('renderDrops', tDrops);
 
       if (isPointerDown && canvasRef.current && myId && serverWorld.players[myId]) {
         let cx = serverWorld.players[myId].x - canvasRef.current.width / 2;
@@ -783,10 +837,16 @@ export default function App() {
       // Cleanup disconnected players
       for (const id in renderPlayers) { if (!serverWorld.players[id]) delete renderPlayers[id]; }
 
+      const tEnt = performance.now();
       // --- Y-Sort: Dibujar todo ordenado de arriba a abajo (profundidad) ---
       const TREE_RENDER_SIZE = 60;
       const TREE_HB_HW = 12;
       const TREE_HB_HH = 7;
+
+      const isVisible = (x, y, margin = 80) => {
+        return x >= viewLeft - margin && x <= viewRight + margin &&
+               y >= viewTop - margin && y <= viewBottom + margin;
+      };
 
       const entities = [];
 
@@ -794,6 +854,7 @@ export default function App() {
       if (clientStaticEntities.chests) {
         for (const cid in clientStaticEntities.chests) {
           const chest = clientStaticEntities.chests[cid];
+          if (!isVisible(chest.x, chest.y)) continue;
           entities.push({ type: 'chest', chest, sortY: chest.y + 12 });
         }
       }
@@ -802,6 +863,7 @@ export default function App() {
       if (clientStaticEntities.trees) {
         for (const tid in clientStaticEntities.trees) {
           const tree = clientStaticEntities.trees[tid];
+          if (!isVisible(tree.x, tree.y, 60)) continue;
           // sortY = base del tronco (fondo del hitbox)
           entities.push({ type: 'tree', tree, sortY: tree.y + 30 });
         }
@@ -811,6 +873,7 @@ export default function App() {
       if (clientStaticEntities.obstacles) {
         for (const oid in clientStaticEntities.obstacles) {
           const obs = clientStaticEntities.obstacles[oid];
+          if (!isVisible(obs.x, obs.y, 60)) continue;
           entities.push({ type: 'tree', tree: obs, sortY: obs.y + 30 });
         }
       }
@@ -1170,6 +1233,7 @@ export default function App() {
       // ────────────────────────────────
 
       // Floating Texts
+      const tPart = performance.now();
       for (let i = floatingTextsRef.current.length - 1; i >= 0; i--) {
         const ft = floatingTextsRef.current[i];
         ft.life -= 0.015;
@@ -1193,6 +1257,7 @@ export default function App() {
         ctx.fillText(ft.text, sx, sy);
       }
       ctx.globalAlpha = 1.0;
+      profileBlock('renderParticles', tPart);
 
       // Death overlay
       if (Date.now() < deadUntil) {
@@ -1211,14 +1276,38 @@ export default function App() {
         ctx.fillText('Reapareciendo en ' + remaining + 's...', canvasRef.current.width / 2, canvasRef.current.height / 2 + 35);
       }
 
+      profileBlock('renderFrame', frameStart);
       animationFrameId = requestAnimationFrame(render);
     };
     render();
+
+    // Telemetry Emit Interval
+    const telemetryInterval = setInterval(() => {
+      const stats = {};
+      let hasData = false;
+      for (const k in clientProfiler) {
+        if (clientProfiler[k].count > 0) {
+          hasData = true;
+          stats[k] = {
+             avg: (clientProfiler[k].sum / clientProfiler[k].count).toFixed(2) + 'ms',
+             max: clientProfiler[k].max.toFixed(2) + 'ms'
+          };
+          // Reset
+          clientProfiler[k].sum = 0;
+          clientProfiler[k].count = 0;
+          clientProfiler[k].max = 0;
+        }
+      }
+      if (hasData && socket) {
+        socket.emit('clientMetrics', stats);
+      }
+    }, 5000);
 
     return () => {
       socket.disconnect();
       clearInterval(pingInterval);
       clearInterval(listInterval);
+      clearInterval(telemetryInterval);
       window.removeEventListener('keydown', onKeyDown);
       window.removeEventListener('keyup', onKeyUp);
       window.removeEventListener('resize', resizeCanvas);

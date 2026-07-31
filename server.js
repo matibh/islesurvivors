@@ -714,11 +714,16 @@ function isWalkableRect(x, y, w, h) {
 function isNotBlockedByObjects(cx, cy) {
   const TREE_HB_HW = 12;
   const TREE_HB_HH = 7;
-  for (const tid in state.trees) {
-    const t = state.trees[tid];
-    const hbCY = t.y + 22;
-    if (Math.abs(cx - t.x) < TREE_HB_HW + 10 && Math.abs(cy - hbCY) < TREE_HB_HH + 10) return false;
+  
+  // O(1) Búsqueda en el Spatial Hash Grid
+  const nearby = staticGrid.queryRadius(cx, cy, 30);
+  for (const ent of nearby) {
+    if (ent.id.startsWith('tree_') || ent.id.startsWith('obs_')) {
+      const hbCY = ent.y + 22;
+      if (Math.abs(cx - ent.x) < TREE_HB_HW + 10 && Math.abs(cy - hbCY) < TREE_HB_HH + 10) return false;
+    }
   }
+
   for (const cid in state.chests) {
     const c = state.chests[cid];
     if (Math.abs(cx - c.x) < 14 && Math.abs(cy - c.y) < 14) return false;
@@ -731,23 +736,21 @@ function isGolemClear(x, y) {
   if (!isWalkableRect(x, y, MOB_WIDTH, MOB_HEIGHT)) return false;
   const cx = x + MOB_WIDTH / 2;
   const cy = y + MOB_HEIGHT / 2;
-  // Árboles
-  for (const tid in state.trees) {
-    const t = state.trees[tid];
-    const hbCY = t.y + 22;
-    if (Math.abs(cx - t.x) < 18 && Math.abs(cy - hbCY) < 16) return false;
+  
+  const nearby = staticGrid.queryRadius(cx, cy, 30);
+  for (const ent of nearby) {
+    if (ent.id.startsWith('tree_') || ent.id.startsWith('obs_')) {
+      const hbCY = ent.y + 22;
+      if (Math.abs(cx - ent.x) < 18 && Math.abs(cy - hbCY) < 16) return false;
+    }
   }
+
   // Cofres
   for (const cid in state.chests) {
     const c = state.chests[cid];
     if (Math.abs(cx - c.x) < 18 && Math.abs(cy - c.y) < 18) return false;
   }
-  // Obstáculos
-  for (const oid in state.obstacles) {
-    const o = state.obstacles[oid];
-    const hbCY = o.y + 22;
-    if (Math.abs(cx - o.x) < 18 && Math.abs(cy - hbCY) < 16) return false;
-  }
+  
   return true;
 }
 
@@ -1818,6 +1821,12 @@ io.on('connection', async (socket) => {
     syncInventory(socket.id);
 
     socket.emit('craftResult', { success: true, item: newItem });
+  });
+
+  socket.on('clientMetrics', (data) => {
+    console.log(`\n[CLIENT PROFILER - ${socket.id}]`);
+    console.log(data);
+    console.log("=========================================\n");
   });
 
   socket.on('input', (inputs) => {
