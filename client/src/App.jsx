@@ -1360,6 +1360,11 @@ export default function App() {
     }, 5000);
 
     return () => {
+      // CRÍTICO: remover todos los listeners ANTES de desconectar.
+      // socket.disconnect() NO limpia listeners en Socket.IO.
+      // Sin esto, cada re-ejecución del useEffect acumula handlers duplicados
+      // (pong, world, etc.), lo que causa el falso "300-500ms" en el indicador MS.
+      socket.removeAllListeners();
       socket.disconnect();
       clearInterval(pingInterval);
       clearInterval(listInterval);
