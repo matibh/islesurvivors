@@ -224,6 +224,9 @@ export default function App() {
 
     let myId = null;
     let serverWorld = { players: {}, mobs: [] };
+    // Mapa local de timestamps de aparición de drops (keyed by drop.id).
+    // Desacopla la animación visual del reloj del servidor (evita clock drift).
+    const dropLocalSpawnTimes = new Map();
     const clientStaticEntities = clientStaticEntitiesRef.current;
 
     // --- CLIENT PROFILER ---
@@ -833,9 +836,13 @@ export default function App() {
           else if (slot === 'amulet') emoji = '📿';
           else emoji = '📦';
           
-          const timeDiff = Date.now() - (drop.spawnTime || Date.now());
-          if (timeDiff < 0) continue;
-          const age = timeDiff;
+          // Usar timestamp LOCAL del cliente para evitar clock drift con el VPS.
+          // La primera vez que vemos este drop ID, guardamos Date.now() del cliente.
+          if (!dropLocalSpawnTimes.has(did)) {
+            dropLocalSpawnTimes.set(did, Date.now());
+          }
+          const localSpawnTime = dropLocalSpawnTimes.get(did);
+          const age = Date.now() - localSpawnTime; // siempre >= 0, sin riesgo de skip
           let renderX = drop.x;
           let renderY = drop.y;
           let scale = 1;
