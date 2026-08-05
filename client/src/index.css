@@ -736,7 +736,25 @@ canvas {
 .inv-slot:hover { border-color: rgba(255,255,255,0.3); background: rgba(255,255,255,0.05); }
 .inv-slot.selected-slot { border-color: #34d399; box-shadow: 0 0 10px rgba(52,211,153,0.3); }
 .inv-slot.dragging-slot { opacity: 0.5; border-style: dashed; }
-.inv-slot.has-item { border-color: rgba(167,139,250,0.3); }
+.inv-slot.has-item.rarity-normal { 
+  border: 2px solid rgba(255,255,255,0.4); 
+  box-shadow: inset 0 0 8px rgba(255,255,255,0.1); 
+}
+.inv-slot.has-item.rarity-magic { 
+  border: 2px solid rgba(96,165,250,0.8); 
+  box-shadow: 0 0 8px rgba(96,165,250,0.4), inset 0 0 12px rgba(96,165,250,0.3);
+  background: linear-gradient(135deg, rgba(96,165,250,0.15) 0%, rgba(20,20,30,0.9) 100%);
+}
+.inv-slot.has-item.rarity-rare { 
+  border: 2px solid rgba(192,132,252,0.9); 
+  box-shadow: 0 0 12px rgba(192,132,252,0.5), inset 0 0 15px rgba(192,132,252,0.4);
+  background: linear-gradient(135deg, rgba(192,132,252,0.2) 0%, rgba(20,20,30,0.9) 100%);
+}
+.inv-slot.has-item.rarity-legendary { 
+  border: 2px solid rgba(251,191,36,1); 
+  box-shadow: 0 0 15px rgba(251,191,36,0.6), inset 0 0 20px rgba(251,191,36,0.5);
+  background: linear-gradient(135deg, rgba(251,191,36,0.25) 0%, rgba(20,20,30,0.9) 100%);
+}
 
 .inv-slot-label { position: absolute; top: 4px; left: 4px; font-size: 10px; color: #888; pointer-events: none; }
 .inv-item-icon { font-size: 24px; filter: drop-shadow(0 2px 4px rgba(0,0,0,0.5)); user-select: none; pointer-events: none; -webkit-user-drag: none; }

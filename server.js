@@ -56,6 +56,7 @@ const PLAYER_SIZE = 14;          // Hitbox físico real (colisión con paredes)
 const PLAYER_ATTRACT_SIZE = 26;   // Hitbox imán (zona blanda de proximidad)
 const PLAYER_SPEED = 5.5;
 const KNOCKBACK_FORCE = 33;
+const STATIC_KNOCKBACK_FORCE = 25; // Knockback más suave para objetos inanimados
 const RESPAWN_TIME = 3000;
 
 const state = {
@@ -129,7 +130,8 @@ class SpatialHashGrid {
     }
   }
 }
-const spatialGrid = new SpatialHashGrid();
+const playerGrid = new SpatialHashGrid(300); // Celdas grandes para búsqueda de jugador (1500px radius max)
+const mobGrid = new SpatialHashGrid(100); // Celdas pequeñas para colisiones (MOB_WIDTH=32)
 const staticGrid = new SpatialHashGrid(); // Para árboles y obstáculos (no se limpia cada tick)
 
 // --- GAME LOOP PROFILER ---
@@ -732,7 +734,7 @@ function isNotBlockedByObjects(cx, cy) {
 }
 
 // Chequeo completo para el golem: tiles + objetos del juego (árboles, cofres, obstáculos)
-function isGolemClear(x, y) {
+function isMobClear(x, y) {
   if (!isWalkableRect(x, y, MOB_WIDTH, MOB_HEIGHT)) return false;
   const cx = x + MOB_WIDTH / 2;
   const cy = y + MOB_HEIGHT / 2;
@@ -762,19 +764,27 @@ function getValidSpawnPoint(forPlayer = false) {
     r = Math.floor(Math.random() * ROWS);
     c = Math.floor(Math.random() * COLS);
     const tile = worldMap[r][c];
+    
+    let validTile = false;
     // Para jugadores: solo pasto o arena (nunca dentro de una casa)
     // Para mobs: pasto, arena o piso de cabaña
     if (forPlayer) {
-      if (tile === 1 || tile === 2) {
-        return { x: c * TILE_SIZE + TILE_SIZE / 2, y: r * TILE_SIZE + TILE_SIZE / 2 };
-      }
+      if (tile === 1 || tile === 2) validTile = true;
     } else {
-      if (tile === 1 || tile === 2 || tile === 6) {
-        return { x: c * TILE_SIZE + TILE_SIZE / 2, y: r * TILE_SIZE + TILE_SIZE / 2 };
+      if (tile === 1 || tile === 2 || tile === 6) validTile = true;
+    }
+    
+    if (validTile) {
+      const sx = c * TILE_SIZE + TILE_SIZE / 2;
+      const sy = r * TILE_SIZE + TILE_SIZE / 2;
+      // Verificar colisiones con estáticos
+      if (isMobClear(sx, sy)) {
+        return { x: sx, y: sy };
       }
     }
-    if (attempts > 10000) {
-      // Fallback al centro del mapa
+    
+    if (attempts > 1000) {
+      // Fallback al centro del mapa si falla catastróficamente
       return { x: WORLD_WIDTH / 2, y: WORLD_HEIGHT / 2 };
     }
   }
@@ -1196,7 +1206,8 @@ function spawnPlayer(socketId, initialScore = 0, keepRPG = null) {
     };
   }
 
-  const spawn = getValidSpawnPoint(true);
+  // Si viene una posicion forzada del bootstrap la usamos, sino buscamos una valida
+  const spawn = keepRPG?.forceSpawn || getValidSpawnPoint(true);
   const newPlayer = {
     id: socketId,
     characterId: keepRPG?.characterId || null,
@@ -1395,22 +1406,20 @@ io.on('connection', async (socket) => {
   const token       = socket.handshake.auth?.token;
   const characterId = socket.handshake.auth?.characterId;
 
-  if (token && characterId) {
-    // Autenticar
-    const { data: userData, error: authErr } = await supabase.auth.getUser(token);
+  // Helper para buscar datos en BD y formatear stats sin spawnear (World Bootstrap Phase 2)
+  async function fetchCharacterRPG(tok, charId) {
+    const { data: userData, error: authErr } = await supabase.auth.getUser(tok);
     if (!authErr && userData.user) {
-      // Cargar personaje de DB
       const { data: charData, error: charErr } = await supabase
         .from('characters')
         .select('*')
-        .eq('id', characterId)
+        .eq('id', charId)
         .eq('user_id', userData.user.id)
         .single();
 
-      console.log('Socket connect char fetch:', { characterId, userId: userData.user.id, charData, charErr });
+      console.log('Socket connect char fetch:', { charId, userId: userData.user.id, charData, charErr });
 
       if (charData) {
-        // Spawn con datos de DB
         const keepRPG = {
           level:     charData.level,
           exp:       charData.exp,
@@ -1424,7 +1433,7 @@ io.on('connection', async (socket) => {
             critChance: charData.base_crit_chance || 0.05,
             critDamage: charData.base_crit_damage || 1.5
           },
-          equipment: { 
+          equipment: {
             weapon: null, helmet: null, chestplate: null, amulet: null, ring1: null, ring2: null,
             ...Object.fromEntries(Array.from({ length: 20 }, (_, i) => [`inv${i}`, null])),
             ...Object.fromEntries(Array.from({ length: 4 }, (_, i) => [`craft${i}`, null])),
@@ -1436,20 +1445,72 @@ io.on('connection', async (socket) => {
           charClass: charData.char_class || 'Guerrero',
           characterId: charData.id,
         };
-        socket.emit('initMap', generateMinimapData());
-        spawnPlayer(socket.id, 0, keepRPG);
-        socket.emit('yourId', socket.id);
-        syncInventory(socket.id);
+        
+        return { success: true, keepRPG };
       } else {
-        socket.emit('authError', 'Personaje no encontrado');
-        socket.disconnect();
-        return;
+        return { success: false, error: 'Personaje no encontrado' };
       }
     } else {
-      socket.emit('authError', 'Token inválido');
-      socket.disconnect();
-      return;
+      return { success: false, error: 'Token inválido' };
     }
+  }
+
+  // Funcion central de spawn (compartida por conexion normal y joinWithCharacter)
+  async function doSpawnWithCharacter(tok, charId) {
+    const res = await fetchCharacterRPG(tok, charId);
+    if (res.success) {
+      // Usar spawn pre-calculado del bootstrap o generar uno nuevo si es conexión directa
+      const spawnPos = socket.bootstrapSpawn || getValidSpawnPoint(true);
+      
+      // Enviamos minimapa solo si no lo pre-enviamos en bootstrap (para conexion directa)
+      if (!socket.bootstrapSpawn) {
+        socket.emit('initMap', generateMinimapData());
+      }
+      
+      // Inyectamos la posicion forzada antes de llamar a spawnPlayer
+      // spawnPlayer actualmente llama a getValidSpawnPoint internamente,
+      // asi que le pasamos el spawn precalculado dentro de keepRPG
+      res.keepRPG.forceSpawn = spawnPos; 
+      spawnPlayer(socket.id, 0, res.keepRPG);
+      socket.emit('yourId', socket.id);
+      syncInventory(socket.id);
+      return true;
+    } else {
+      socket.emit('authError', res.error);
+      socket.disconnect();
+      return false;
+    }
+  }
+
+  if (token && characterId) {
+    // Flujo normal: conexion con characterId en el handshake
+    await doSpawnWithCharacter(token, characterId);
+  } else if (token && !characterId) {
+    // Flujo Bootstrap: socket pre-conectado sin characterId.
+    // El cliente enviará 'prepareWorld' y luego 'joinWithCharacter'.
+    console.log(`[Bootstrap] Socket ${socket.id} pre-conectado, esperando eventos...`);
+    
+    socket.on('prepareWorld', async ({ token: tok, characterId: charId }) => {
+      if (!tok || !charId) return;
+      
+      const res = await fetchCharacterRPG(tok, charId);
+      if (res.success) {
+        socket.bootstrapSpawn = getValidSpawnPoint(true);
+        socket.emit('worldPrepared', {
+          spawn: socket.bootstrapSpawn,
+          minimapData: generateMinimapData()
+        });
+        console.log(`[Bootstrap] prepareWorld listo para ${charId}`);
+      }
+    });
+
+    socket.on('joinWithCharacter', async ({ token: tok, characterId: charId }) => {
+      if (!tok || !charId) {
+        socket.emit('authError', 'Datos de personaje faltantes');
+        return;
+      }
+      await doSpawnWithCharacter(tok, charId);
+    });
   } else {
     // Modo invitado (sin login) — permite jugar sin cuenta
     socket.emit('initMap', generateMinimapData());
@@ -1897,14 +1958,16 @@ setInterval(() => {
 
   const playerIds = Object.keys(state.players);
 
-  // --- Poblar el Spatial Hash Grid al inicio de cada tick ---
-  spatialGrid.clear();
+  // --- Poblar los Spatial Hash Grids al inicio de cada tick ---
+  playerGrid.clear();
   for (const id of playerIds) {
     const p = state.players[id];
-    if (p) spatialGrid.insert({ type: 'player', id }, p.x, p.y);
+    if (p) playerGrid.insert(p, p.x, p.y); // Guardamos la ref directa del jugador
   }
+  
+  mobGrid.clear();
   for (const mob of state.mobs) {
-    if (mob.alive) spatialGrid.insert({ type: 'mob', mob }, mob.x, mob.y);
+    if (mob.alive) mobGrid.insert(mob, mob.x, mob.y); // Ref directa al mob
   }
 
   let phaseEnd = performance.now();
@@ -1984,8 +2047,8 @@ setInterval(() => {
         const ny = dy / dist;
         
         // Knockback en dirección exactamente opuesta a la colisión
-        const pushX = player.x + nx * KNOCKBACK_FORCE;
-        const pushY = player.y + ny * KNOCKBACK_FORCE;
+        const pushX = player.x + nx * STATIC_KNOCKBACK_FORCE;
+        const pushY = player.y + ny * STATIC_KNOCKBACK_FORCE;
         if (isWalkable(pushX, player.y, PLAYER_SIZE)) player.x = pushX;
         if (isWalkable(player.x, pushY, PLAYER_SIZE)) player.y = pushY;
         
@@ -2000,6 +2063,7 @@ setInterval(() => {
         chest.hp -= 1;
         
         if (chest.hp <= 0) {
+          io.emit('staticUpdate', { type: 'delete', category: 'chests', id: cid });
           delete state.chests[cid];
           
           const dropCount = 1 + Math.floor(Math.random() * 3);
@@ -2111,8 +2175,8 @@ setInterval(() => {
         const nx = dx / dist;
         const ny = dy / dist;
         
-        const pushX = player.x + nx * KNOCKBACK_FORCE;
-        const pushY = player.y + ny * KNOCKBACK_FORCE;
+        const pushX = player.x + nx * STATIC_KNOCKBACK_FORCE;
+        const pushY = player.y + ny * STATIC_KNOCKBACK_FORCE;
         if (isWalkable(pushX, player.y, PLAYER_SIZE)) player.x = pushX;
         if (isWalkable(player.x, pushY, PLAYER_SIZE)) player.y = pushY;
         
@@ -2178,8 +2242,8 @@ setInterval(() => {
         const dist = Math.sqrt(dx*dx + dy*dy) || 1;
         const nx = dx / dist;
         const ny = dy / dist;
-        const pushX = player.x + nx * KNOCKBACK_FORCE;
-        const pushY = player.y + ny * KNOCKBACK_FORCE;
+        const pushX = player.x + nx * STATIC_KNOCKBACK_FORCE;
+        const pushY = player.y + ny * STATIC_KNOCKBACK_FORCE;
         if (isWalkable(pushX, player.y, PLAYER_SIZE)) player.x = pushX;
         if (isWalkable(player.x, pushY, PLAYER_SIZE)) player.y = pushY;
 
@@ -2450,128 +2514,181 @@ setInterval(() => {
   mobFrameTick++;
   const shouldAdvanceFrame = (mobFrameTick % MOB_FRAME_TICKS === 0);
 
-  for (let mob of state.mobs) {
+  for (let i = 0; i < state.mobs.length; i++) {
+    const mob = state.mobs[i];
     if (!mob.alive) continue;
 
-    // Encontrar jugador más cercano
-    let closestPlayer = null;
-    let closestDist = Infinity;
-    for (const pid of playerIds) {
-      const p = state.players[pid];
-      if (!p) continue;
-      const dx = (p.x + PLAYER_SIZE / 2) - (mob.x + MOB_WIDTH / 2);
-      const dy = (p.y + PLAYER_SIZE / 2) - (mob.y + MOB_HEIGHT / 2);
-      const dist = Math.sqrt(dx * dx + dy * dy);
-      if (dist < closestDist) { closestDist = dist; closestPlayer = p; }
+    // === CEREBRO (Brain Update) - Staggering por Niveles de Simulación ===
+    let brainTick = false;
+    const lastDist = mob.lastDist !== undefined ? mob.lastDist : 0;
+    
+    if (lastDist > 1500) {
+       brainTick = (mobFrameTick + i) % 40 === 0;
+    } else if (lastDist > 500) {
+       brainTick = (mobFrameTick + i) % 20 === 0;
+    } else {
+       brainTick = (mobFrameTick + i) % 4 === 0;
     }
 
-    // Sleep State (Optimización de CPU): Si el jugador más cercano está a más de 1500px,
-    // el mob entra en estado de suspensión y no procesa IA ni Pathfinding.
-    if (closestDist > 1500) {
-      mob.state = 'sleep';
-      mob.targetPlayerId = null;
-      continue;
+    if (brainTick) {
+      // playerGrid reemplaza la búsqueda O(N) por todos los jugadores
+      const nearbyPlayers = playerGrid.queryRadius(mob.x + MOB_WIDTH/2, mob.y + MOB_HEIGHT/2, 1500);
+      let closestPlayer = null;
+      let closestDist = Infinity;
+      for (const p of nearbyPlayers) {
+        if (!p) continue;
+        const dx = (p.x + PLAYER_SIZE / 2) - (mob.x + MOB_WIDTH / 2);
+        const dy = (p.y + PLAYER_SIZE / 2) - (mob.y + MOB_HEIGHT / 2);
+        const dist = Math.sqrt(dx * dx + dy * dy);
+        if (dist < closestDist) { closestDist = dist; closestPlayer = p; }
+      }
+
+      if (closestPlayer) {
+        mob.lastDist = closestDist;
+        if (closestDist > 1500) {
+          mob.state = 'sleep';
+          mob.targetPlayerId = null;
+        } else if (closestDist < (mob.chaseRange || SLIME_CHASE_RANGE)) {
+          mob.state = 'chase';
+          mob.targetPlayerId = closestPlayer.id;
+        } else {
+          mob.state = 'idle';
+          mob.targetPlayerId = null;
+        }
+      } else {
+        mob.lastDist = Infinity;
+        mob.state = 'sleep';
+        mob.targetPlayerId = null;
+      }
     }
+
+    if (mob.state === 'sleep') continue;
 
     let moving = false;
-    const chaseRange = mob.chaseRange || SLIME_CHASE_RANGE;
+    const oldX = mob.x;
+    const oldY = mob.y;
 
-    if (closestPlayer && closestDist < chaseRange) {
-      // CHASE
-      mob.state = 'chase';
-      mob.targetPlayerId = closestPlayer.id;
-      const dx = (closestPlayer.x + PLAYER_SIZE / 2) - (mob.x + MOB_WIDTH / 2);
-      const dy = (closestPlayer.y + PLAYER_SIZE / 2) - (mob.y + MOB_HEIGHT / 2);
-      const dist = Math.sqrt(dx * dx + dy * dy);
-      if (dist > 1) {
-        const nx = dx / dist;
-        const ny = dy / dist;
+    // === MOTOR (Movement Update) ===
+    if (mob.state === 'chase' && mob.targetPlayerId) {
+      const p = state.players[mob.targetPlayerId];
+      if (p) {
+        const dx = (p.x + PLAYER_SIZE / 2) - (mob.x + MOB_WIDTH / 2);
+        const dy = (p.y + PLAYER_SIZE / 2) - (mob.y + MOB_HEIGHT / 2);
+        const dist = Math.sqrt(dx * dx + dy * dy);
+        
+        if (dist > 1) {
+          if (mob.path_recovery > 0) {
+             // Wall Sliding (Recuperación de atasco)
+             mob.path_recovery--;
+             const nx = mob.x + mob.recoveryDirX * mob.chaseSpeed;
+             const ny = mob.y + mob.recoveryDirY * mob.chaseSpeed;
+             if (isMobClear(nx, ny)) {
+               mob.x = nx;
+               mob.y = ny;
+               moving = true;
+               mob.direction = Math.abs(mob.recoveryDirX) > Math.abs(mob.recoveryDirY) 
+                 ? (mob.recoveryDirX > 0 ? 'right' : 'left') 
+                 : (mob.recoveryDirY > 0 ? 'down' : 'up');
+             } else {
+               mob.path_recovery = 0; // Chocó también en recovery, cancelar
+             }
+          } else {
+            // Steering normal
+            const nx = dx / dist;
+            const ny = dy / dist;
 
-        // === STEERING para todos los mobs: detecta objetos antes de tocarlos ===
-        if (mob.steerAngle === undefined) mob.steerAngle = 0;
-        if (mob.steerDir === undefined) mob.steerDir = 1;
+            if (mob.steerAngle === undefined) mob.steerAngle = 0;
+            if (mob.steerDir === undefined) mob.steerDir = 1;
 
-        const baseAngle = Math.atan2(ny, nx);
-        const testAngle = baseAngle + mob.steerAngle;
-        const steerNx = Math.cos(testAngle);
-        const steerNy = Math.sin(testAngle);
-        const nXPos = mob.x + steerNx * mob.chaseSpeed;
-        const nYPos = mob.y + steerNy * mob.chaseSpeed;
+            const baseAngle = Math.atan2(ny, nx);
+            const testAngle = baseAngle + mob.steerAngle;
+            const steerNx = Math.cos(testAngle);
+            const steerNy = Math.sin(testAngle);
+            const nXPos = mob.x + steerNx * mob.chaseSpeed;
+            const nYPos = mob.y + steerNy * mob.chaseSpeed;
 
-        const pathClear = isGolemClear(nXPos, nYPos);
+            const pathClear = isMobClear(nXPos, nYPos);
 
-        if (pathClear) {
-          mob.x = nXPos;
-          mob.y = nYPos;
-          mob.steerAngle *= 0.80;
-          if (Math.abs(mob.steerAngle) < 0.04) mob.steerAngle = 0;
-        } else {
-          mob.steerAngle += mob.steerDir * 0.20;
-          if (Math.abs(mob.steerAngle) > Math.PI) {
-            mob.steerDir *= -1;
-            mob.steerAngle = mob.steerDir * 0.15;
+            if (pathClear) {
+              mob.x = nXPos;
+              mob.y = nYPos;
+              mob.steerAngle *= 0.80;
+              if (Math.abs(mob.steerAngle) < 0.04) mob.steerAngle = 0;
+              mob.stuckFrames = 0;
+            } else {
+              mob.stuckFrames = (mob.stuckFrames || 0) + 1;
+              if (mob.stuckFrames > 20) {
+                 // Iniciar Wall Sliding (Fallback inteligente de pathfinding)
+                 mob.stuckFrames = 0;
+                 mob.path_recovery = 10 + Math.floor(Math.random() * 20); // 10 a 30 ticks
+                 const escapeAngle = baseAngle + (Math.random() > 0.5 ? Math.PI/2 : -Math.PI/2);
+                 mob.recoveryDirX = Math.cos(escapeAngle);
+                 mob.recoveryDirY = Math.sin(escapeAngle);
+              } else {
+                 mob.steerAngle += mob.steerDir * 0.20;
+                 if (Math.abs(mob.steerAngle) > Math.PI) {
+                   mob.steerDir *= -1;
+                   mob.steerAngle = mob.steerDir * 0.15;
+                 }
+                 const sa = baseAngle + mob.steerAngle;
+                 const sx = mob.x + Math.cos(sa) * mob.chaseSpeed;
+                 const sy = mob.y + Math.sin(sa) * mob.chaseSpeed;
+                 if (isMobClear(sx, sy)) { mob.x = sx; mob.y = sy; }
+                 else if (isMobClear(sx, mob.y)) { mob.x = sx; }
+                 else if (isMobClear(mob.x, sy)) { mob.y = sy; }
+               }
+            }
+            moving = true;
           }
-          const sa = baseAngle + mob.steerAngle;
-          const sx = mob.x + Math.cos(sa) * mob.chaseSpeed;
-          const sy = mob.y + Math.sin(sa) * mob.chaseSpeed;
-          if (isGolemClear(sx, sy)) { mob.x = sx; mob.y = sy; }
-          else if (isGolemClear(sx, mob.y)) { mob.x = sx; }
-          else if (isGolemClear(mob.x, sy)) { mob.y = sy; }
         }
-
-        moving = true;
-        // Dirección para sprite
-        if (Math.abs(dx) > Math.abs(dy)) {
-          mob.direction = dx > 0 ? 'right' : 'left';
-        } else {
-          mob.direction = dy > 0 ? 'down' : 'up';
-        }
+      } else {
+        mob.state = 'idle';
+        mob.targetPlayerId = null;
       }
     } else {
       // IDLE / WANDER
-      if (mob.state === 'chase') {
-        mob.moveTimer = 0; // Forzar nuevo wander inmediatamente para arreglar dirección
-      }
       mob.state = 'idle';
       mob.targetPlayerId = null;
       mob.moveTimer--;
       if (mob.moveTimer <= 0) {
-        const dirs = [[-1,0,'left'],[1,0,'right'],[0,-1,'up'],[0,1,'down']]; // Sin opción de quedarse quieto
+        const dirs = [[-1,0,'left'],[1,0,'right'],[0,-1,'up'],[0,1,'down']];
         const chosen = dirs[Math.floor(Math.random() * dirs.length)];
         mob.moveDirX = chosen[0];
         mob.moveDirY = chosen[1];
-        mob.direction = chosen[2];
         mob.moveTimer = 50 + Math.floor(Math.random() * 100);
       }
       if (mob.moveDirX !== 0 || mob.moveDirY !== 0) {
         const nXPos = mob.x + mob.moveDirX * mob.speed;
         const nYPos = mob.y + mob.moveDirY * mob.speed;
         
-        // Si choca contra la pared o un objeto al hacer wander, cambia de dirección
-        if (!isGolemClear(nXPos, nYPos)) {
+        if (!isMobClear(nXPos, nYPos)) {
           mob.moveTimer = 0;
           mob.stuckFrames = (mob.stuckFrames || 0) + 1;
-          // Anti-stuck: si lleva muchos frames bloqueado, teletransportar a zona segura
           if (mob.stuckFrames > 30) {
+            // Wall Sliding Recovery en lugar de teletransporte
             mob.stuckFrames = 0;
-            // Buscar posición libre alrededor
-            for (let attempt = 0; attempt < 12; attempt++) {
-              const ang = (attempt / 12) * Math.PI * 2;
-              const nx = mob.x + Math.cos(ang) * 60;
-              const ny = mob.y + Math.sin(ang) * 60;
-              if (isWalkableRect(nx, ny, MOB_WIDTH, MOB_HEIGHT)) {
-                mob.x = nx;
-                mob.y = ny;
-                mob.moveTimer = 0;
-                break;
-              }
-            }
+            mob.path_recovery = 15;
+            const escapeAngle = (Math.random() * Math.PI * 2);
+            mob.recoveryDirX = Math.cos(escapeAngle);
+            mob.recoveryDirY = Math.sin(escapeAngle);
           }
         } else {
           mob.stuckFrames = 0;
           mob.x = nXPos;
           mob.y = nYPos;
           moving = true;
+        }
+        
+        // Ejecutar wall sliding de Wander
+        if (mob.path_recovery > 0) {
+          mob.path_recovery--;
+          const rx = mob.x + mob.recoveryDirX * mob.speed;
+          const ry = mob.y + mob.recoveryDirY * mob.speed;
+          if (isMobClear(rx, ry)) {
+            mob.x = rx;
+            mob.y = ry;
+            moving = true;
+          }
         }
       }
     }
@@ -2580,14 +2697,29 @@ setInterval(() => {
     mob.x = Math.max(0, Math.min(WORLD_WIDTH - MOB_WIDTH, mob.x));
     mob.y = Math.max(0, Math.min(WORLD_HEIGHT - MOB_HEIGHT, mob.y));
 
-    // Todos los mobs usan steering, no push por objetos
+    // === DIRECCIÓN VISUAL Y ANIMACIÓN ===
+    // La dirección depende estrictamente del movimiento real físico que acaba de ocurrir
+    const realDx = mob.x - oldX;
+    const realDy = mob.y - oldY;
+    
+    // Solo actualizamos dirección si realmente se movió (evita jitter y permite mantener la última dirección)
+    if (Math.abs(realDx) > 0.01 || Math.abs(realDy) > 0.01) {
+       moving = true;
+       if (Math.abs(realDx) > Math.abs(realDy)) {
+         mob.direction = realDx > 0 ? 'right' : 'left';
+       } else {
+         mob.direction = realDy > 0 ? 'down' : 'up';
+       }
+    } else {
+       moving = false; // Bloqueado, no animar
+    }
 
     if (shouldAdvanceFrame) {
       if (moving) {
         mob.frame++;
         if (mob.frame > 3 || mob.frame < 1) mob.frame = 1;
       } else {
-        mob.frame = 0;
+        mob.frame = 0; // Animación Idle
       }
     }
 
@@ -2785,8 +2917,29 @@ setInterval(() => {
                 const newGolem = spawnGolem(mobId);
                 // Respawn at home zone if it had one
                 if (mob.homeZone) {
-                  newGolem.x = mob.homeZone.x;
-                  newGolem.y = mob.homeZone.y;
+                  let spawnX = null;
+                  let spawnY = null;
+                  for (let tries = 0; tries < 100; tries++) {
+                    const angle = Math.random() * Math.PI * 2;
+                    const dist = Math.random() * 80;
+                    const tx = mob.homeZone.x + Math.cos(angle) * dist;
+                    const ty = mob.homeZone.y + Math.sin(angle) * dist;
+                    if (isMobClear(tx, ty)) {
+                      spawnX = tx;
+                      spawnY = ty;
+                      break;
+                    }
+                  }
+                  
+                  // Si no se pudo en el homeZone tras 100 intentos, usar cualquier punto global
+                  if (spawnX === null) {
+                    const fallbackSpawn = getValidSpawnPoint();
+                    spawnX = fallbackSpawn.x;
+                    spawnY = fallbackSpawn.y;
+                  }
+                  
+                  newGolem.x = spawnX;
+                  newGolem.y = spawnY;
                   newGolem.homeZone = mob.homeZone;
                 }
                 state.mobs[idx] = newGolem;
@@ -2810,10 +2963,14 @@ setInterval(() => {
 
   // --- Fase 4: Colisiones entre Mobs ---
   for (let i = 0; i < state.mobs.length; i++) {
-    for (let j = i + 1; j < state.mobs.length; j++) {
-      const m1 = state.mobs[i];
-      const m2 = state.mobs[j];
-      if (!m1.alive || !m2.alive) continue;
+    const m1 = state.mobs[i];
+    if (!m1.alive || m1.state === 'sleep') continue;
+
+    // Buscar vecinos cercanos usando el Spatial Hash en lugar de iterar todos los mobs (O(1) vs O(N))
+    const neighbors = mobGrid.queryRadius(m1.x + MOB_WIDTH/2, m1.y + MOB_HEIGHT/2, Math.max(MOB_WIDTH, MOB_HEIGHT));
+    
+    for (const m2 of neighbors) {
+      if (!m2 || !m2.alive || m2.id <= m1.id) continue; // id <= m1.id evita aplicar doble fuerza
 
       const c1 = { x: m1.x + MOB_WIDTH / 2, y: m1.y + MOB_HEIGHT / 2 };
       const c2 = { x: m2.x + MOB_WIDTH / 2, y: m2.y + MOB_HEIGHT / 2 };

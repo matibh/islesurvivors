@@ -38,9 +38,22 @@ const RESOURCE_SELL_PRICES = { superior_essence: 300, essence: 50, ore1: 20, ore
 export default function App() {
   const canvasRef = useRef(null);
   const socketRef = useRef(null);
+  // Bootstrap Anticipado: assets y socket pre-cargados en pantalla de selección
+  const preloadedAssetsRef = useRef(null); // { slime: Image, ghost: Image, ... }
+  const preloadedSocketRef = useRef(null); // socket pre-conectado (sin join)
+  
+  // Cachés globales compartidos entre Bootstrap Phase y Playing Phase
+  const minimapDataRef = useRef(null);
+  const minimapCanvasRef = useRef(null);
+  const chunkCanvasCacheRef = useRef(new Map()); // 'cx_cy' -> canvas 1000x1000
+  const loadedChunkKeysRef = useRef(new Set()); // Chunks pedidos al servidor
+  const chunkRenderQueueRef = useRef([]); // Cola de chunks por dibujar
+  const clientStaticEntitiesRef = useRef({ trees: {}, obstacles: {}, chests: {} });
 
   // ─── Auth / game phase ───
   const [gamePhase, setGamePhase]     = useState('login'); // 'login' | 'characters' | 'playing'
+  const [bootstrapState, setBootstrapState] = useState('IDLE'); // 'IDLE' | 'PREPARING_WORLD' | 'READY'
+  const [assetsLoaded, setAssetsLoaded] = useState(false);
   const [authSession, setAuthSession] = useState(null);    // { token, username, userId }
   const [characters, setCharacters]   = useState([]);
   const [selectedChar, setSelectedChar] = useState(null);
@@ -187,17 +200,31 @@ export default function App() {
   useEffect(() => {
     if (gamePhase !== 'playing') return; // Solo conectar cuando se elige personaje
     const socketUrl = window.location.hostname === 'localhost' ? 'http://localhost:3000' : '/';
-    const socket = io(socketUrl, {
-      auth: selectedChar ? {
-        token: authSession?.token,
-        characterId: selectedChar.id,
-      } : {}
-    });
+
+    // Reutilizar socket pre-conectado del bootstrap, o crear uno nuevo si no existe
+    let socket;
+    if (preloadedSocketRef.current && preloadedSocketRef.current.connected) {
+      // Bootstrap exitoso: actualizamos el auth con el characterId elegido y reutilizamos
+      socket = preloadedSocketRef.current;
+      socket.auth = { token: authSession?.token, characterId: selectedChar?.id };
+      socket.emit('joinWithCharacter', { token: authSession?.token, characterId: selectedChar?.id });
+      console.log('[Bootstrap] Reutilizando socket pre-conectado ✓');
+    } else {
+      // Fallback: crear socket nuevo (bootstrap no completado a tiempo)
+      socket = io(socketUrl, {
+        auth: selectedChar ? {
+          token: authSession?.token,
+          characterId: selectedChar.id,
+        } : {}
+      });
+      console.log('[Bootstrap] Creando socket nuevo (bootstrap no listo).');
+    }
+    preloadedSocketRef.current = null; // Limpiar ref
     socketRef.current = socket;
 
     let myId = null;
     let serverWorld = { players: {}, mobs: [] };
-    let clientStaticEntities = { trees: {}, obstacles: {}, chests: {} };
+    const clientStaticEntities = clientStaticEntitiesRef.current;
 
     // --- CLIENT PROFILER ---
     const clientProfiler = {
@@ -230,100 +257,60 @@ export default function App() {
     // que se renderiza una sola vez y se descarta cuando el jugador se aleja.
     const TILE_SIZE = 40;
     const CHUNK_SIZE = 1000; // px por chunk (mismo que servidor)
-    let minimapData = null;        // Datos comprimidos del mapa completo (minimap)
-    let minimapCanvas = null;      // Canvas estático del minimapa (dibujado 1 vez)
-    const chunkCanvasCache = new Map(); // 'cx_cy' -> canvas 1000x1000
-    const loadedChunkKeys = new Set(); // Chunks que ya pedimos al servidor
+    const chunkCanvasCache = chunkCanvasCacheRef.current;
+    const loadedChunkKeys = loadedChunkKeysRef.current;
+    const chunkRenderQueue = chunkRenderQueueRef.current;
     let lastPlayerChunk = { cx: -1, cy: -1 }; // Último chunk donde estaba el jugador
     const CHUNK_LOAD_RADIUS = 2; // Cargar chunks en radio de 2 alrededor del jugador
 
-    // Load slime sprite
-    const slimeImg = new Image();
-    slimeImg.src = '/sprites/slime.png';
-    let slimeImgReady = false;
-    slimeImg.onload = () => { slimeImgReady = true; };
-
-    // Load ghost sprite
-    const ghostImg = new Image();
-    ghostImg.src = '/sprites/ghost.png';
-    let ghostImgReady = false;
-    ghostImg.onload = () => { ghostImgReady = true; };
-
-    // Load golem sprite
-    const golemImg = new Image();
-    golemImg.src = '/sprites/golem.png';
-    let golemImgReady = false;
-    golemImg.onload = () => { golemImgReady = true; };
-
-    // Load player sprite
-    const playerImg = new Image();
-    playerImg.src = '/sprites/ch003.png';
-    let playerImgReady = false;
-    playerImg.onload = () => { playerImgReady = true; };
-
-    // Load chest sprite
-    const chestImg = new Image();
-    chestImg.src = '/sprites/chest.png';
-    let chestImgReady = false;
-    chestImg.onload = () => { chestImgReady = true; };
-
-    // Load grass sprite
-    const grassImg = new Image();
-    grassImg.src = '/sprites/grass.png';
-    let grassImgReady = false;
-    grassImg.onload = () => { 
-      grassImgReady = true; 
-      if (typeof renderMapCanvas === 'function') renderMapCanvas();
+    // --- SPRITES: Reutilizar los del Bootstrap si ya están pre-cargados ---
+    const preAssets = preloadedAssetsRef.current || {};
+    const getAsset = (name) => {
+      if (preAssets[name]) return preAssets[name];
+      const img = new Image(); img.src = `/sprites/${name}.png`; return img;
     };
 
-    // Load sand sprite
-    const sandImg = new Image();
-    sandImg.src = '/sprites/sand.png';
-    let sandImgReady = false;
-    sandImg.onload = () => { 
-      sandImgReady = true; 
-      if (typeof renderMapCanvas === 'function') renderMapCanvas();
-    };
+    // Load mob sprites
+    const slimeImg  = getAsset('slime');
+    const ghostImg  = getAsset('ghost');
+    const golemImg  = getAsset('golem');
+    const playerImg = getAsset('ch003');
+    const chestImg  = getAsset('chest');
+    let slimeImgReady  = true;
+    let ghostImgReady  = true;
+    let golemImgReady  = true;
+    let playerImgReady = true;
+    let chestImgReady  = true;
 
-    // Load dungeon floor sprites
-    const piso1Img = new Image();
-    piso1Img.src = '/sprites/piso1.png';
-    let piso1ImgReady = false;
-    piso1Img.onload = () => { 
-      piso1ImgReady = true; 
-      if (typeof renderMapCanvas === 'function') renderMapCanvas();
-    };
-
-    const piso2Img = new Image();
-    piso2Img.src = '/sprites/piso2.png';
-    let piso2ImgReady = false;
-    piso2Img.onload = () => { 
-      piso2ImgReady = true; 
-      if (typeof renderMapCanvas === 'function') renderMapCanvas();
+    // Load terrain sprites
+    const grassImg = getAsset('grass');
+    const sandImg  = getAsset('sand');
+    const piso1Img = getAsset('piso1');
+    let grassImgReady = true;
+    let sandImgReady  = true;
+    let piso1ImgReady = true;
+    const onTerrainLoad = () => {
+      chunkCanvasCache.clear();
+      loadedChunkKeys.clear();
+      lastPlayerChunk = { cx: -1, cy: -1 };
     };
 
     const resourceImgs = {
-      pisogold: new Image(),
-      pisohierro: new Image()
+      pisogold:   getAsset('pisogold'),
+      pisohierro: getAsset('pisohierro')
     };
-    resourceImgs.pisogold.src = '/sprites/pisogold.png';
-    resourceImgs.pisohierro.src = '/sprites/pisohierro.png';
 
     // Load tree and obstacle sprites
     const treeImgs = {};
     const treeReadyMap = {};
-    [
-      'tree1', 'tree2', 'tree3', 
-      'vetaoro', 'vetahierro', 'btree1', 'cactus1',
-      'wall1', 'wall2', 'wall3',
-      'column1', 'column2', 'column3'
+    ['tree1', 'tree2', 'tree3', 'vetaoro', 'vetahierro', 'btree1', 'cactus1',
+     'wall1', 'wall2', 'wall3', 'column1', 'column2', 'column3'
     ].forEach(name => {
-      const img = new Image();
-      img.src = `/sprites/${name}.png`;
+      const img = getAsset(name);
       treeImgs[name] = img;
-      treeReadyMap[name] = false;
-      img.onload = () => { treeReadyMap[name] = true; };
+      treeReadyMap[name] = true;
     });
+    preloadedAssetsRef.current = null; // Liberar ref (ya no necesitamos guardarlos)
 
     // Spritesheet: 4 rows x 4 cols, 25x25px each (total 100x100)
     // Fila 0 = S (abajo), Fila 1 = W (arriba), Fila 2 = Derecha, Fila 3 = Izquierda
@@ -334,15 +321,32 @@ export default function App() {
 
     // initMap recibe minimapData (comprimido), NO el worldMap completo
     socket.on('initMap', (data) => {
-      minimapData = data;
+      minimapDataRef.current = data;
       buildMinimapCanvas();
     });
 
-    const chunkRenderQueue = [];
+    // --- TIME BUDGET SETTINGS & METRICS ---
+    const CHUNK_BUILD_BUDGET_MS = 2;
+    const ENABLE_CHUNK_METRICS = true;
+    let chunkMetrics = {
+      totalTime: 0,
+      maxTime: 0,
+      chunksBuilt: 0,
+      totalFrameTime: 0,
+      maxQueueSize: 0,
+      exceededFrames: 0,
+      framesProcessed: 0,
+      printTimer: performance.now()
+    };
+
+    // La cola de chunks es referenciada globalmente para el bootstrap
     // chunkData: el servidor nos manda los tiles de los chunks solicitados
     socket.on('chunkData', (chunks) => {
       for (const chunk of chunks) {
         chunkRenderQueue.push(chunk);
+        if (chunkRenderQueue.length > chunkMetrics.maxQueueSize) {
+          chunkMetrics.maxQueueSize = chunkRenderQueue.length;
+        }
         
         // Agregar entidades estáticas a la memoria local (Phase 2)
         if (chunk.trees) Object.assign(clientStaticEntities.trees, chunk.trees);
@@ -361,14 +365,14 @@ export default function App() {
       }
     });
 
-    // Dibuja el minimapa estático 1 sola vez a partir de minimapData
+    // Dibuja el minimapa estático 1 sola vez a partir de minimapDataRef.current
     const buildMinimapCanvas = () => {
-      if (!minimapData) return;
-      const { rows, cols, data } = minimapData;
-      minimapCanvas = document.createElement('canvas');
-      minimapCanvas.width = cols;
-      minimapCanvas.height = rows;
-      const mCtx = minimapCanvas.getContext('2d');
+      if (!minimapDataRef.current) return;
+      const { rows, cols, data } = minimapDataRef.current;
+      minimapCanvasRef.current = document.createElement('canvas');
+      minimapCanvasRef.current.width = cols;
+      minimapCanvasRef.current.height = rows;
+      const mCtx = minimapCanvasRef.current.getContext('2d');
       const TILE_COLORS_MM = { 1:'#2d6a2d', 2:'#c8b560', 3:'#555566', 4:'#7c5c30', 5:'#3a3a4a', 6:'#1c3a1c' };
       for (let r = 0; r < rows; r++) {
         for (let c = 0; c < cols; c++) {
@@ -425,7 +429,8 @@ export default function App() {
               chunkCtx.fillStyle = '#3f3f46'; chunkCtx.fillRect(tx+4, ty+4, TILE_SIZE-8, TILE_SIZE-8);
               break;
             case 6: // Piso cabaña
-              if (piso1ImgReady) { chunkCtx.drawImage(piso1Img, tx, ty, TILE_SIZE, TILE_SIZE); }
+              const pImg = piso1ImgReady ? piso1Img : null;
+              if (pImg) { chunkCtx.drawImage(pImg, tx, ty, TILE_SIZE, TILE_SIZE); }
               else { chunkCtx.fillStyle = '#78716c'; chunkCtx.fillRect(tx, ty, TILE_SIZE, TILE_SIZE); }
               break;
           }
@@ -446,7 +451,10 @@ export default function App() {
           const cy = pcy + dy;
           if (cx < 0 || cy < 0) continue;
           const key = `${cx}_${cy}`;
-          if (!loadedChunkKeys.has(key)) needed.push({ cx, cy });
+          if (!loadedChunkKeys.has(key)) {
+            needed.push({ cx, cy });
+            loadedChunkKeys.add(key); // Pre-marcar para evitar requests duplicados
+          }
         }
       }
       if (needed.length > 0) socket.emit('requestChunks', needed);
@@ -671,13 +679,59 @@ export default function App() {
     const render = () => {
       const frameStart = performance.now();
 
-      // Procesar 1 solo chunk por frame (Time Slicing)
-      if (chunkRenderQueue.length > 0) {
+      // --- TIME BUDGET: Procesamiento Dinámico de Chunks ---
+      const budgetStart = performance.now();
+      let chunksBuiltThisFrame = 0;
+      
+      while (chunkRenderQueue.length > 0) {
+        const timeSpent = performance.now() - budgetStart;
+        if (timeSpent >= CHUNK_BUILD_BUDGET_MS) break;
+
         const t0 = performance.now();
         const chunk = chunkRenderQueue.shift();
         renderChunkToCanvas(chunk);
         loadedChunkKeys.add(`${chunk.cx}_${chunk.cy}`);
-        profileBlock('processChunk', t0);
+        
+        const chunkTime = performance.now() - t0;
+        chunksBuiltThisFrame++;
+        profileBlock('processChunk', t0); // Mantenemos el bloque base para el profiler central
+
+        if (ENABLE_CHUNK_METRICS) {
+          chunkMetrics.totalTime += chunkTime;
+          chunkMetrics.chunksBuilt++;
+          if (chunkTime > chunkMetrics.maxTime) chunkMetrics.maxTime = chunkTime;
+        }
+      }
+
+      if (ENABLE_CHUNK_METRICS && chunksBuiltThisFrame > 0) {
+        const totalFrameSpent = performance.now() - budgetStart;
+        chunkMetrics.totalFrameTime += totalFrameSpent;
+        chunkMetrics.framesProcessed++;
+        if (totalFrameSpent > CHUNK_BUILD_BUDGET_MS) {
+          chunkMetrics.exceededFrames++;
+        }
+      }
+
+      // Imprimir métricas de chunks cada 5s
+      if (ENABLE_CHUNK_METRICS && performance.now() - chunkMetrics.printTimer > 5000) {
+        if (chunkMetrics.chunksBuilt > 0) {
+          console.log(`\n=== CHUNK BUILDER PROFILER (últimos 5s) ===`);
+          console.log(`Tiempo Promedio por Chunk : ${(chunkMetrics.totalTime / chunkMetrics.chunksBuilt).toFixed(2)}ms`);
+          console.log(`Tiempo Máximo (Pico)      : ${chunkMetrics.maxTime.toFixed(2)}ms`);
+          console.log(`Tiempo Promedio por Frame : ${(chunkMetrics.totalFrameTime / chunkMetrics.framesProcessed).toFixed(2)}ms`);
+          console.log(`Total Chunks Construidos  : ${chunkMetrics.chunksBuilt}`);
+          console.log(`Tamaño Máx de la Cola     : ${chunkMetrics.maxQueueSize}`);
+          console.log(`Tamaño Actual de la Cola  : ${chunkRenderQueue.length}`);
+          console.log(`Frames que excedieron los ${CHUNK_BUILD_BUDGET_MS}ms : ${chunkMetrics.exceededFrames}`);
+          console.log(`===========================================\n`);
+        }
+        
+        chunkMetrics = {
+          totalTime: 0, maxTime: 0, chunksBuilt: 0,
+          totalFrameTime: 0, maxQueueSize: chunkRenderQueue.length,
+          exceededFrames: 0, framesProcessed: 0,
+          printTimer: performance.now()
+        };
       }
 
       if (!canvasRef.current) return;
@@ -811,9 +865,9 @@ export default function App() {
             ctx.drawImage(getEmojiSprite(emoji, 18), -18, -18);
             if (drop.item.name && slot !== 'resource' && slot !== 'gold') {
               ctx.font = 'bold 11px Arial';
-              const rColor = drop.item.rarityName === 'legendary' ? '#a855f7' :
-                             drop.item.rarityName === 'rare' ? '#facc15' :
-                             drop.item.rarityName === 'magic' ? '#3b82f6' : '#ffffff';
+              const rColor = drop.item.rarityName === 'legendary' ? '#fbbf24' : // Dorado
+                             drop.item.rarityName === 'rare' ? '#c084fc' : // Violeta
+                             drop.item.rarityName === 'magic' ? '#60a5fa' : '#ffffff';
               ctx.fillStyle = rColor;
               ctx.shadowColor = rColor;
               ctx.shadowBlur = 5;
@@ -1038,7 +1092,7 @@ export default function App() {
             if (ghostImgReady) {
               const row = DIRECTION_ROW[mob.direction] ?? 0;
               const col = mob.frame || 0;
-              const FRAME_SIZE = 256;
+              const FRAME_SIZE = 32; // Spritesheet 128x128, cada frame 32x32
               ctx.drawImage(ghostImg,
                 col * FRAME_SIZE, row * FRAME_SIZE, FRAME_SIZE, FRAME_SIZE,
                 mob.x - 5, mob.y - 18, 32, 32
@@ -1050,19 +1104,14 @@ export default function App() {
               ctx.fill();
             }
           } else if (mob.type === 'golem') {
-            // Golem: 1024x1024 spritesheet = 256x256 per frame (4 cols × 4 rows)
+            // Golem: 128x128 spritesheet = 32x32 per frame (4 cols × 4 rows)
             if (golemImgReady) {
               const row = DIRECTION_ROW[mob.direction] ?? 0;
               const col = mob.frame || 0;
-              const FRAME_SIZE = 256;
-              // Per-row adjustments
-              const baseX = mob.x - 12;
-              const baseY = mob.y - 26;
-              const drawX = (row === 0 || row === 1) ? baseX + 3 : baseX; // fila 1 y 2: +3px derecha
-              const drawH = (row === 2) ? 46 : 48;                        // fila 3 (right): -2px alto
+              const FRAME_SIZE = 32; // Spritesheet 128x128, cada frame 32x32
               ctx.drawImage(golemImg,
                 col * FRAME_SIZE, row * FRAME_SIZE, FRAME_SIZE, FRAME_SIZE,
-                drawX, baseY, 48, drawH
+                mob.x - 12, mob.y - 26, 48, 48
               );
             } else {
               ctx.fillStyle = '#dc2626';
@@ -1149,12 +1198,12 @@ export default function App() {
       ctx.restore(); // Restaurar translate de cámara
 
       // ─────────── MINIMAPA ───────────
-      if (minimapData) {
-        const MMAP_SIZE   = Math.min(canvas.width, canvas.height) < 500 ? 120 : 160;
-        const MMAP_ROWS   = minimapData.rows;
-        const MMAP_COLS   = minimapData.cols;
-        const WORLD_W     = minimapData.worldWidth || (MMAP_COLS * 40);
-        const WORLD_H     = minimapData.worldHeight || (MMAP_ROWS * 40);
+      if (minimapDataRef.current) {
+        const MMAP_SIZE   = 200;
+        const MMAP_ROWS   = minimapDataRef.current.rows;
+        const MMAP_COLS   = minimapDataRef.current.cols;
+        const WORLD_W     = minimapDataRef.current.worldWidth || (MMAP_COLS * 40);
+        const WORLD_H     = minimapDataRef.current.worldHeight || (MMAP_ROWS * 40);
         const MMAP_MARGIN = 10;
         const mx = canvas.width  - MMAP_SIZE - MMAP_MARGIN;
         const my = canvas.height - MMAP_SIZE - MMAP_MARGIN;
@@ -1172,9 +1221,9 @@ export default function App() {
         ctx.fillStyle = '#0d2c4c';
         ctx.fillRect(mx, my, MMAP_SIZE, MMAP_SIZE);
 
-        // Canvas estático de tiles (dibujado 1 vez al conectar)
-        if (minimapCanvas) {
-          ctx.drawImage(minimapCanvas, mx, my, MMAP_SIZE, MMAP_SIZE);
+        // Dibujar el canvas pre-renderizado del mapa base
+        if (minimapCanvasRef.current) {
+          ctx.drawImage(minimapCanvasRef.current, mx, my, MMAP_SIZE, MMAP_SIZE);
         }
 
         // Cofres (amarillo)
@@ -1321,6 +1370,171 @@ export default function App() {
     };
   }, [gamePhase, selectedChar, authSession]);
 
+  // ─── LOADING BOOTSTRAP ANTICIPADO ───────────────────────────────────────────
+  // Mientras el jugador mira la pantalla de selección de personaje, pre-calentamos
+  // silenciosamente la conexión socket y todos los sprites del juego.
+  // Esto elimina el "cold start" de ~100-400ms que ocurría al presionar JUGAR.
+  useEffect(() => {
+    if (gamePhase !== 'characters') return;
+
+    // 1. Pre-cargar todos los sprites del mundo
+    const SPRITE_NAMES = [
+      'slime', 'ghost', 'golem', 'ch003', 'chest',
+      'grass', 'sand', 'piso1', 'pisogold', 'pisohierro',
+      'tree1', 'tree2', 'tree3', 'vetaoro', 'vetahierro',
+      'btree1', 'cactus1', 'wall1', 'wall2', 'wall3',
+      'column1', 'column2', 'column3'
+    ];
+    const imgs = {};
+    let loadedCount = 0;
+    setAssetsLoaded(false);
+    
+    SPRITE_NAMES.forEach(name => {
+      const img = new Image();
+      const onImageReady = () => {
+        loadedCount++;
+        if (loadedCount === SPRITE_NAMES.length) {
+          setAssetsLoaded(true);
+          console.log('[Bootstrap] Todos los sprites cargados ✓');
+        }
+      };
+      img.onload = onImageReady;
+      img.onerror = onImageReady; // Si falla, lo contamos igual para no bloquear
+      img.src = `/sprites/${name}.png`;
+      imgs[name] = img;
+    });
+    preloadedAssetsRef.current = imgs;
+    console.log('[Bootstrap] Sprites pre-cargando en segundo plano...');
+
+    // 2. Warmup del emoji sprite cache (los emojis más frecuentes del juego)
+    ['🪙','💎','🌿','🧱','⚔️','🛡️','🔥','❤️','🍄','🪨'].forEach(e => getEmojiSprite(e));
+    console.log('[Bootstrap] Emoji cache pre-calentado ✓');
+
+    // 3. Pre-conexión socket (sin join) para eliminar el handshake TCP/WebSocket
+    // El join real con characterId ocurre solo al presionar JUGAR.
+    const socketUrl = window.location.hostname === 'localhost' ? 'http://localhost:3000' : '/';
+    const preSocket = io(socketUrl, {
+      auth: { token: authSession?.token } // Solo token, sin characterId todavía
+    });
+    preSocket.on('connect', () => console.log('[Bootstrap] Socket pre-conectado ✓'));
+    preloadedSocketRef.current = preSocket;
+
+    return () => {
+      // Limpieza: si el usuario hace logout sin jugar, desconectar el socket
+      if (preloadedSocketRef.current && preloadedSocketRef.current !== socketRef.current) {
+        preloadedSocketRef.current.disconnect();
+        preloadedSocketRef.current = null;
+        console.log('[Bootstrap] Socket pre-conectado limpiado.');
+      }
+    };
+  }, [gamePhase]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // ─── WORLD BOOTSTRAP (Fase 2) ───────────────────────────────────────────
+  // Cuando el jugador selecciona un personaje, pedimos al servidor su punto de spawn
+  // y generamos los chunks iniciales en silencio ANTES de entrar al mundo.
+  useEffect(() => {
+    if (gamePhase !== 'characters' || !selectedChar || !preloadedSocketRef.current) return;
+    const preSocket = preloadedSocketRef.current;
+    
+    setBootstrapState('PREPARING_WORLD');
+    
+    // Limpiar cachés por si cambió de personaje
+    chunkRenderQueueRef.current.length = 0;
+    loadedChunkKeysRef.current.clear();
+    chunkCanvasCacheRef.current.clear();
+    clientStaticEntitiesRef.current = { trees: {}, obstacles: {}, chests: {} };
+    
+    const handleWorldPrepared = (data) => {
+      // 1. Guardar minimapa y prepararlo
+      minimapDataRef.current = data.minimapData;
+      const { rows, cols } = data.minimapData;
+      minimapCanvasRef.current = document.createElement('canvas');
+      minimapCanvasRef.current.width = cols;
+      minimapCanvasRef.current.height = rows;
+      const mCtx = minimapCanvasRef.current.getContext('2d');
+      const TILE_COLORS_MM = { 1:'#2d6a2d', 2:'#c8b560', 3:'#555566', 4:'#7c5c30', 5:'#3a3a4a', 6:'#1c3a1c' };
+      for (let r = 0; r < rows; r++) {
+        for (let c = 0; c < cols; c++) {
+          mCtx.fillStyle = TILE_COLORS_MM[data.minimapData.data[r][c]] || '#0d2c4c';
+          mCtx.fillRect(c, r, 1, 1);
+        }
+      }
+
+      // 2. Pedir chunks iniciales al rededor del spawn
+      const pcx = Math.floor(data.spawn.x / 1000);
+      const pcy = Math.floor(data.spawn.y / 1000);
+      const needed = [];
+      for (let dy = -2; dy <= 2; dy++) {
+        for (let dx = -2; dx <= 2; dx++) {
+          if (pcx + dx < 0 || pcy + dy < 0) continue;
+          needed.push({ cx: pcx + dx, cy: pcy + dy });
+        }
+      }
+      if (needed.length > 0) preSocket.emit('requestChunks', needed);
+      else setBootstrapState('READY');
+    };
+    
+    const handleChunkData = (chunks) => {
+      for (const chunk of chunks) {
+        chunkRenderQueueRef.current.push(chunk);
+        if (chunk.trees) Object.assign(clientStaticEntitiesRef.current.trees, chunk.trees);
+        if (chunk.obstacles) Object.assign(clientStaticEntitiesRef.current.obstacles, chunk.obstacles);
+        if (chunk.chests) Object.assign(clientStaticEntitiesRef.current.chests, chunk.chests);
+      }
+    };
+    
+    preSocket.on('worldPrepared', handleWorldPrepared);
+    preSocket.on('chunkData', handleChunkData);
+    preSocket.emit('prepareWorld', { token: authSession?.token, characterId: selectedChar.id });
+    
+    // 3. Mini-bucle Time Budget para rasterizar chunks de forma silenciosa
+    let rafId;
+    const processChunks = () => {
+      const queue = chunkRenderQueueRef.current;
+      if (queue.length > 0) {
+        const budgetStart = performance.now();
+        while (queue.length > 0) {
+          if (performance.now() - budgetStart >= 2) break; // 2ms budget
+          const chunk = queue.shift();
+          const key = `${chunk.cx}_${chunk.cy}`;
+          let chunkCanvas = chunkCanvasCacheRef.current.get(key);
+          if (!chunkCanvas) {
+            chunkCanvas = document.createElement('canvas');
+            chunkCanvas.width = 1000;
+            chunkCanvas.height = 1000;
+            chunkCanvasCacheRef.current.set(key, chunkCanvas);
+          }
+          const chunkCtx = chunkCanvas.getContext('2d');
+          chunkCtx.fillStyle = '#0d2c4c'; 
+          chunkCtx.fillRect(0, 0, 1000, 1000);
+          const TILE_COLORS = { 1:'#2d6a2d', 2:'#c8b560', 3:'#555566', 4:'#7c5c30', 5:'#3a3a4a', 6:'#1c3a1c' };
+          for (let r = 0; r < chunk.tiles.length; r++) {
+            for (let c = 0; c < chunk.tiles[r].length; c++) {
+              if (chunk.tiles[r][c] === 0) continue;
+              chunkCtx.fillStyle = TILE_COLORS[chunk.tiles[r][c]];
+              chunkCtx.fillRect(c * 40, r * 40, 40, 40);
+            }
+          }
+          loadedChunkKeysRef.current.add(key);
+        }
+      }
+      
+      // Si ya hay chunks cargados y la cola está vacía, estamos listos para entrar
+      if (loadedChunkKeysRef.current.size > 0 && queue.length === 0 && bootstrapState !== 'READY') {
+        setBootstrapState('READY');
+      }
+      rafId = requestAnimationFrame(processChunks);
+    };
+    rafId = requestAnimationFrame(processChunks);
+    
+    return () => {
+      preSocket.off('worldPrepared', handleWorldPrepared);
+      preSocket.off('chunkData', handleChunkData);
+      cancelAnimationFrame(rafId);
+      setBootstrapState('IDLE');
+    };
+  }, [gamePhase, selectedChar, authSession]);
+
   useEffect(() => {
     if (chatEndRef.current) {
       chatEndRef.current.scrollTop = chatEndRef.current.scrollHeight;
@@ -1372,7 +1586,7 @@ export default function App() {
         style={{ position: 'relative' }}
       >
         <div 
-          className={`inv-slot ${item ? 'has-item' : 'empty'} ${isSelected ? 'selected-slot' : ''}`}
+          className={`inv-slot ${item ? `has-item rarity-${item.rarityName || 'normal'}` : 'empty'} ${isSelected ? 'selected-slot' : ''}`}
           onClick={(e) => {
             e.stopPropagation();
             if (selectedSlot === slot) {
@@ -1615,14 +1829,26 @@ export default function App() {
 
           <div style={{ display:'flex', gap:12 }}>
             <button
-              disabled={!selectedChar}
-              onClick={() => { if (selectedChar) setGamePhase('playing'); }}
+              disabled={!selectedChar || bootstrapState !== 'READY' || !assetsLoaded}
+              onClick={() => { 
+                if (selectedChar && bootstrapState === 'READY' && assetsLoaded) {
+                  chunkCanvasCacheRef.current.clear();
+                  loadedChunkKeysRef.current.clear();
+                  setGamePhase('playing'); 
+                }
+              }}
               style={{
                 padding:'12px 32px', borderRadius:10, border:'none', fontSize:16, fontWeight:'bold',
-                background: selectedChar ? '#4f46e5' : '#374151', color:'#fff', cursor: selectedChar ? 'pointer' : 'not-allowed',
-                transition:'background 0.2s', boxShadow: selectedChar ? '0 4px 20px rgba(79,70,229,0.4)' : 'none'
+                background: (selectedChar && bootstrapState === 'READY' && assetsLoaded) ? '#4f46e5' : '#374151', 
+                color:'#fff', cursor: (selectedChar && bootstrapState === 'READY' && assetsLoaded) ? 'pointer' : 'not-allowed',
+                transition:'background 0.2s', boxShadow: (selectedChar && bootstrapState === 'READY' && assetsLoaded) ? '0 4px 20px rgba(79,70,229,0.4)' : 'none'
               }}
-            >▶ Jugar</button>
+            >
+              {!selectedChar ? 'Selecciona un Personaje' : 
+               !assetsLoaded ? 'Cargando texturas...' :
+               bootstrapState === 'PREPARING_WORLD' ? 'Preparando mundo...' : 
+               '▶ Jugar'}
+            </button>
             <button onClick={logout} style={{
               padding:'12px 20px', borderRadius:10, border:'1px solid rgba(255,255,255,0.15)',
               background:'transparent', color:'#94a3b8', cursor:'pointer', fontSize:14
