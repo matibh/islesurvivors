@@ -476,6 +476,14 @@ export default function App() {
 
     socket.on('world', (world) => {
       const t0 = performance.now();
+      
+      const packetKb = (JSON.stringify(world).length / 1024).toFixed(2);
+      const sTick = world.debug?.tickMs?.toFixed(2) || '0.00';
+      const debugHud = document.getElementById('debug-hud-stats');
+      if (debugHud) {
+        debugHud.innerText = `World Packet: ${packetKb} KB\nServer Tick: ${sTick} ms`;
+      }
+
       serverWorld.players = world.players;
       serverWorld.mobs = world.mobs;
       serverWorld.droppedItems = world.droppedItems;
@@ -750,6 +758,11 @@ export default function App() {
         if (fpsEl) fpsEl.innerText = `${currentFps} FPS`;
       }
 
+      const debugHudFrame = document.getElementById('debug-hud-frame');
+      if (debugHudFrame) {
+        debugHudFrame.innerText = `Frame Time: ${(performance.now() - frameStart).toFixed(2)} ms`;
+      }
+
       const canvas = canvasRef.current;
       const ctx = canvas.getContext('2d');
       
@@ -764,8 +777,15 @@ export default function App() {
         const sPlayer = serverWorld.players[id];
         if (!renderPlayers[id]) renderPlayers[id] = { x: sPlayer.x, y: sPlayer.y };
         const rPlayer = renderPlayers[id];
-        rPlayer.x += (sPlayer.x - rPlayer.x) * lerpFactor;
-        rPlayer.y += (sPlayer.y - rPlayer.y) * lerpFactor;
+        
+        if (id === myId) {
+          // NO interpolar al jugador local (Client-side prediction base)
+          rPlayer.x = sPlayer.x;
+          rPlayer.y = sPlayer.y;
+        } else {
+          rPlayer.x += (sPlayer.x - rPlayer.x) * lerpFactor;
+          rPlayer.y += (sPlayer.y - rPlayer.y) * lerpFactor;
+        }
       }
 
       // 2. Calcular cámara basada en la posición interpolada
@@ -1876,12 +1896,18 @@ export default function App() {
       {/* ── TOP HUD ── */}
       <div className="hud-top">
         <div className="hud-left">
-          <div id="fps-counter" style={{ background: 'rgba(0,0,0,0.8)', padding: '4px 8px', borderRadius: '6px', color: '#4ade80', fontWeight: 'bold', fontSize: '14px', fontFamily: 'monospace', border: '1px solid #4ade80', marginRight: '12px', boxShadow: '0 0 8px rgba(74,222,128,0.4)', whiteSpace: 'nowrap' }}>60 FPS</div>
-          <span className="hud-title">⚔️ IsleSurvivors</span>
-          <span className="hud-status" style={{ color: isConnected ? '#4ade80' : '#ef4444' }}>
-            {isConnected ? '🟢 Online' : '🔴 Offline'}
-          </span>
-          <span style={{ color: getPingColor(), fontWeight: 'bold', fontSize: '12px' }}>Ping: {ping}ms</span>
+          <div id="debug-hud" style={{ background: 'rgba(0,0,0,0.8)', padding: '6px 10px', borderRadius: '6px', color: '#4ade80', fontWeight: 'bold', fontSize: '12px', fontFamily: 'monospace', border: '1px solid #4ade80', marginRight: '12px', boxShadow: '0 0 8px rgba(74,222,128,0.4)', lineHeight: '1.4' }}>
+            <div id="fps-counter">60 FPS</div>
+            <div style={{ color: getPingColor() }}>Network RTT: {ping} ms</div>
+            <div id="debug-hud-stats">World Packet: 0.00 KB<br/>Server Tick: 0.00 ms</div>
+            <div id="debug-hud-frame">Frame Time: 0.00 ms</div>
+          </div>
+          <div style={{ display: 'flex', flexDirection: 'column' }}>
+            <span className="hud-title">⚔️ IsleSurvivors</span>
+            <span className="hud-status" style={{ color: isConnected ? '#4ade80' : '#ef4444' }}>
+              {isConnected ? '🟢 Online' : '🔴 Offline'}
+            </span>
+          </div>
         </div>
 
         <div className="hud-center">

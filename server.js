@@ -1952,6 +1952,16 @@ setInterval(async () => {
   }
 }, 1000);
 
+let lastServerTickMs = 0;
+let playerHitCounter = 0;
+
+setInterval(() => {
+  if (playerHitCounter > 0) {
+    console.log(`[Metrics] playerHit broadcasts in last 5s: ${playerHitCounter}`);
+    playerHitCounter = 0;
+  }
+}, 5000);
+
 setInterval(() => {
   const tickStart = performance.now();
   let phaseStart = tickStart;
@@ -2499,6 +2509,7 @@ setInterval(() => {
           respawnTimers[p2.id] = setTimeout(() => spawnPlayer(p2.id, s, keepRPG), RESPAWN_TIME);
         }
 
+        playerHitCounter++;
         io.emit('playerHit', { px: (c1.x+c2.x)/2, py: (c1.y+c2.y)/2 });
       }
     }
@@ -2778,6 +2789,7 @@ setInterval(() => {
         player.hp -= dmgToPlayer;
         mob.hp -= dmgToMob;
 
+        playerHitCounter++;
         io.emit('playerHit', { px: (mc.x + pc.x) / 2, py: (mc.y + pc.y) / 2 });
 
         // Muerte del jugador por mob
@@ -3078,6 +3090,7 @@ setInterval(() => {
       mobs: localMobs,
       droppedItems: localDrops,
       chat: state.chat,
+      debug: { tickMs: lastServerTickMs }
     };
 
     const payload = JSON.stringify(localState);
@@ -3094,6 +3107,7 @@ setInterval(() => {
   profiler.VisibilityNetwork.count++;
 
   const totalTime = performance.now() - tickStart;
+  lastServerTickMs = totalTime;
   profiler.TotalTick.sum += totalTime;
   profiler.TotalTick.max = Math.max(profiler.TotalTick.max, totalTime);
   profiler.TotalTick.count++;
