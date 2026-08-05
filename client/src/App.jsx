@@ -230,10 +230,54 @@ export default function App() {
     // Se reconcilia suavemente con cada snapshot autoritativo del servidor.
     const localPrediction = { x: 0, y: 0, initialized: false };
     let localSpeed = 5.5; // Se sincroniza con statsTotal.speed en cada snapshot
+    // Buffer circular de historial de posiciones para reconciliación exacta con RTT
+    let positionHistory = []; 
+
     // Mapa local de timestamps de aparición de drops (keyed by drop.id).
     // Desacopla la animación visual del reloj del servidor (evita clock drift).
     const dropLocalSpawnTimes = new Map();
     const clientStaticEntities = clientStaticEntitiesRef.current;
+
+    // --- FUNCIONES UTILITARIAS PARA PREDICCIÓN ---
+    // Función ultra-ligera de colisión estática local para evitar predecir entrar en árboles/paredes
+    function isWalkableLocal(x, y) {
+      const PLAYER_SIZE = 14;
+      const hw = PLAYER_SIZE / 2;
+      const hh = PLAYER_SIZE / 2;
+      const MARGIN = 1;
+
+      // Paredes del mundo
+      const WORLD_WIDTH = 25000;
+      const WORLD_HEIGHT = 25000;
+      if (x - hw < 0 || x + hw > WORLD_WIDTH || y - hh < 0 || y + hh > WORLD_HEIGHT) return false;
+
+      // Árboles y obstáculos (hitbox: 24x14)
+      if (clientStaticEntities.trees) {
+        for (const id in clientStaticEntities.trees) {
+          const tree = clientStaticEntities.trees[id];
+          const isWallVar = tree.variant && tree.variant.startsWith('wall');
+          const tw = isWallVar ? 36 : 24; 
+          const th = isWallVar ? 12 : 14;
+          const ty = tree.y + 22; // Centro del hitbox Y del tronco
+          
+          if (Math.abs(x - tree.x) * 2 < (PLAYER_SIZE + tw + MARGIN) &&
+              Math.abs(y - ty) * 2 < (PLAYER_SIZE + th + MARGIN)) {
+            return false;
+          }
+        }
+      }
+      if (clientStaticEntities.obstacles) {
+        for (const id in clientStaticEntities.obstacles) {
+          const obs = clientStaticEntities.obstacles[id];
+          const ty = obs.y + 22;
+          if (Math.abs(x - obs.x) * 2 < (PLAYER_SIZE + 24 + MARGIN) &&
+              Math.abs(y - ty) * 2 < (PLAYER_SIZE + 14 + MARGIN)) {
+            return false;
+          }
+        }
+      }
+      return true;
+    }
 
     // --- CLIENT PROFILER ---
     const clientProfiler = {
@@ -798,7 +842,7 @@ export default function App() {
         const rPlayer = renderPlayers[id];
 
         if (id === myId) {
-          // CLIENT-SIDE PREDICTION:
+          // CLIENT-SIDE PREDICTION (Phase 1, 2, 3):
           // Inicializar con la posición del servidor la primera vez
           if (!localPrediction.initialized) {
             localPrediction.x = sPlayer.x;
@@ -806,29 +850,63 @@ export default function App() {
             localPrediction.initialized = true;
           }
 
-          // Avanzar posición predicha usando el input actual y el delta real del frame
-          // El servidor calcula: pos += inputs * speed por tick (50ms)
-          // Replicamos: pos += inputs * speed * 60 * dt  (normalizado a ticks de 50ms)
-          const dt = Math.min(frameDelta / 1000, 0.05); // segundos, cap en 50ms
-          localPrediction.x += inputs.x * localSpeed * 60 * dt;
-          localPrediction.y += inputs.y * localSpeed * 60 * dt;
-
-          // Reconciliación con posición autoritativa del servidor
-          const errX = sPlayer.x - localPrediction.x;
-          const errY = sPlayer.y - localPrediction.y;
-          const errorDist = Math.sqrt(errX * errX + errY * errY);
-
-          if (errorDist < 5) {
-            // Error pequeño (<5px): predicción buena, no corregir
-          } else if (errorDist < 80) {
-            // Error moderado (colisión con pared, knockback leve): corrección suave
-            localPrediction.x += errX * 0.3;
-            localPrediction.y += errY * 0.3;
-          } else {
-            // Error grande (>80px: respawn, teleport, spike de lag): snap inmediato
-            localPrediction.x = sPlayer.x;
-            localPrediction.y = sPlayer.y;
+          // FASE 2: RECONCILIACIÓN POR HISTORIAL
+          // Si tenemos historial, buscamos dónde estábamos hace (ping/2) ms.
+          const snapshotTime = Date.now() - (ping > 0 ? ping / 2 : 20);
+          
+          let pastPrediction = null;
+          // Buscar el registro más cercano al snapshotTime (hacia atrás)
+          for (let i = positionHistory.length - 1; i >= 0; i--) {
+            if (positionHistory[i].time <= snapshotTime) {
+              pastPrediction = positionHistory[i];
+              break;
+            }
           }
+
+          if (pastPrediction) {
+            const errX = sPlayer.x - pastPrediction.x;
+            const errY = sPlayer.y - pastPrediction.y;
+            const errorDist = Math.sqrt(errX * errX + errY * errY);
+
+            if (errorDist > 5) {
+              if (errorDist > 80) {
+                // Snap inmediato (respawn/lag spike)
+                localPrediction.x = sPlayer.x;
+                localPrediction.y = sPlayer.y;
+                positionHistory = [];
+              } else {
+                // Corrección suave aplicada a nuestra posición *actual*
+                localPrediction.x += errX * 0.15; // Lerp suave al error
+                localPrediction.y += errY * 0.15;
+              }
+            }
+            // Eliminar registros viejos (> 500ms) para no inflar la memoria
+            const limitTime = Date.now() - 500;
+            while(positionHistory.length > 0 && positionHistory[0].time < limitTime) {
+              positionHistory.shift();
+            }
+          }
+
+          // FASE 1: MATEMÁTICA DE VELOCIDAD UNIFICADA
+          // El servidor avanza `localSpeed` píxeles por tick (20Hz).
+          // Velocidad en pixeles por segundo:
+          const speed_pps = localSpeed * 20; 
+          const dt = Math.min(frameDelta / 1000, 0.05); // Segundos, max 50ms
+          
+          let nextX = localPrediction.x + inputs.x * speed_pps * dt;
+          let nextY = localPrediction.y + inputs.y * speed_pps * dt;
+
+          // FASE 3: COLISIÓN VISUAL LOCAL
+          // Evaluamos colisiones por eje (slide)
+          if (isWalkableLocal(nextX, localPrediction.y)) {
+            localPrediction.x = nextX;
+          }
+          if (isWalkableLocal(localPrediction.x, nextY)) {
+            localPrediction.y = nextY;
+          }
+
+          // Guardar posición actual en el historial para futuros snapshots
+          positionHistory.push({ time: Date.now(), x: localPrediction.x, y: localPrediction.y });
 
           // La posición de render es la predicción local (fluida a 60 FPS)
           rPlayer.x = localPrediction.x;
@@ -840,14 +918,14 @@ export default function App() {
         }
       }
 
-      // 2. Calcular cámara con smoothing (0.15 lerp)
-      // La cámara persiste entre frames y suaviza los saltos de snapshots de 20Hz
+      // 2. Calcular cámara con smoothing (FASE 4: ajustado a 0.25 para mejor feel)
+      // La cámara persiste entre frames y suaviza los movimientos
       if (myId && renderPlayers[myId]) {
         const p = renderPlayers[myId];
         const targetCameraX = p.x - canvas.width / 2;
         const targetCameraY = p.y - canvas.height / 2;
-        cameraX += (targetCameraX - cameraX) * 0.15;
-        cameraY += (targetCameraY - cameraY) * 0.15;
+        cameraX += (targetCameraX - cameraX) * 0.25;
+        cameraY += (targetCameraY - cameraY) * 0.25;
       }
 
       ctx.save();
