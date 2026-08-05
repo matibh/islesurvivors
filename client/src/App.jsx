@@ -685,10 +685,17 @@ export default function App() {
     let frameCount = 0;
     let lastFpsTime = performance.now();
     let currentFps = 0;
+    let lastFrameTime = performance.now(); // Para medir delta real entre frames
+
+    // Camera state (persiste entre frames para el smoothing)
+    let cameraX = 0;
+    let cameraY = 0;
 
     let animationFrameId;
     const render = () => {
       const frameStart = performance.now();
+      const frameDelta = frameStart - lastFrameTime;
+      lastFrameTime = frameStart;
 
       // --- TIME BUDGET: Procesamiento Dinámico de Chunks ---
       const budgetStart = performance.now();
@@ -758,9 +765,10 @@ export default function App() {
         if (fpsEl) fpsEl.innerText = `${currentFps} FPS`;
       }
 
+      // Frame time real = tiempo entre frames consecutivos (debe ser ~16.6ms a 60FPS)
       const debugHudFrame = document.getElementById('debug-hud-frame');
       if (debugHudFrame) {
-        debugHudFrame.innerText = `Frame Time: ${(performance.now() - frameStart).toFixed(2)} ms`;
+        debugHudFrame.innerText = `Frame Delta: ${frameDelta.toFixed(1)} ms`;
       }
 
       const canvas = canvasRef.current;
@@ -788,13 +796,14 @@ export default function App() {
         }
       }
 
-      // 2. Calcular cámara basada en la posición interpolada
-      let cameraX = 0;
-      let cameraY = 0;
+      // 2. Calcular cámara con smoothing (0.15 lerp)
+      // La cámara persiste entre frames y suaviza los saltos de snapshots de 20Hz
       if (myId && renderPlayers[myId]) {
-         const p = renderPlayers[myId];
-         cameraX = p.x - canvas.width / 2;
-         cameraY = p.y - canvas.height / 2;
+        const p = renderPlayers[myId];
+        const targetCameraX = p.x - canvas.width / 2;
+        const targetCameraY = p.y - canvas.height / 2;
+        cameraX += (targetCameraX - cameraX) * 0.15;
+        cameraY += (targetCameraY - cameraY) * 0.15;
       }
 
       ctx.save();
@@ -1353,6 +1362,21 @@ export default function App() {
       }
 
       profileBlock('renderFrame', frameStart);
+
+      // HUD de objetos y render time (actualiza cada ~10 frames para no sobrecargar DOM)
+      if (frameCount % 10 === 0) {
+        const renderTime = performance.now() - frameStart;
+        const hudEl = document.getElementById('debug-hud-objects');
+        if (hudEl) {
+          const numPlayers = Object.keys(serverWorld.players || {}).length;
+          const numMobs    = (serverWorld.mobs || []).filter(m => m.alive).length;
+          const numDrops   = Object.keys(serverWorld.droppedItems || {}).length;
+          const numChunks  = chunkCanvasCache.size;
+          hudEl.innerText =
+            `Render: ${renderTime.toFixed(1)}ms | Obj: P${numPlayers} M${numMobs} D${numDrops} C${numChunks}`;
+        }
+      }
+
       animationFrameId = requestAnimationFrame(render);
     };
     render();
@@ -1898,9 +1922,10 @@ export default function App() {
         <div className="hud-left">
           <div id="debug-hud" style={{ background: 'rgba(0,0,0,0.8)', padding: '6px 10px', borderRadius: '6px', color: '#4ade80', fontWeight: 'bold', fontSize: '12px', fontFamily: 'monospace', border: '1px solid #4ade80', marginRight: '12px', boxShadow: '0 0 8px rgba(74,222,128,0.4)', lineHeight: '1.4' }}>
             <div id="fps-counter">60 FPS</div>
-            <div style={{ color: getPingColor() }}>Network RTT: {ping} ms</div>
-            <div id="debug-hud-stats">World Packet: 0.00 KB<br/>Server Tick: 0.00 ms</div>
-            <div id="debug-hud-frame">Frame Time: 0.00 ms</div>
+            <div style={{ color: getPingColor() }}>RTT: {ping} ms</div>
+            <div id="debug-hud-frame" style={{ color: '#facc15' }}>Frame Delta: 0.0 ms</div>
+            <div id="debug-hud-stats">Pkt: 0.00 KB | Tick: 0.00 ms</div>
+            <div id="debug-hud-objects" style={{ color: '#60a5fa' }}>Render: 0ms | Obj: P0 M0 D0 C0</div>
           </div>
           <div style={{ display: 'flex', flexDirection: 'column' }}>
             <span className="hud-title">⚔️ IsleSurvivors</span>
