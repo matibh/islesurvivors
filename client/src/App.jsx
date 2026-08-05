@@ -1033,7 +1033,7 @@ export default function App() {
           const { id, sPlayer, rPlayer } = entity;
 
           // Sprite del jugador
-          if (playerImgReady) {
+          if (playerImgReady && playerImg.complete && playerImg.naturalWidth > 0) {
             const PLAYER_DIRECTION_ROW = { down: 0, up: 1, left: 2, right: 3 };
             const row = PLAYER_DIRECTION_ROW[sPlayer.direction || 'down'] ?? 0;
             const col = sPlayer.frame || 0;
