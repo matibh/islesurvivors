@@ -277,7 +277,7 @@ export default function App() {
     const slimeImg  = getAsset('slime');
     const ghostImg  = getAsset('ghost');
     const golemImg  = getAsset('golem');
-    const playerImg = getAsset('ch003');
+    const playerImg = getAsset('ch002');
     const chestImg  = getAsset('chest');
     let slimeImgReady  = true;
     let ghostImgReady  = true;
@@ -1037,7 +1037,7 @@ export default function App() {
             const PLAYER_DIRECTION_ROW = { down: 0, up: 1, left: 2, right: 3 };
             const row = PLAYER_DIRECTION_ROW[sPlayer.direction || 'down'] ?? 0;
             const col = sPlayer.frame || 0;
-            const FRAME_SIZE = 32;
+            const FRAME_SIZE = 256;
             ctx.drawImage(
               playerImg,
               col * FRAME_SIZE, row * FRAME_SIZE, FRAME_SIZE, FRAME_SIZE,
@@ -1391,7 +1391,7 @@ export default function App() {
 
     // 1. Pre-cargar todos los sprites del mundo
     const SPRITE_NAMES = [
-      'slime', 'ghost', 'golem', 'ch003', 'chest',
+      'slime', 'ghost', 'golem', 'ch002', 'chest',
       'grass', 'sand', 'piso1', 'pisogold', 'pisohierro',
       'tree1', 'tree2', 'tree3', 'vetaoro', 'vetahierro',
       'btree1', 'cactus1', 'wall1', 'wall2', 'wall3',
