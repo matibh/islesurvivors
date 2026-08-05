@@ -1116,7 +1116,7 @@ export default function App() {
           const tree = clientStaticEntities.trees[tid];
           if (!isVisible(tree.x, tree.y, 60)) continue;
           // sortY = base del tronco (fondo del hitbox)
-          entities.push({ type: 'tree', tree, sortY: tree.y + 30 });
+          entities.push({ type: 'tree', id: tid, tree, sortY: tree.y + 30 });
         }
       }
 
@@ -1125,7 +1125,7 @@ export default function App() {
         for (const oid in clientStaticEntities.obstacles) {
           const obs = clientStaticEntities.obstacles[oid];
           if (!isVisible(obs.x, obs.y, 60)) continue;
-          entities.push({ type: 'tree', tree: obs, sortY: obs.y + 30 });
+          entities.push({ type: 'tree', id: oid, tree: obs, sortY: obs.y + 30 });
         }
       }
 
@@ -1172,7 +1172,7 @@ export default function App() {
           ctx.stroke();
 
         } else if (entity.type === 'tree') {
-          const { tree } = entity;
+          const { id, tree } = entity;
           ctx.textAlign = 'center';
           let offsetX = 0;
           let offsetY = 0;
@@ -1187,14 +1187,14 @@ export default function App() {
 
           // FASE 3: GAME FEEL - Feedback de minado visual local
           let isLocalBumping = false;
-          const bumpTime = localEntityBumps.get(tree.id);
+          const bumpTime = localEntityBumps.get(id);
           const age = bumpTime ? Date.now() - bumpTime : 9999;
           if (age < 150) {
             isLocalBumping = true;
             // Shake horizontal rápido
             offsetX += Math.sin(age / 15) * 2;
           } else if (bumpTime) {
-            localEntityBumps.delete(tree.id);
+            localEntityBumps.delete(id);
           }
 
           const VARIANT_SIZES = {
