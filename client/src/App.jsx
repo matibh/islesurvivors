@@ -224,6 +224,12 @@ export default function App() {
 
     let myId = null;
     let serverWorld = { players: {}, mobs: [] };
+
+    // --- CLIENT-SIDE PREDICTION ---
+    // Posición local del jugador, actualizada a 60 FPS con el input actual.
+    // Se reconcilia suavemente con cada snapshot autoritativo del servidor.
+    const localPrediction = { x: 0, y: 0, initialized: false };
+    let localSpeed = 5.5; // Se sincroniza con statsTotal.speed en cada snapshot
     // Mapa local de timestamps de aparición de drops (keyed by drop.id).
     // Desacopla la animación visual del reloj del servidor (evita clock drift).
     const dropLocalSpawnTimes = new Map();
@@ -518,6 +524,11 @@ export default function App() {
           return next;
         });
       }
+      // Actualizar velocidad local con la velocidad autoritativa del servidor
+      if (myId && world.players[myId]) {
+        const spd = world.players[myId].statsTotal?.speed;
+        if (spd) localSpeed = spd;
+      }
       profileBlock('processWorld', t0);
     });
 
@@ -779,18 +790,51 @@ export default function App() {
       ctx.fillStyle = '#0d2c4c';
       ctx.fillRect(0, 0, canvas.width, canvas.height);
 
-      // 1. Interpolar posiciones de jugadores primero
+      // 1. Interpolar posiciones: predicción local para jugador propio, lerp para remotos
       const lerpFactor = 0.3;
       for (const id in serverWorld.players) {
         const sPlayer = serverWorld.players[id];
         if (!renderPlayers[id]) renderPlayers[id] = { x: sPlayer.x, y: sPlayer.y };
         const rPlayer = renderPlayers[id];
-        
+
         if (id === myId) {
-          // NO interpolar al jugador local (Client-side prediction base)
-          rPlayer.x = sPlayer.x;
-          rPlayer.y = sPlayer.y;
+          // CLIENT-SIDE PREDICTION:
+          // Inicializar con la posición del servidor la primera vez
+          if (!localPrediction.initialized) {
+            localPrediction.x = sPlayer.x;
+            localPrediction.y = sPlayer.y;
+            localPrediction.initialized = true;
+          }
+
+          // Avanzar posición predicha usando el input actual y el delta real del frame
+          // El servidor calcula: pos += inputs * speed por tick (50ms)
+          // Replicamos: pos += inputs * speed * 60 * dt  (normalizado a ticks de 50ms)
+          const dt = Math.min(frameDelta / 1000, 0.05); // segundos, cap en 50ms
+          localPrediction.x += inputs.x * localSpeed * 60 * dt;
+          localPrediction.y += inputs.y * localSpeed * 60 * dt;
+
+          // Reconciliación con posición autoritativa del servidor
+          const errX = sPlayer.x - localPrediction.x;
+          const errY = sPlayer.y - localPrediction.y;
+          const errorDist = Math.sqrt(errX * errX + errY * errY);
+
+          if (errorDist < 5) {
+            // Error pequeño (<5px): predicción buena, no corregir
+          } else if (errorDist < 80) {
+            // Error moderado (colisión con pared, knockback leve): corrección suave
+            localPrediction.x += errX * 0.3;
+            localPrediction.y += errY * 0.3;
+          } else {
+            // Error grande (>80px: respawn, teleport, spike de lag): snap inmediato
+            localPrediction.x = sPlayer.x;
+            localPrediction.y = sPlayer.y;
+          }
+
+          // La posición de render es la predicción local (fluida a 60 FPS)
+          rPlayer.x = localPrediction.x;
+          rPlayer.y = localPrediction.y;
         } else {
+          // Otros jugadores: lerp normal para suavizar snapshots de 20Hz
           rPlayer.x += (sPlayer.x - rPlayer.x) * lerpFactor;
           rPlayer.y += (sPlayer.y - rPlayer.y) * lerpFactor;
         }
