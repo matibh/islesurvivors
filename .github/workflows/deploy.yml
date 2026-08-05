@@ -1,0 +1,35 @@
+name: Deploy Isle Survivors
+
+on:
+  push:
+    branches:
+      - main
+
+jobs:
+  deploy:
+
+    runs-on: ubuntu-latest
+
+    steps:
+
+      - name: Deploy VPS
+        uses: appleboy/ssh-action@v1.0.3
+        with:
+          host: 23.175.40.126
+          username: isle
+          key: ${{ secrets.VPS_KEY }}
+
+          script: |
+            cd ~/islesurvivors
+
+            git pull
+
+            cd client
+
+            npm install
+
+            npm run build
+
+            cd ..
+
+            pm2 restart isle-survivors
