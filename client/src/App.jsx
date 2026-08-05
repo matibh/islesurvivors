@@ -238,9 +238,15 @@ export default function App() {
     const dropLocalSpawnTimes = new Map();
     const clientStaticEntities = clientStaticEntitiesRef.current;
 
+    // --- GAME FEEL: VISUAL OFFSETS ---
+    // Capa visual pura, no afecta la física ni la reconciliación con el servidor.
+    let visualBump = { active: false, x: 0, y: 0, time: 0 };
+    const localEntityBumps = new Map(); // Guarda el timestamp de impacto por ID de entidad
+
     // --- FUNCIONES UTILITARIAS PARA PREDICCIÓN ---
     // Función ultra-ligera de colisión estática local para evitar predecir entrar en árboles/paredes
-    function isWalkableLocal(x, y) {
+    // Opcionalmente recibe `outHit` para reportar contra qué chocamos (solo para feedback visual)
+    function isWalkableLocal(x, y, outHit = null) {
       const PLAYER_SIZE = 14;
       const hw = PLAYER_SIZE / 2;
       const hh = PLAYER_SIZE / 2;
@@ -262,6 +268,7 @@ export default function App() {
           
           if (Math.abs(x - tree.x) * 2 < (PLAYER_SIZE + tw + MARGIN) &&
               Math.abs(y - ty) * 2 < (PLAYER_SIZE + th + MARGIN)) {
+            if (outHit) outHit.id = id;
             return false;
           }
         }
@@ -272,6 +279,7 @@ export default function App() {
           const ty = obs.y + 22;
           if (Math.abs(x - obs.x) * 2 < (PLAYER_SIZE + 24 + MARGIN) &&
               Math.abs(y - ty) * 2 < (PLAYER_SIZE + 14 + MARGIN)) {
+            if (outHit) outHit.id = id;
             return false;
           }
         }
@@ -896,21 +904,52 @@ export default function App() {
           let nextX = localPrediction.x + inputs.x * speed_pps * dt;
           let nextY = localPrediction.y + inputs.y * speed_pps * dt;
 
-          // FASE 3: COLISIÓN VISUAL LOCAL
+          // FASE 3: COLISIÓN VISUAL LOCAL (Con Game Feel)
           // Evaluamos colisiones por eje (slide)
-          if (isWalkableLocal(nextX, localPrediction.y)) {
+          const hitInfoX = { id: null };
+          const hitInfoY = { id: null };
+          let collided = false;
+
+          if (isWalkableLocal(nextX, localPrediction.y, hitInfoX)) {
             localPrediction.x = nextX;
+          } else {
+            collided = true;
+            if (hitInfoX.id) localEntityBumps.set(hitInfoX.id, Date.now());
           }
-          if (isWalkableLocal(localPrediction.x, nextY)) {
+
+          if (isWalkableLocal(localPrediction.x, nextY, hitInfoY)) {
             localPrediction.y = nextY;
+          } else {
+            collided = true;
+            if (hitInfoY.id) localEntityBumps.set(hitInfoY.id, Date.now());
+          }
+
+          if (collided && (inputs.x !== 0 || inputs.y !== 0)) {
+            if (!visualBump.active || Date.now() - visualBump.time > 250) {
+              visualBump = { active: true, x: -inputs.x * 4, y: -inputs.y * 4, time: Date.now() };
+            }
           }
 
           // Guardar posición actual en el historial para futuros snapshots
           positionHistory.push({ time: Date.now(), x: localPrediction.x, y: localPrediction.y });
 
-          // La posición de render es la predicción local (fluida a 60 FPS)
-          rPlayer.x = localPrediction.x;
-          rPlayer.y = localPrediction.y;
+          // Calcular coordenadas de render finales (Predicción + Visual Bump temporal)
+          let renderX = localPrediction.x;
+          let renderY = localPrediction.y;
+          
+          if (visualBump.active) {
+            const age = Date.now() - visualBump.time;
+            if (age < 120) {
+              const progress = Math.sin((age / 120) * Math.PI); // Onda seno de 0 a 1 a 0
+              renderX += visualBump.x * progress;
+              renderY += visualBump.y * progress;
+            } else {
+              visualBump.active = false;
+            }
+          }
+
+          rPlayer.x = renderX;
+          rPlayer.y = renderY;
         } else {
           // Otros jugadores: lerp normal para suavizar snapshots de 20Hz
           rPlayer.x += (sPlayer.x - rPlayer.x) * lerpFactor;
@@ -1137,12 +1176,27 @@ export default function App() {
           ctx.textAlign = 'center';
           let offsetX = 0;
           let offsetY = 0;
+          
+          // Efecto de hit del servidor (cuando alguien mina de verdad)
           if (myId && tree.lastHitBy && tree.lastHitBy[myId]) {
             if (Date.now() - tree.lastHitBy[myId] < 200) {
               offsetX = (Math.random() - 0.5) * 4;
               offsetY = (Math.random() - 0.5) * 4;
             }
           }
+
+          // FASE 3: GAME FEEL - Feedback de minado visual local
+          let isLocalBumping = false;
+          const bumpTime = localEntityBumps.get(tree.id);
+          const age = bumpTime ? Date.now() - bumpTime : 9999;
+          if (age < 150) {
+            isLocalBumping = true;
+            // Shake horizontal rápido
+            offsetX += Math.sin(age / 15) * 2;
+          } else if (bumpTime) {
+            localEntityBumps.delete(tree.id);
+          }
+
           const VARIANT_SIZES = {
             'tree1': { w: 60, h: 97 },   // 514x825 ratio ~1.61
             'tree2': { w: 60, h: 72 },   // 515x614 ratio ~1.19
@@ -1169,6 +1223,17 @@ export default function App() {
             ctx.font = '36px Arial';
             ctx.fillText('🪵', tree.x + offsetX, tree.y + 8 + offsetY);
           }
+
+          // Dibujar el pickaxe animado arriba del árbol si está chocando localmente
+          if (isLocalBumping) {
+            ctx.save();
+            ctx.font = '16px Arial';
+            ctx.globalAlpha = 1 - (age / 150); // Fade out rápido
+            const riseY = (age / 150) * 10;
+            ctx.fillText('⛏️', tree.x, tree.y - size.h/2 - 10 - riseY);
+            ctx.restore();
+          }
+
           // Hitbox tronco (centro en y + 22, acorde al servidor)
           const hbCY = tree.y + 22 + offsetY;
           const isWallVar = tree.variant && tree.variant.startsWith('wall');
