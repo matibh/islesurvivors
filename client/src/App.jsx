@@ -287,6 +287,59 @@ export default function App() {
       return true;
     }
 
+    // Variantes mineables (deben mostrar ⛏️ y causar mining)
+    const MINEABLE_VARIANTS = new Set(['tree1','tree2','tree3','vetaoro','vetahierro','vetacarbon']);
+
+    // Detecta proximidad con el mismo modelo que el servidor (circular/AABB real),
+    // devuelve lista de { id, category, variant } que el jugador está tocando ahora mismo.
+    function checkTouchingEntities(px, py) {
+      const PLAYER_SIZE = 14;
+      const playerCX = px + PLAYER_SIZE / 2;
+      const playerCY = py + PLAYER_SIZE / 2;
+      const half = PLAYER_SIZE / 2;
+      const touching = [];
+
+      if (clientStaticEntities.trees) {
+        for (const id in clientStaticEntities.trees) {
+          const tree = clientStaticEntities.trees[id];
+          const isWall = tree.variant && tree.variant.startsWith('wall');
+          const HW = isWall ? 22 : 12;
+          const HH = isWall ? 6 : 7;
+          const hbCY = tree.y + 22;
+          const dx = playerCX - tree.x;
+          const dy = playerCY - hbCY;
+          if (Math.abs(dx) < HW + half && Math.abs(dy) < HH + half) {
+            touching.push({ id, category: 'trees', variant: tree.variant });
+          }
+        }
+      }
+      if (clientStaticEntities.obstacles) {
+        for (const id in clientStaticEntities.obstacles) {
+          const obs = clientStaticEntities.obstacles[id];
+          const isWall = obs.variant && obs.variant.startsWith('wall');
+          const HW = isWall ? 18 : 12;
+          const HH = isWall ? 6 : 7;
+          const hbCY = obs.y + 22;
+          const dx = playerCX - obs.x;
+          const dy = playerCY - hbCY;
+          if (Math.abs(dx) < HW + half && Math.abs(dy) < HH + half) {
+            touching.push({ id, category: 'obstacles', variant: obs.variant });
+          }
+        }
+      }
+      if (clientStaticEntities.chests) {
+        for (const id in clientStaticEntities.chests) {
+          const chest = clientStaticEntities.chests[id];
+          const dx = playerCX - chest.x;
+          const dy = playerCY - chest.y;
+          if (Math.abs(dx) < 12 + half && Math.abs(dy) < 12 + half) {
+            touching.push({ id, category: 'chests', variant: 'chest' });
+          }
+        }
+      }
+      return touching;
+    }
+
     // --- CLIENT PROFILER ---
     const clientProfiler = {
       renderFrame: { sum: 0, count: 0, max: 0 },
@@ -905,28 +958,34 @@ export default function App() {
           let nextY = localPrediction.y + inputs.y * speed_pps * dt;
 
           // FASE 3: COLISIÓN VISUAL LOCAL (Con Game Feel)
-          // Evaluamos colisiones por eje (slide)
+          // Evaluamos colisiones por eje (slide) - para bloquear movimiento
           const hitInfoX = { id: null };
           const hitInfoY = { id: null };
-          let collided = false;
 
           if (isWalkableLocal(nextX, localPrediction.y, hitInfoX)) {
             localPrediction.x = nextX;
-          } else {
-            collided = true;
-            if (hitInfoX.id) localEntityBumps.set(hitInfoX.id, Date.now());
           }
-
           if (isWalkableLocal(localPrediction.x, nextY, hitInfoY)) {
             localPrediction.y = nextY;
-          } else {
-            collided = true;
-            if (hitInfoY.id) localEntityBumps.set(hitInfoY.id, Date.now());
           }
 
-          if (collided && (inputs.x !== 0 || inputs.y !== 0)) {
-            if (!visualBump.active || Date.now() - visualBump.time > 250) {
-              visualBump = { active: true, x: -inputs.x * 4, y: -inputs.y * 4, time: Date.now() };
+          // Detección de proximidad real (mismo modelo que servidor) para feedback visual
+          // Se dispara en cualquier ángulo de contacto, no solo cuando bloquea eje
+          if (inputs.x !== 0 || inputs.y !== 0) {
+            const touching = checkTouchingEntities(localPrediction.x, localPrediction.y);
+            if (touching.length > 0) {
+              // Knockback visual del jugador
+              if (!visualBump.active || Date.now() - visualBump.time > 250) {
+                visualBump = { active: true, x: -inputs.x * 4, y: -inputs.y * 4, time: Date.now() };
+              }
+              // Feedback visual por entidad tocada
+              for (const hit of touching) {
+                // Cooldown de 500ms para el feedback local (igual que el servidor)
+                const lastBump = localEntityBumps.get(hit.id);
+                if (!lastBump || Date.now() - lastBump > 500) {
+                  localEntityBumps.set(hit.id, Date.now());
+                }
+              }
             }
           }
 
@@ -1224,13 +1283,13 @@ export default function App() {
             ctx.fillText('🪵', tree.x + offsetX, tree.y + 8 + offsetY);
           }
 
-          // Dibujar el pickaxe animado arriba del árbol si está chocando localmente
-          if (isLocalBumping) {
+          // Dibujar el pickaxe animado solo en obstáculos mineables
+          if (isLocalBumping && MINEABLE_VARIANTS.has(tree.variant)) {
             ctx.save();
             ctx.font = '16px Arial';
-            ctx.globalAlpha = 1 - (age / 150); // Fade out rápido
+            ctx.globalAlpha = 1 - (age / 150);
             const riseY = (age / 150) * 10;
-            ctx.fillText('⛏️', tree.x, tree.y - size.h/2 - 10 - riseY);
+            ctx.fillText('⛏️', tree.x, tree.y + 30 - size.h - 10 - riseY);
             ctx.restore();
           }
 
