@@ -842,6 +842,33 @@ function spawnGhost(id) {
   };
 }
 
+function spawnSkeleton(id) {
+  const spawn = getValidSpawnPoint();
+  return {
+    id: id || ('skeleton_' + nextMobId++),
+    type: 'skeleton',
+    x: spawn.x,
+    y: spawn.y,
+    direction: 'down',
+    frame: 0,
+    state: 'idle',
+    moveTimer: 0,
+    moveDirX: 0,
+    moveDirY: 0,
+    targetPlayerId: null,
+    hp: 35,
+    maxHp: 35,
+    attack: 5,
+    defense: 2,
+    speed: 1.4,
+    chaseSpeed: 3.0,
+    chaseRange: 220,
+    goldDrop: 35,
+    expDrop: 70,
+    alive: true,
+  };
+}
+
 function spawnGolem(id) {
   const spawn = getValidSpawnPoint();
   return {
@@ -880,6 +907,12 @@ for (let i = 0; i < initialSlimeCount; i++) {
 const initialGhostCount = 20 * 4;
 for (let i = 0; i < initialGhostCount; i++) {
   state.mobs.push(spawnGhost());
+}
+
+// Spawn initial skeletons (escalado)
+const initialSkeletonCount = 20 * 4;
+for (let i = 0; i < initialSkeletonCount; i++) {
+  state.mobs.push(spawnSkeleton());
 }
 
 // Spawn initial golems: 1 per building zone
@@ -2805,7 +2838,7 @@ setInterval(() => {
           const s = player.score;
           delete state.players[pid];
           io.to(pid).emit('playerDied', { respawnTime: RESPAWN_TIME });
-          const mobName = mob.type === 'ghost' ? 'fantasma' : mob.type === 'golem' ? 'gólem' : 'slime';
+          const mobName = mob.type === 'ghost' ? 'fantasma' : mob.type === 'golem' ? 'gólem' : mob.type === 'skeleton' ? 'esqueleto' : 'slime';
           io.emit('notification', { message: `💀 Un ${mobName} mató a ${player.name || pid.substring(0,4)}`, type: 'error' });
           if (respawnTimers[pid]) clearTimeout(respawnTimers[pid]);
           respawnTimers[pid] = setTimeout(() => spawnPlayer(pid, s, keepRPG), RESPAWN_TIME);
@@ -2815,7 +2848,7 @@ setInterval(() => {
         if (mob.hp <= 0 && mob.alive) {
           mob.alive = false;
           mob.hp = 0;
-          const mobName = mob.type === 'ghost' ? 'fantasma' : mob.type === 'golem' ? 'gólem' : 'slime';
+          const mobName = mob.type === 'ghost' ? 'fantasma' : mob.type === 'golem' ? 'gólem' : mob.type === 'skeleton' ? 'esqueleto' : 'slime';
           // Drop de oro en el piso con pequeña animación (varias monedas)
           // Total de oro random (Slime ~10-22, Fantasma ~25-37)
           let totalGold = mob.goldDrop + Math.floor(Math.random() * 13);
@@ -2925,6 +2958,8 @@ setInterval(() => {
             if (idx !== -1) {
               if (mobType === 'ghost') {
                 state.mobs[idx] = spawnGhost(mobId);
+              } else if (mobType === 'skeleton') {
+                state.mobs[idx] = spawnSkeleton(mobId);
               } else if (mobType === 'golem') {
                 const newGolem = spawnGolem(mobId);
                 // Respawn at home zone if it had one

@@ -385,14 +385,16 @@ export default function App() {
     };
 
     // Load mob sprites
-    const slimeImg  = getAsset('slime');
-    const ghostImg  = getAsset('ghost');
-    const golemImg  = getAsset('golem');
+    const slimeImg    = getAsset('slime');
+    const ghostImg    = getAsset('ghost');
+    const skeletonImg = getAsset('skeleton');
+    const golemImg    = getAsset('golem');
     const playerImg = getAsset('ch002');
     const chestImg  = getAsset('chest');
-    let slimeImgReady  = true;
-    let ghostImgReady  = true;
-    let golemImgReady  = true;
+    let slimeImgReady    = true;
+    let ghostImgReady    = true;
+    let skeletonImgReady = true;
+    let golemImgReady    = true;
     let playerImgReady = true;
     let chestImgReady  = true;
 
@@ -1385,6 +1387,21 @@ export default function App() {
               ctx.arc(mob.x + 11, mob.y + 7, 8, 0, Math.PI * 2);
               ctx.fill();
             }
+          } else if (mob.type === 'skeleton') {
+            if (skeletonImgReady) {
+              const row = DIRECTION_ROW[mob.direction] ?? 0;
+              const col = mob.frame || 0;
+              const FRAME_SIZE = 256; // Spritesheet 1024x1024, cada frame 256x256
+              ctx.drawImage(skeletonImg,
+                col * FRAME_SIZE, row * FRAME_SIZE, FRAME_SIZE, FRAME_SIZE,
+                mob.x - 10, mob.y - 24, 40, 40
+              );
+            } else {
+              ctx.fillStyle = '#d4b896';
+              ctx.beginPath();
+              ctx.arc(mob.x + 11, mob.y + 7, 8, 0, Math.PI * 2);
+              ctx.fill();
+            }
           } else if (mob.type === 'golem') {
             // Golem: 128x128 spritesheet = 32x32 per frame (4 cols × 4 rows)
             if (golemImgReady) {
@@ -1524,7 +1541,7 @@ export default function App() {
           if (!mob.alive) continue;
           const cx2 = mx + (mob.x / WORLD_W) * MMAP_SIZE;
           const cy2 = my + (mob.y / WORLD_H) * MMAP_SIZE;
-          ctx.fillStyle = mob.type === 'ghost' ? '#c084fc' : mob.type === 'golem' ? '#ef4444' : '#22c55e';
+          ctx.fillStyle = mob.type === 'ghost' ? '#c084fc' : mob.type === 'golem' ? '#ef4444' : mob.type === 'skeleton' ? '#d4b896' : '#22c55e';
           const dotSize = mob.type === 'golem' ? 4 : 3;
           ctx.fillRect(cx2 - dotSize/2, cy2 - dotSize/2, dotSize, dotSize);
         }
@@ -1681,7 +1698,7 @@ export default function App() {
 
     // 1. Pre-cargar todos los sprites del mundo
     const SPRITE_NAMES = [
-      'slime', 'ghost', 'golem', 'ch002', 'chest',
+      'slime', 'ghost', 'golem', 'skeleton', 'ch002', 'chest',
       'grass', 'sand', 'piso1', 'pisogold', 'pisohierro',
       'tree1', 'tree2', 'tree3', 'vetaoro', 'vetahierro',
       'btree1', 'cactus1', 'wall1', 'wall2', 'wall3',
