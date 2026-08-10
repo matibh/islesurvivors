@@ -903,11 +903,10 @@ function spawnGolem(id) {
 function dropPuddle(mob) {
   if (mob.type !== 'slime') return;
   const now = Date.now();
-  if (now - (mob.lastPuddleDrop || 0) < 15000) return; // 15s cooldown
-  mob.lastPuddleDrop = now;
   const puddleId = 'puddle_' + nextPuddleId++;
   state.puddles[puddleId] = {
     id: puddleId,
+    mobId: mob.id,
     x: mob.x,
     y: mob.y,
     spawnTime: now
@@ -2680,7 +2679,6 @@ setInterval(() => {
             } else {
               mob.stuckFrames = (mob.stuckFrames || 0) + 1;
               if (mob.stuckFrames > 20) {
-                 dropPuddle(mob);
                  // Iniciar Wall Sliding (Fallback inteligente de pathfinding)
                  mob.stuckFrames = 0;
                  mob.path_recovery = 10 + Math.floor(Math.random() * 20); // 10 a 30 ticks
@@ -2728,7 +2726,6 @@ setInterval(() => {
           mob.moveTimer = 0;
           mob.stuckFrames = (mob.stuckFrames || 0) + 1;
           if (mob.stuckFrames > 30) {
-            dropPuddle(mob);
             // Wall Sliding Recovery en lugar de teletransporte
             mob.stuckFrames = 0;
             mob.path_recovery = 15;
@@ -2832,7 +2829,6 @@ setInterval(() => {
           if (isWalkableRect(pushMx, mob.y, MOB_WIDTH, MOB_HEIGHT)) mob.x = pushMx;
           if (isWalkableRect(mob.x, pushMy, MOB_WIDTH, MOB_HEIGHT)) mob.y = pushMy;
         }
-        dropPuddle(mob);
         
         // Slow por impacto
         player.proximitySlowMult = Math.min(player.proximitySlowMult ?? 1.0, 0.4);
@@ -2869,6 +2865,7 @@ setInterval(() => {
         if (mob.hp <= 0 && mob.alive) {
           mob.alive = false;
           mob.hp = 0;
+          dropPuddle(mob);
           const mobName = mob.type === 'ghost' ? 'fantasma' : mob.type === 'golem' ? 'gólem' : mob.type === 'skeleton' ? 'esqueleto' : 'slime';
           // Drop de oro en el piso con pequeña animación (varias monedas)
           // Total de oro random (Slime ~10-22, Fantasma ~25-37)
@@ -2974,48 +2971,48 @@ setInterval(() => {
           const mobId = mob.id;
           const mobType = mob.type;
           if (mobRespawnTimers[mobId]) clearTimeout(mobRespawnTimers[mobId]);
-          mobRespawnTimers[mobId] = setTimeout(() => {
-            const idx = state.mobs.findIndex(m => m.id === mobId);
-            if (idx !== -1) {
-              if (mobType === 'ghost') {
-                state.mobs[idx] = spawnGhost(mobId);
-              } else if (mobType === 'skeleton') {
-                state.mobs[idx] = spawnSkeleton(mobId);
-              } else if (mobType === 'golem') {
-                const newGolem = spawnGolem(mobId);
-                // Respawn at home zone if it had one
-                if (mob.homeZone) {
-                  let spawnX = null;
-                  let spawnY = null;
-                  for (let tries = 0; tries < 100; tries++) {
-                    const angle = Math.random() * Math.PI * 2;
-                    const dist = Math.random() * 80;
-                    const tx = mob.homeZone.x + Math.cos(angle) * dist;
-                    const ty = mob.homeZone.y + Math.sin(angle) * dist;
-                    if (isMobClear(tx, ty)) {
-                      spawnX = tx;
-                      spawnY = ty;
-                      break;
+          
+          if (mobType !== 'slime') {
+            mobRespawnTimers[mobId] = setTimeout(() => {
+              const idx = state.mobs.findIndex(m => m.id === mobId);
+              if (idx !== -1) {
+                if (mobType === 'ghost') {
+                  state.mobs[idx] = spawnGhost(mobId);
+                } else if (mobType === 'skeleton') {
+                  state.mobs[idx] = spawnSkeleton(mobId);
+                } else if (mobType === 'golem') {
+                  const newGolem = spawnGolem(mobId);
+                  // Respawn at home zone if it had one
+                  if (mob.homeZone) {
+                    let spawnX = null;
+                    let spawnY = null;
+                    for (let tries = 0; tries < 100; tries++) {
+                      const angle = Math.random() * Math.PI * 2;
+                      const dist = Math.random() * 80;
+                      const tx = mob.homeZone.x + Math.cos(angle) * dist;
+                      const ty = mob.homeZone.y + Math.sin(angle) * dist;
+                      if (isMobClear(tx, ty)) {
+                        spawnX = tx;
+                        spawnY = ty;
+                        break;
+                      }
                     }
+                    
+                    if (spawnX === null) {
+                      const fallbackSpawn = getValidSpawnPoint();
+                      spawnX = fallbackSpawn.x;
+                      spawnY = fallbackSpawn.y;
+                    }
+                    
+                    newGolem.x = spawnX;
+                    newGolem.y = spawnY;
+                    newGolem.homeZone = mob.homeZone;
                   }
-                  
-                  // Si no se pudo en el homeZone tras 100 intentos, usar cualquier punto global
-                  if (spawnX === null) {
-                    const fallbackSpawn = getValidSpawnPoint();
-                    spawnX = fallbackSpawn.x;
-                    spawnY = fallbackSpawn.y;
-                  }
-                  
-                  newGolem.x = spawnX;
-                  newGolem.y = spawnY;
-                  newGolem.homeZone = mob.homeZone;
+                  state.mobs[idx] = newGolem;
                 }
-                state.mobs[idx] = newGolem;
-              } else {
-                state.mobs[idx] = spawnSlime(mobId);
               }
-            }
-          }, mobType === 'golem' ? SLIME_RESPAWN_TIME * 3 : SLIME_RESPAWN_TIME);
+            }, mobType === 'golem' ? SLIME_RESPAWN_TIME * 3 : SLIME_RESPAWN_TIME);
+          }
         }
 
         break; // Un slime solo choca con un jugador por tick
@@ -3055,9 +3052,6 @@ setInterval(() => {
         m1.y -= ny * pushForce;
         m2.x += nx * pushForce;
         m2.y += ny * pushForce;
-        
-        dropPuddle(m1);
-        dropPuddle(m2);
       }
     }
   }
@@ -3086,11 +3080,18 @@ setInterval(() => {
   for (const pid in state.puddles) {
     const puddle = state.puddles[pid];
     if (now - puddle.spawnTime > 4000) {
-      // Spawnea slime
-      const newSlime = spawnSlime();
+      // Spawnea slime en lugar del charco
+      const newSlime = spawnSlime(puddle.mobId);
       newSlime.x = puddle.x;
       newSlime.y = puddle.y;
-      state.mobs.push(newSlime);
+      
+      const idx = state.mobs.findIndex(m => m.id === puddle.mobId);
+      if (idx !== -1) {
+        state.mobs[idx] = newSlime;
+      } else {
+        state.mobs.push(newSlime);
+      }
+      
       delete state.puddles[pid];
     }
   }
