@@ -2231,8 +2231,15 @@ setInterval(() => {
       
       const dx = playerCX - hbCX;
       const dy = playerCY - hbCY;
+
+      // Zona de detección ampliada para tala (más generosa que el pushback)
+      const CHOP_MARGIN = 6;
+      const inChopRange = Math.abs(dx) < TREE_HB_HW + PLAYER_SIZE/2 + CHOP_MARGIN &&
+                          Math.abs(dy) < TREE_HB_HH + PLAYER_SIZE/2 + CHOP_MARGIN;
+      const inPushRange = Math.abs(dx) < TREE_HB_HW + PLAYER_SIZE/2 &&
+                          Math.abs(dy) < TREE_HB_HH + PLAYER_SIZE/2;
       
-      if (Math.abs(dx) < TREE_HB_HW + PLAYER_SIZE/2 && Math.abs(dy) < TREE_HB_HH + PLAYER_SIZE/2) {
+      if (inPushRange) {
         const dist = Math.sqrt(dx*dx + dy*dy) || 1;
         const nx = dx / dist;
         const ny = dy / dist;
@@ -2244,7 +2251,9 @@ setInterval(() => {
         
         // Reducir velocidad al chocar (igual que con paredes)
         player.proximitySlowMult = Math.min(player.proximitySlowMult, 0.55);
-        
+      }
+
+      if (inChopRange) {
         if (!tree.lastHitBy) tree.lastHitBy = {};
         const now = Date.now();
         if (!tree.lastHitBy[player.id] || now - tree.lastHitBy[player.id] > 500) {
@@ -2300,7 +2309,14 @@ setInterval(() => {
       const dx = playerCX - hbCX;
       const dy = playerCY - hbCY;
 
-      if (Math.abs(dx) < OB_HB_HW + PLAYER_SIZE/2 && Math.abs(dy) < OB_HB_HH + PLAYER_SIZE/2) {
+      // Zona de detección ampliada para minería (más generosa que el pushback)
+      const MINE_MARGIN = 6;
+      const inMineRange = Math.abs(dx) < OB_HB_HW + PLAYER_SIZE/2 + MINE_MARGIN &&
+                          Math.abs(dy) < OB_HB_HH + PLAYER_SIZE/2 + MINE_MARGIN;
+      const inPushRange = Math.abs(dx) < OB_HB_HW + PLAYER_SIZE/2 &&
+                          Math.abs(dy) < OB_HB_HH + PLAYER_SIZE/2;
+
+      if (inPushRange) {
         const dist = Math.sqrt(dx*dx + dy*dy) || 1;
         const nx = dx / dist;
         const ny = dy / dist;
@@ -2310,7 +2326,9 @@ setInterval(() => {
         if (isWalkable(player.x, pushY, PLAYER_SIZE)) player.y = pushY;
 
         player.proximitySlowMult = Math.min(player.proximitySlowMult, 0.55);
+      }
 
+      if (inMineRange) {
         if (!obs.lastHitBy) obs.lastHitBy = {};
         const now = Date.now();
         if (!obs.lastHitBy[player.id] || now - obs.lastHitBy[player.id] > 500) {

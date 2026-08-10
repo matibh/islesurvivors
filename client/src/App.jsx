@@ -298,6 +298,7 @@ export default function App() {
       const playerCX = px + PLAYER_SIZE / 2;
       const playerCY = py + PLAYER_SIZE / 2;
       const half = PLAYER_SIZE / 2;
+      const MINE_MARGIN = 6; // Debe coincidir con el servidor
       const touching = [];
 
       if (clientStaticEntities.trees) {
@@ -309,7 +310,7 @@ export default function App() {
           const hbCY = tree.y + 22;
           const dx = playerCX - tree.x;
           const dy = playerCY - hbCY;
-          if (Math.abs(dx) < HW + half && Math.abs(dy) < HH + half) {
+          if (Math.abs(dx) < HW + half + MINE_MARGIN && Math.abs(dy) < HH + half + MINE_MARGIN) {
             touching.push({ id, category: 'trees', variant: tree.variant });
           }
         }
@@ -323,7 +324,7 @@ export default function App() {
           const hbCY = obs.y + 22;
           const dx = playerCX - obs.x;
           const dy = playerCY - hbCY;
-          if (Math.abs(dx) < HW + half && Math.abs(dy) < HH + half) {
+          if (Math.abs(dx) < HW + half + MINE_MARGIN && Math.abs(dy) < HH + half + MINE_MARGIN) {
             touching.push({ id, category: 'obstacles', variant: obs.variant });
           }
         }
@@ -333,7 +334,7 @@ export default function App() {
           const chest = clientStaticEntities.chests[id];
           const dx = playerCX - chest.x;
           const dy = playerCY - chest.y;
-          if (Math.abs(dx) < 12 + half && Math.abs(dy) < 12 + half) {
+          if (Math.abs(dx) < 12 + half + MINE_MARGIN && Math.abs(dy) < 12 + half + MINE_MARGIN) {
             touching.push({ id, category: 'chests', variant: 'chest' });
           }
         }
