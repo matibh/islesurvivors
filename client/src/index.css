@@ -193,7 +193,7 @@ canvas {
   justify-content: center;
   align-items: center;
   z-index: 100;
-  padding: 2px;
+  padding: 10px;
   backdrop-filter: blur(3px);
 }
 
@@ -241,9 +241,15 @@ canvas {
 
 .modal-body {
   padding: 14px 18px;
-  overflow: visible;
+  overflow-y: auto;
   flex: 1;
+  -webkit-overflow-scrolling: touch;
+  scrollbar-width: thin;
+  scrollbar-color: rgba(167,139,250,0.5) transparent;
 }
+.modal-body::-webkit-scrollbar { width: 6px; }
+.modal-body::-webkit-scrollbar-track { background: transparent; }
+.modal-body::-webkit-scrollbar-thumb { background-color: rgba(167,139,250,0.5); border-radius: 10px; }
 
 /* ───────────── SHOP ───────────── */
 .shop-section { margin-bottom: 20px; }
@@ -687,8 +693,24 @@ canvas {
   .hud-btn { padding: 4px 9px; font-size: 11px; }
   .gold-display { font-size: 12px; }
   .exp-text { display: none; }
-  .modal-box { max-height: 90vh; }
-  .shop-grid { grid-template-columns: repeat(auto-fill, minmax(120px, 1fr)); }
+
+  /* Modal responsive en mobile */
+  .modal-overlay { padding: 8px; align-items: flex-start; padding-top: 20px; }
+  .modal-box { max-height: 90vh; max-height: 90dvh; max-width: 100%; border-radius: 10px; }
+  .modal-header { padding: 10px 14px; }
+  .modal-header h2 { font-size: 16px; }
+  .modal-body { padding: 10px 12px; }
+
+  /* Shop responsive en mobile */
+  .shop-grid { grid-template-columns: 1fr; gap: 8px; }
+  .shop-item { padding: 8px 10px; }
+  .shop-item-name { font-size: 13px; }
+  .shop-item-footer { gap: 8px; }
+  .shop-section { margin-bottom: 14px; }
+  .shop-section h3 { font-size: 13px; margin-bottom: 8px; }
+  .buy-btn { padding: 6px 14px; font-size: 12px; }
+  .item-price { font-size: 13px; }
+
   .inventory-grid { grid-template-columns: repeat(auto-fill, minmax(130px, 1fr)); }
   /* Toasts más pequeños en mobile */
   .toast-container { max-width: 180px; gap: 4px; padding-right: 10px; margin-top: 4px; }
