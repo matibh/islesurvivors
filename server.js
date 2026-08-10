@@ -902,6 +902,8 @@ function spawnGolem(id) {
 
 function dropPuddle(mob) {
   if (mob.type !== 'slime') return;
+  if (Math.random() > 0.5) return; // 50% de chance de NO tirar charco
+  
   const now = Date.now();
   const puddleId = 'puddle_' + nextPuddleId++;
   state.puddles[puddleId] = {
@@ -3062,10 +3064,10 @@ setInterval(() => {
   profiler.MobCollisions.count++;
   phaseStart = phaseEnd;
 
-  // --- Limpieza de Drops Antiguos (Desaparecen después de 2 minutos) ---
+  // --- Limpieza de Drops Antiguos (Desaparecen después de 45 segundos) ---
   const now = Date.now();
   for (const did in state.droppedItems) {
-    if (now - (state.droppedItems[did].spawnTime || now) > 120000) {
+    if (now - (state.droppedItems[did].spawnTime || now) > 45000) {
       delete state.droppedItems[did];
     }
   }

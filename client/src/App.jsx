@@ -1148,6 +1148,12 @@ export default function App() {
           let renderX = drop.x;
           let renderY = drop.y;
           let scale = 1;
+          let alpha = 1;
+
+          if (age > 40000) {
+             // Empieza a parpadear en los últimos 5 segundos de vida (45s max)
+             alpha = 0.3 + 0.7 * Math.abs(Math.sin(age * 0.015));
+          }
 
           if (age < 500 && drop.spawnX) {
              const progress = age / 500;
@@ -1159,6 +1165,7 @@ export default function App() {
           }
           
           ctx.save();
+          ctx.globalAlpha = alpha;
           ctx.translate(renderX, renderY + 6);
           ctx.scale(scale, scale);
           if ((slot === 'resource') && (drop.item.id === 'ore1' || drop.item.id === 'ore2')) {
