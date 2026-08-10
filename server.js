@@ -2056,8 +2056,8 @@ setInterval(() => {
     if (isWalkable(nextX, player.y, PLAYER_SIZE)) {
       player.x = nextX;
     } else if (moving && player.inputs.x !== 0) {
-      // Chocó con pared lateral → aplica slow al próximo tick
-      player.proximitySlowMult = Math.min(player.proximitySlowMult, 0.55);
+      // Chocó con pared lateral
+      
     }
     
     // Movimiento Y con detección de choque con pared
@@ -2065,8 +2065,8 @@ setInterval(() => {
     if (isWalkable(player.x, nextY, PLAYER_SIZE)) {
       player.y = nextY;
     } else if (moving && player.inputs.y !== 0) {
-      // Chocó con pared vertical → aplica slow al próximo tick
-      player.proximitySlowMult = Math.min(player.proximitySlowMult, 0.55);
+      // Chocó con pared vertical
+      
     }
 
     player.x = Math.max(0, Math.min(WORLD_WIDTH - PLAYER_SIZE, player.x));
@@ -2113,9 +2113,6 @@ setInterval(() => {
         const pushY = player.y + ny * STATIC_KNOCKBACK_FORCE;
         if (isWalkable(pushX, player.y, PLAYER_SIZE)) player.x = pushX;
         if (isWalkable(player.x, pushY, PLAYER_SIZE)) player.y = pushY;
-        
-        // Reducir velocidad al chocar
-        player.proximitySlowMult = Math.min(player.proximitySlowMult, 0.55);
         
         const now = Date.now();
         if (!chest.lastHitBy) chest.lastHitBy = {};
@@ -2248,9 +2245,6 @@ setInterval(() => {
         const pushY = player.y + ny * STATIC_KNOCKBACK_FORCE;
         if (isWalkable(pushX, player.y, PLAYER_SIZE)) player.x = pushX;
         if (isWalkable(player.x, pushY, PLAYER_SIZE)) player.y = pushY;
-        
-        // Reducir velocidad al chocar (igual que con paredes)
-        player.proximitySlowMult = Math.min(player.proximitySlowMult, 0.55);
       }
 
       if (inChopRange) {
@@ -2324,8 +2318,6 @@ setInterval(() => {
         const pushY = player.y + ny * STATIC_KNOCKBACK_FORCE;
         if (isWalkable(pushX, player.y, PLAYER_SIZE)) player.x = pushX;
         if (isWalkable(player.x, pushY, PLAYER_SIZE)) player.y = pushY;
-
-        player.proximitySlowMult = Math.min(player.proximitySlowMult, 0.55);
       }
 
       if (inMineRange) {
@@ -2820,8 +2812,6 @@ setInterval(() => {
       const hardDist = (Math.max(MOB_WIDTH, MOB_HEIGHT) + PLAYER_SIZE) / 2;
 
       if (dist < attractDist) {
-        // Aplicar slow en la zona imán
-        player.proximitySlowMult = Math.min(player.proximitySlowMult ?? 1.0, 0.65);
         
         // Imán suave: empujar levemente al jugador hacia el mob (para forzar colisión real)
         if (dist > hardDist && dist > 0.1) {
@@ -2849,9 +2839,6 @@ setInterval(() => {
           if (isWalkableRect(pushMx, mob.y, MOB_WIDTH, MOB_HEIGHT)) mob.x = pushMx;
           if (isWalkableRect(mob.x, pushMy, MOB_WIDTH, MOB_HEIGHT)) mob.y = pushMy;
         }
-        
-        // Slow por impacto
-        player.proximitySlowMult = Math.min(player.proximitySlowMult ?? 1.0, 0.4);
         
         const dmgToPlayer = Math.max(1, mob.attack - Math.floor(player.statsTotal.defense * 0.5));
         const dmgToMob = Math.max(1, player.statsTotal.attack - Math.floor(mob.defense * 0.5));
