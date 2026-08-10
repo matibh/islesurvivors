@@ -235,7 +235,9 @@ export default function App() {
 
     // Mapa local de timestamps de aparición de drops (keyed by drop.id).
     // Desacopla la animación visual del reloj del servidor (evita clock drift).
+    const lastReceivedWorldData = useRef(null);
     const dropLocalSpawnTimes = new Map();
+    const puddleLocalSpawnTimes = new Map();
     const clientStaticEntities = clientStaticEntitiesRef.current;
 
     // --- GAME FEEL: VISUAL OFFSETS ---
