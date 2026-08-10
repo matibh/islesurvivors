@@ -251,24 +251,26 @@ export default function App() {
       const PLAYER_SIZE = 14;
       const hw = PLAYER_SIZE / 2;
       const hh = PLAYER_SIZE / 2;
-      const MARGIN = 1;
+      const playerCX = x + hw;
+      const playerCY = y + hh;
+      const MARGIN = 1; // Un mínimo margen extra en cliente para evitar "pegajosidad"
 
       // Paredes del mundo
       const WORLD_WIDTH = 25000;
       const WORLD_HEIGHT = 25000;
       if (x - hw < 0 || x + hw > WORLD_WIDTH || y - hh < 0 || y + hh > WORLD_HEIGHT) return false;
 
-      // Árboles y obstáculos (hitbox: 24x14)
+      // Árboles y obstáculos (hitbox idéntica a server.js inPushRange)
       if (clientStaticEntities.trees) {
         for (const id in clientStaticEntities.trees) {
           const tree = clientStaticEntities.trees[id];
           const isWallVar = tree.variant && tree.variant.startsWith('wall');
-          const tw = isWallVar ? 36 : 24; 
-          const th = isWallVar ? 12 : 14;
-          const ty = tree.y + 22; // Centro del hitbox Y del tronco
+          const TREE_HB_HW = isWallVar ? 22 : 12;
+          const TREE_HB_HH = isWallVar ? 6 : 7;
+          const ty = tree.y + 22; // Centro Y del tronco
           
-          if (Math.abs(x - tree.x) * 2 < (PLAYER_SIZE + tw + MARGIN) &&
-              Math.abs(y - ty) * 2 < (PLAYER_SIZE + th + MARGIN)) {
+          if (Math.abs(playerCX - tree.x) < TREE_HB_HW + hw + MARGIN &&
+              Math.abs(playerCY - ty) < TREE_HB_HH + hh + MARGIN) {
             if (outHit) outHit.id = id;
             return false;
           }
@@ -277,9 +279,13 @@ export default function App() {
       if (clientStaticEntities.obstacles) {
         for (const id in clientStaticEntities.obstacles) {
           const obs = clientStaticEntities.obstacles[id];
+          const isWall = obs.variant && obs.variant.startsWith('wall');
+          const OB_HB_HW = isWall ? 18 : 12;
+          const OB_HB_HH = isWall ? 6 : 7;
           const ty = obs.y + 22;
-          if (Math.abs(x - obs.x) * 2 < (PLAYER_SIZE + 24 + MARGIN) &&
-              Math.abs(y - ty) * 2 < (PLAYER_SIZE + 14 + MARGIN)) {
+          
+          if (Math.abs(playerCX - obs.x) < OB_HB_HW + hw + MARGIN &&
+              Math.abs(playerCY - ty) < OB_HB_HH + hh + MARGIN) {
             if (outHit) outHit.id = id;
             return false;
           }
