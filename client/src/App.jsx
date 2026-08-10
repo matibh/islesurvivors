@@ -1558,7 +1558,8 @@ export default function App() {
 
       // ─────────── MINIMAPA ───────────
       if (minimapDataRef.current) {
-        const MMAP_SIZE   = 200;
+        const isMobile = window.innerWidth <= 600;
+        const MMAP_SIZE   = isMobile ? 120 : 200;
         const MMAP_ROWS   = minimapDataRef.current.rows;
         const MMAP_COLS   = minimapDataRef.current.cols;
         const WORLD_W     = minimapDataRef.current.worldWidth || (MMAP_COLS * 40);
