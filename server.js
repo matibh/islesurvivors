@@ -64,6 +64,7 @@ const state = {
   mobs: [],
   chests: {},
   droppedItems: {},
+  puddles: {},
   trees: {},
   obstacles: {},  // stone1, stone2, btree1, cactus1
   chat: [],  // últimos 20 mensajes
@@ -71,6 +72,7 @@ const state = {
 
 let nextChestId = 1;
 let nextDropId = 1;
+let nextPuddleId = 1;
 let nextTreeId = 1;
 let nextObstacleId = 1;
 
@@ -794,6 +796,8 @@ function spawnSlime(id) {
   const spawn = getValidSpawnPoint();
   return {
     id: id || ('slime_' + nextMobId++),
+    type: 'slime',
+    lastPuddleDrop: 0,
     x: spawn.x,
     y: spawn.y,
     direction: 'down',
@@ -893,6 +897,20 @@ function spawnGolem(id) {
     goldDrop: 150,
     expDrop: 300,
     alive: true,
+  };
+}
+
+function dropPuddle(mob) {
+  if (mob.type !== 'slime') return;
+  const now = Date.now();
+  if (now - (mob.lastPuddleDrop || 0) < 15000) return; // 15s cooldown
+  mob.lastPuddleDrop = now;
+  const puddleId = 'puddle_' + nextPuddleId++;
+  state.puddles[puddleId] = {
+    id: puddleId,
+    x: mob.x,
+    y: mob.y,
+    spawnTime: now
   };
 }
 
@@ -2662,6 +2680,7 @@ setInterval(() => {
             } else {
               mob.stuckFrames = (mob.stuckFrames || 0) + 1;
               if (mob.stuckFrames > 20) {
+                 dropPuddle(mob);
                  // Iniciar Wall Sliding (Fallback inteligente de pathfinding)
                  mob.stuckFrames = 0;
                  mob.path_recovery = 10 + Math.floor(Math.random() * 20); // 10 a 30 ticks
@@ -2709,6 +2728,7 @@ setInterval(() => {
           mob.moveTimer = 0;
           mob.stuckFrames = (mob.stuckFrames || 0) + 1;
           if (mob.stuckFrames > 30) {
+            dropPuddle(mob);
             // Wall Sliding Recovery en lugar de teletransporte
             mob.stuckFrames = 0;
             mob.path_recovery = 15;
@@ -2812,6 +2832,7 @@ setInterval(() => {
           if (isWalkableRect(pushMx, mob.y, MOB_WIDTH, MOB_HEIGHT)) mob.x = pushMx;
           if (isWalkableRect(mob.x, pushMy, MOB_WIDTH, MOB_HEIGHT)) mob.y = pushMy;
         }
+        dropPuddle(mob);
         
         // Slow por impacto
         player.proximitySlowMult = Math.min(player.proximitySlowMult ?? 1.0, 0.4);
@@ -3034,6 +3055,9 @@ setInterval(() => {
         m1.y -= ny * pushForce;
         m2.x += nx * pushForce;
         m2.y += ny * pushForce;
+        
+        dropPuddle(m1);
+        dropPuddle(m2);
       }
     }
   }
@@ -3057,6 +3081,19 @@ setInterval(() => {
   profiler.DropsCleanup.max = Math.max(profiler.DropsCleanup.max, phaseEnd - phaseStart);
   profiler.DropsCleanup.count++;
   phaseStart = phaseEnd;
+
+  // --- Fase PuddlesUpdate ---
+  for (const pid in state.puddles) {
+    const puddle = state.puddles[pid];
+    if (now - puddle.spawnTime > 4000) {
+      // Spawnea slime
+      const newSlime = spawnSlime();
+      newSlime.x = puddle.x;
+      newSlime.y = puddle.y;
+      state.mobs.push(newSlime);
+      delete state.puddles[pid];
+    }
+  }
 
   // --- FOV (Field of View) Culling Espacial ---
   // Tamaño máximo de la pantalla + margen. 1200px es suficiente para resoluciones anchas.
@@ -3114,16 +3151,22 @@ setInterval(() => {
       }
     }
 
-    // FOV Culling optimization:
-    // Mobs are filtered above.
-    // Drops are filtered above.
-    // Static objects (Trees, Obstacles, Chests) are NO LONGER filtered nor sent here.
-    // They are sent once via `requestChunks`.
+    // Filtrar charcos (puddles) visibles
+    const localPuddles = {};
+    for (const pudId in state.puddles) {
+      const puddle = state.puddles[pudId];
+      const dx = puddle.x - p.x;
+      const dy = puddle.y - p.y;
+      if ((dx * dx + dy * dy) < VIEW_DIST_SQ) {
+        localPuddles[pudId] = puddle;
+      }
+    }
 
     const localState = {
       players: localPlayers,
       mobs: localMobs,
       droppedItems: localDrops,
+      puddles: localPuddles,
       chat: state.chat,
       debug: { tickMs: lastServerTickMs }
     };

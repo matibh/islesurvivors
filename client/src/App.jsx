@@ -389,14 +389,16 @@ export default function App() {
     const ghostImg    = getAsset('ghost');
     const skeletonImg = getAsset('skeleton');
     const golemImg    = getAsset('golem');
-    const playerImg = getAsset('ch002');
-    const chestImg  = getAsset('chest');
+    const playerImg   = getAsset('ch002');
+    const chestImg    = getAsset('chest');
+    const puddleImg   = getAsset('puddle_green');
     let slimeImgReady    = true;
     let ghostImgReady    = true;
     let skeletonImgReady = true;
     let golemImgReady    = true;
-    let playerImgReady = true;
-    let chestImgReady  = true;
+    let playerImgReady   = true;
+    let chestImgReady    = true;
+    let puddleImgReady   = true;
 
     // Load terrain sprites
     const grassImg = getAsset('grass');
@@ -1162,6 +1164,38 @@ export default function App() {
 
       const entities = [];
 
+      // Charcos (suelo)
+      if (serverWorld.puddles) {
+        for (const pid in serverWorld.puddles) {
+          const puddle = serverWorld.puddles[pid];
+          if (!isVisible(puddle.x, puddle.y)) continue;
+          
+          const age = Date.now() - puddle.spawnTime;
+          let scale = 1;
+          let alpha = 1;
+          
+          if (age > 2500) {
+            // Palpitación y brillo en los últimos 1.5s
+            scale = 1 + Math.sin(age * 0.02) * 0.15;
+            alpha = 0.7 + Math.sin(age * 0.03) * 0.3;
+          }
+
+          ctx.save();
+          ctx.globalAlpha = alpha;
+          ctx.translate(puddle.x, puddle.y);
+          ctx.scale(scale, scale);
+          if (puddleImgReady) {
+            ctx.drawImage(puddleImg, -16, -16, 32, 32);
+          } else {
+            ctx.fillStyle = 'rgba(34, 197, 94, 0.5)';
+            ctx.beginPath();
+            ctx.arc(0, 0, 16, 0, Math.PI * 2);
+            ctx.fill();
+          }
+          ctx.restore();
+        }
+      }
+
       // Cofres
       if (clientStaticEntities.chests) {
         for (const cid in clientStaticEntities.chests) {
@@ -1698,7 +1732,7 @@ export default function App() {
 
     // 1. Pre-cargar todos los sprites del mundo
     const SPRITE_NAMES = [
-      'slime', 'ghost', 'golem', 'skeleton', 'ch002', 'chest',
+      'slime', 'ghost', 'golem', 'skeleton', 'ch002', 'chest', 'puddle_green',
       'grass', 'sand', 'piso1', 'pisogold', 'pisohierro',
       'tree1', 'tree2', 'tree3', 'vetaoro', 'vetahierro',
       'btree1', 'cactus1', 'wall1', 'wall2', 'wall3',
