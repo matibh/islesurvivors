@@ -1047,6 +1047,11 @@ export default function App() {
       const viewRight  = cameraX + canvas.width;
       const viewBottom = cameraY + canvas.height;
 
+      const isVisible = (x, y, margin = 80) => {
+        return x >= viewLeft - margin && x <= viewRight + margin &&
+               y >= viewTop - margin && y <= viewBottom + margin;
+      };
+
       const chunkStartX = Math.floor(viewLeft   / CHUNK_SIZE);
       const chunkStartY = Math.floor(viewTop    / CHUNK_SIZE);
       const chunkEndX   = Math.floor(viewRight  / CHUNK_SIZE);
@@ -1065,7 +1070,39 @@ export default function App() {
       profileBlock('renderMap', tMap);
 
       const tDrops = performance.now();
-      // 2.5 Drops en el suelo (se dibujan primero, siempre debajo de todo)
+
+      // Charcos (suelo) - Siempre debajo de items y entidades
+      if (serverWorld.puddles) {
+        for (const pid in serverWorld.puddles) {
+          const puddle = serverWorld.puddles[pid];
+          if (!isVisible(puddle.x, puddle.y)) continue;
+          
+          const age = Date.now() - puddle.spawnTime;
+          let scale = 1;
+          let alpha = 1;
+          
+          if (age > 2500) {
+            scale = 1 + Math.sin(age * 0.02) * 0.15;
+            alpha = 0.7 + Math.sin(age * 0.03) * 0.3;
+          }
+
+          ctx.save();
+          ctx.globalAlpha = alpha;
+          ctx.translate(puddle.x, puddle.y);
+          ctx.scale(scale, scale);
+          if (puddleImgReady) {
+            ctx.drawImage(puddleImg, -12, -12, 24, 24); // Tamaño reducido (antes 32x32)
+          } else {
+            ctx.fillStyle = 'rgba(34, 197, 94, 0.5)';
+            ctx.beginPath();
+            ctx.arc(0, 0, 12, 0, Math.PI * 2);
+            ctx.fill();
+          }
+          ctx.restore();
+        }
+      }
+
+      // 2.5 Drops en el suelo (se dibujan encima de charcos, pero debajo de entidades)
       ctx.textAlign = 'center';
 
       if (serverWorld.droppedItems) {
@@ -1158,44 +1195,7 @@ export default function App() {
       const TREE_HB_HW = 12;
       const TREE_HB_HH = 7;
 
-      const isVisible = (x, y, margin = 80) => {
-        return x >= viewLeft - margin && x <= viewRight + margin &&
-               y >= viewTop - margin && y <= viewBottom + margin;
-      };
-
       const entities = [];
-
-      // Charcos (suelo)
-      if (serverWorld.puddles) {
-        for (const pid in serverWorld.puddles) {
-          const puddle = serverWorld.puddles[pid];
-          if (!isVisible(puddle.x, puddle.y)) continue;
-          
-          const age = Date.now() - puddle.spawnTime;
-          let scale = 1;
-          let alpha = 1;
-          
-          if (age > 2500) {
-            // Palpitación y brillo en los últimos 1.5s
-            scale = 1 + Math.sin(age * 0.02) * 0.15;
-            alpha = 0.7 + Math.sin(age * 0.03) * 0.3;
-          }
-
-          ctx.save();
-          ctx.globalAlpha = alpha;
-          ctx.translate(puddle.x, puddle.y);
-          ctx.scale(scale, scale);
-          if (puddleImgReady) {
-            ctx.drawImage(puddleImg, -16, -16, 32, 32);
-          } else {
-            ctx.fillStyle = 'rgba(34, 197, 94, 0.5)';
-            ctx.beginPath();
-            ctx.arc(0, 0, 16, 0, Math.PI * 2);
-            ctx.fill();
-          }
-          ctx.restore();
-        }
-      }
 
       // Cofres
       if (clientStaticEntities.chests) {

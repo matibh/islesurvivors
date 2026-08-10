@@ -3079,6 +3079,27 @@ setInterval(() => {
   // --- Fase PuddlesUpdate ---
   for (const pid in state.puddles) {
     const puddle = state.puddles[pid];
+    
+    // Verificar si algún jugador pisa el charco
+    let steppedOn = false;
+    for (const playerId of playerIds) {
+      const p = state.players[playerId];
+      if (p) {
+        const dx = puddle.x - p.x;
+        const dy = puddle.y - p.y;
+        if ((dx * dx + dy * dy) < 400) { // Radio ~20px
+          steppedOn = true;
+          break;
+        }
+      }
+    }
+    
+    if (steppedOn) {
+      // El jugador pisó el charco, se destruye y no revive el slime
+      delete state.puddles[pid];
+      continue;
+    }
+
     if (now - puddle.spawnTime > 4000) {
       // Spawnea slime en lugar del charco
       const newSlime = spawnSlime(puddle.mobId);
