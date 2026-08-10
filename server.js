@@ -2104,15 +2104,16 @@ setInterval(() => {
       
       if (Math.abs(dx) < size + PLAYER_SIZE/2 && Math.abs(dy) < size + PLAYER_SIZE/2) {
         // Choca con cofre
-        const dist = Math.sqrt(dx*dx + dy*dy) || 1;
-        const nx = dx / dist;
-        const ny = dy / dist;
+        const penX = (size + PLAYER_SIZE/2) - Math.abs(dx);
+        const penY = (size + PLAYER_SIZE/2) - Math.abs(dy);
         
-        // Knockback en dirección exactamente opuesta a la colisión
-        const pushX = player.x + nx * STATIC_KNOCKBACK_FORCE;
-        const pushY = player.y + ny * STATIC_KNOCKBACK_FORCE;
-        if (isWalkable(pushX, player.y, PLAYER_SIZE)) player.x = pushX;
-        if (isWalkable(player.x, pushY, PLAYER_SIZE)) player.y = pushY;
+        if (penX < penY) {
+          const pushX = player.x + (dx > 0 ? penX : -penX);
+          if (isWalkable(pushX, player.y, PLAYER_SIZE)) player.x = pushX;
+        } else {
+          const pushY = player.y + (dy > 0 ? penY : -penY);
+          if (isWalkable(player.x, pushY, PLAYER_SIZE)) player.y = pushY;
+        }
         
         const now = Date.now();
         if (!chest.lastHitBy) chest.lastHitBy = {};
@@ -2237,14 +2238,16 @@ setInterval(() => {
                           Math.abs(dy) < TREE_HB_HH + PLAYER_SIZE/2;
       
       if (inPushRange) {
-        const dist = Math.sqrt(dx*dx + dy*dy) || 1;
-        const nx = dx / dist;
-        const ny = dy / dist;
+        const penX = (TREE_HB_HW + PLAYER_SIZE/2) - Math.abs(dx);
+        const penY = (TREE_HB_HH + PLAYER_SIZE/2) - Math.abs(dy);
         
-        const pushX = player.x + nx * STATIC_KNOCKBACK_FORCE;
-        const pushY = player.y + ny * STATIC_KNOCKBACK_FORCE;
-        if (isWalkable(pushX, player.y, PLAYER_SIZE)) player.x = pushX;
-        if (isWalkable(player.x, pushY, PLAYER_SIZE)) player.y = pushY;
+        if (penX < penY) {
+          const pushX = player.x + (dx > 0 ? penX : -penX);
+          if (isWalkable(pushX, player.y, PLAYER_SIZE)) player.x = pushX;
+        } else {
+          const pushY = player.y + (dy > 0 ? penY : -penY);
+          if (isWalkable(player.x, pushY, PLAYER_SIZE)) player.y = pushY;
+        }
       }
 
       if (inChopRange) {
@@ -2311,13 +2314,16 @@ setInterval(() => {
                           Math.abs(dy) < OB_HB_HH + PLAYER_SIZE/2;
 
       if (inPushRange) {
-        const dist = Math.sqrt(dx*dx + dy*dy) || 1;
-        const nx = dx / dist;
-        const ny = dy / dist;
-        const pushX = player.x + nx * STATIC_KNOCKBACK_FORCE;
-        const pushY = player.y + ny * STATIC_KNOCKBACK_FORCE;
-        if (isWalkable(pushX, player.y, PLAYER_SIZE)) player.x = pushX;
-        if (isWalkable(player.x, pushY, PLAYER_SIZE)) player.y = pushY;
+        const penX = (OB_HB_HW + PLAYER_SIZE/2) - Math.abs(dx);
+        const penY = (OB_HB_HH + PLAYER_SIZE/2) - Math.abs(dy);
+        
+        if (penX < penY) {
+          const pushX = player.x + (dx > 0 ? penX : -penX);
+          if (isWalkable(pushX, player.y, PLAYER_SIZE)) player.x = pushX;
+        } else {
+          const pushY = player.y + (dy > 0 ? penY : -penY);
+          if (isWalkable(player.x, pushY, PLAYER_SIZE)) player.y = pushY;
+        }
       }
 
       if (inMineRange) {
