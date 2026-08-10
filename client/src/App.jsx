@@ -1077,18 +1077,28 @@ export default function App() {
           const puddle = serverWorld.puddles[pid];
           if (!isVisible(puddle.x, puddle.y)) continue;
           
-          const age = Date.now() - puddle.spawnTime;
+          if (!puddleLocalSpawnTimes.has(pid)) {
+            puddleLocalSpawnTimes.set(pid, Date.now());
+          }
+          const localSpawnTime = puddleLocalSpawnTimes.get(pid);
+          const age = Date.now() - localSpawnTime;
+          
           let scale = 1;
           let alpha = 1;
+          let offsetY = 0;
           
-          if (age > 2500) {
+          if (age < 300) {
+            const progress = age / 300;
+            offsetY = -30 * (1 - progress); 
+            scale = 0.2 + 0.8 * progress;
+          } else if (age > 2500) {
             scale = 1 + Math.sin(age * 0.02) * 0.15;
             alpha = 0.7 + Math.sin(age * 0.03) * 0.3;
           }
 
           ctx.save();
           ctx.globalAlpha = alpha;
-          ctx.translate(puddle.x, puddle.y);
+          ctx.translate(puddle.x, puddle.y + offsetY);
           ctx.scale(scale, scale);
           if (puddleImgReady) {
             ctx.drawImage(puddleImg, -12, -12, 24, 24); // Tamaño reducido (antes 32x32)
