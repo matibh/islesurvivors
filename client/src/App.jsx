@@ -602,6 +602,7 @@ export default function App() {
       serverWorld.players = world.players;
       serverWorld.mobs = world.mobs;
       serverWorld.droppedItems = world.droppedItems;
+      serverWorld.puddles = world.puddles;
       serverWorld.projectiles = world.projectiles || [];
       serverWorld.floatingTexts = world.floatingTexts || [];
       
