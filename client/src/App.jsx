@@ -1152,14 +1152,20 @@ export default function App() {
           }
           const localSpawnTime = dropLocalSpawnTimes.get(did);
           const age = Date.now() - localSpawnTime; // siempre >= 0, sin riesgo de skip
+          
+          // Edad real desde el servidor (para calcular cuándo titila)
+          const DROP_LIFETIME = 45000;
+          const serverAge = drop.spawnTime ? (Date.now() - drop.spawnTime) : age;
+          const timeLeft = DROP_LIFETIME - serverAge;
+          
           let renderX = drop.x;
           let renderY = drop.y;
           let scale = 1;
           let alpha = 1;
 
-          if (age > 40000) {
-             // Empieza a parpadear en los últimos 5 segundos de vida (45s max)
-             alpha = 0.3 + 0.7 * Math.abs(Math.sin(age * 0.015));
+          if (timeLeft < 3000 && timeLeft > 0) {
+             // Titila SOLO en los últimos 3 segundos de vida
+             alpha = 0.3 + 0.7 * Math.abs(Math.sin(Date.now() * 0.012));
           }
 
           if (age < 500 && drop.spawnX) {
