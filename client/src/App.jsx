@@ -1503,7 +1503,8 @@ export default function App() {
 
           // Level badge for mobs
           const mLvl = mob.level || 1;
-          const pLvl = player.level || 1;
+          const myPlayer = serverWorld.players[socketRef.current?.id] || {};
+          const pLvl = myPlayer.level || 1;
           const lvlDiff = mLvl - pLvl;
           
           let lvlColor = '#ffffff';
