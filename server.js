@@ -2926,8 +2926,10 @@ setInterval(() => {
           dropPuddle(mob);
           const mobName = mob.type === 'ghost' ? 'fantasma' : mob.type === 'golem' ? 'gólem' : mob.type === 'skeleton' ? 'esqueleto' : 'slime';
           // Drop de oro en el piso con pequeña animación (varias monedas)
-          // Total de oro random (Slime ~10-22, Fantasma ~25-37)
           let totalGold = mob.goldDrop + Math.floor(Math.random() * 13);
+          if (mob.type === 'slime') {
+            totalGold += (mob.level * mob.level); // Bonus de oro cuadrático para slimes
+          }
           let remainingGold = totalGold;
           let coinIndex = 0;
 
