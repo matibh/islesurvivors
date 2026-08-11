@@ -318,21 +318,27 @@ function generateIsland() {
     for (let c = 0; c < COLS; c++) {
       const dx = c - cx;
       const dy = r - cy;
-      const dist = Math.sqrt(dx * dx + dy * dy);
       
-      // Forma de continente más uniforme pero enorme, con penínsulas y bahías suaves
+      // Norma de Minkowski p=1.3: entre rombo (p=1) y círculo (p=2).
+      // Rellena las esquinas diagonales para una forma cuasi-cuadrada con borde orgánico.
+      const p = 1.3;
+      const dist = Math.pow(Math.pow(Math.abs(dx), p) + Math.pow(Math.abs(dy), p), 1 / p);
+      
+      // Capas de ruido polar para bahías y penínsulas orgánicas
       const angle = Math.atan2(dy, dx);
-      const wave1 = Math.sin(angle * 3) * (maxRadius * 0.10);  // 3 penínsulas grandes, suaves (10%)
-      const wave2 = Math.cos(angle * 5) * (maxRadius * 0.04);  // Bahías suaves (4%)
-      const wave3 = Math.sin(c * 0.03 + r * 0.03) * 12;        // Irregularidades finas más amplias
-      const wave4 = Math.cos(c * 0.07 - r * 0.07) * 8;
+      const wave1 = Math.sin(angle * 3 + 0.7) * (maxRadius * 0.09); // 3 penínsulas grandes
+      const wave2 = Math.cos(angle * 5 + 1.2) * (maxRadius * 0.05); // bahías medianas
+      const wave3 = Math.sin(angle * 9 + 0.3) * (maxRadius * 0.025); // cortes finos en la costa
+      const wave4 = Math.sin(c * 0.04 + r * 0.04) * 14;              // irregularidad espacial 1
+      const wave5 = Math.cos(c * 0.09 - r * 0.09) * 9;              // irregularidad espacial 2
       
-      const noise = wave1 + wave2 + wave3 + wave4;
-      const effectiveRadius = (maxRadius * 0.9) + noise; // Base enorme al 90% del mapa
+      const noise = wave1 + wave2 + wave3 + wave4 + wave5;
+      // 95% del radio máximo -> isla enorme que casi toca todos los bordes
+      const effectiveRadius = (maxRadius * 0.95) + noise;
 
       if (dist > effectiveRadius) {
         worldMap[r][c] = 0; // Agua
-      } else if (dist > effectiveRadius - 25) {
+      } else if (dist > effectiveRadius - 28) {
         worldMap[r][c] = 2; // Arena (Playas enormes)
       } else {
         // Pasto por defecto, sin rocas
