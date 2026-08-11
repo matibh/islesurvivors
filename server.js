@@ -554,9 +554,8 @@ function generateIsland() {
     [allFloorTiles[i], allFloorTiles[j]] = [allFloorTiles[j], allFloorTiles[i]];
   }
 
-  // Poner cofres escalados en la isla
-  const mapAreaFactorLocal = (WORLD_WIDTH * WORLD_HEIGHT) / (4000 * 4000);
-  const chestCount = Math.min(Math.floor(40 * mapAreaFactorLocal), allFloorTiles.length);
+  // Poner cofres en la cabaña: max 4 por edificio (no escalar con el mapa)
+  const chestCount = Math.min(4, allFloorTiles.length);
   for (let i = 0; i < chestCount; i++) {
     const tile = allFloorTiles[i];
     const chestId = 'chest_' + nextChestId++;
@@ -695,7 +694,8 @@ function generateIsland() {
   ];
   const maxStoneObs = Math.floor(60 * mapAreaFactor);
   let stoneObsPlaced = 0;
-  const chestCountLocal = Math.min(Math.floor(40 * mapAreaFactor), allFloorTiles.length);
+  // Cofres en el dungeon: máximo 3
+  const chestCountLocal = Math.min(3, allFloorTiles.length);
   // Usamos los tiles de piso (6) que sobraron después de ubicar los cofres
   for (let i = Math.min(chestCountLocal, allFloorTiles.length); i < allFloorTiles.length; i++) {
     if (stoneObsPlaced >= maxStoneObs) break;
