@@ -320,9 +320,15 @@ function generateIsland() {
       const dy = r - cy;
       const dist = Math.sqrt(dx * dx + dy * dy);
       
-      // Forma irregular basada en ruido simple
-      const noise = Math.sin(c * 0.2) * 5 + Math.cos(r * 0.2) * 5;
-      const effectiveRadius = maxRadius + noise;
+      // Forma de continente usando múltiples capas de ruido polar
+      const angle = Math.atan2(dy, dx);
+      const wave1 = Math.sin(angle * 3) * (maxRadius * 0.15);  // 3 penínsulas grandes
+      const wave2 = Math.cos(angle * 7) * (maxRadius * 0.05);  // Bahías medianas
+      const wave3 = Math.sin(c * 0.05 + r * 0.05) * 8;         // Irregularidades finas 1
+      const wave4 = Math.cos(c * 0.1 - r * 0.1) * 5;           // Irregularidades finas 2
+      
+      const noise = wave1 + wave2 + wave3 + wave4;
+      const effectiveRadius = (maxRadius * 0.8) + noise; // Base al 80% para dejar espacio al mar
 
       if (dist > effectiveRadius) {
         worldMap[r][c] = 0; // Agua
