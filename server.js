@@ -1273,7 +1273,7 @@ function addExp(socketId, amount) {
     player.statsBase.maxHp += 10;
     player.statsBase.attack += 2;
     player.statsBase.defense += 1;
-    player.statsBase.speed += 0.1;
+    // Velocidad NO sube con el nivel — solo mediante items de equipo
     
     leveledUp = true;
   }
