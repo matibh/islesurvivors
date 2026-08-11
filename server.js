@@ -384,6 +384,64 @@ function generateIsland() {
     }
   }
 
+  // --- Limpieza de Islas Huérfanas (Flood Fill desde el centro) ---
+  // Garantiza que solo exista el continente principal y nadie quede atrapado
+  const visited = new Uint8Array(ROWS * COLS);
+  const queue = [];
+  
+  // 1. Buscar punto de inicio válido (tierra) cerca del centro
+  let startR = Math.floor(cy);
+  let startC = Math.floor(cx);
+  if (worldMap[startR][startC] === 0) {
+    let found = false;
+    for (let radius = 1; radius < 100 && !found; radius++) {
+      for (let dr = -radius; dr <= radius; dr++) {
+        for (let dc = -radius; dc <= radius; dc++) {
+          const nr = startR + dr, nc = startC + dc;
+          if (nr >= 0 && nr < ROWS && nc >= 0 && nc < COLS && worldMap[nr][nc] !== 0) {
+             startR = nr; startC = nc; found = true; break;
+          }
+        }
+        if (found) break;
+      }
+    }
+  }
+
+  // 2. BFS para marcar todo el continente principal
+  let head = 0;
+  queue.push(startR * COLS + startC);
+  visited[startR * COLS + startC] = 1;
+  const dirs = [-1, 0, 1, 0, 0, -1, 0, 1];
+  
+  while (head < queue.length) {
+    const idx = queue[head++];
+    const r = Math.floor(idx / COLS);
+    const c = idx % COLS;
+    
+    for (let i = 0; i < 4; i++) {
+      const nr = r + dirs[i*2];
+      const nc = c + dirs[i*2 + 1];
+      if (nr >= 0 && nr < ROWS && nc >= 0 && nc < COLS) {
+        if (worldMap[nr][nc] !== 0) {
+          const nIdx = nr * COLS + nc;
+          if (visited[nIdx] === 0) {
+            visited[nIdx] = 1;
+            queue.push(nIdx);
+          }
+        }
+      }
+    }
+  }
+
+  // 3. Eliminar tierra no conectada (islas aisladas)
+  for (let r = 0; r < ROWS; r++) {
+    for (let c = 0; c < COLS; c++) {
+      if (worldMap[r][c] !== 0 && visited[r * COLS + c] === 0) {
+        worldMap[r][c] = 0; // Transformar a océano
+      }
+    }
+  }
+
   // Generar un río más realista (random walk orgánico centrado)
   let currentCol = cx + (Math.random() * 4 - 2); // Inicia casi en el centro
   let riverVelocity = (Math.random() - 0.5);
