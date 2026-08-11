@@ -96,6 +96,8 @@ setInterval(() => {
 function applyMobScaling(mob) {
   const level = globalMobLevel;
   mob.level = level;
+  mob.isElite = Math.random() < 0.05; // 5% chance
+  
   if (level > 1) {
     const scale15 = 1 + (level - 1) * 0.15;
     const scale10 = 1 + (level - 1) * 0.10;
@@ -106,6 +108,15 @@ function applyMobScaling(mob) {
     mob.goldDrop = Math.floor(mob.goldDrop * scale15);
     mob.expDrop = Math.floor(mob.expDrop * scale15);
   }
+
+  if (mob.isElite) {
+    mob.hp *= 3;
+    mob.maxHp *= 3;
+    mob.attack = Math.floor(mob.attack * 1.5);
+    mob.goldDrop *= 5;
+    mob.expDrop *= 5;
+  }
+  
   return mob;
 }
 
@@ -2640,14 +2651,15 @@ setInterval(() => {
     }
 
     if (brainTick) {
-      // playerGrid reemplaza la búsqueda O(N) por todos los jugadores
-      const nearbyPlayers = playerGrid.queryRadius(mob.x + MOB_WIDTH/2, mob.y + MOB_HEIGHT/2, 1500);
+      const mWidth = mob.isElite ? MOB_WIDTH * 1.5 : MOB_WIDTH;
+      const mHeight = mob.isElite ? MOB_HEIGHT * 1.5 : MOB_HEIGHT;
+      const nearbyPlayers = playerGrid.queryRadius(mob.x + mWidth/2, mob.y + mHeight/2, 1500);
       let closestPlayer = null;
       let closestDist = Infinity;
       for (const p of nearbyPlayers) {
         if (!p) continue;
-        const dx = (p.x + PLAYER_SIZE / 2) - (mob.x + MOB_WIDTH / 2);
-        const dy = (p.y + PLAYER_SIZE / 2) - (mob.y + MOB_HEIGHT / 2);
+        const dx = (p.x + PLAYER_SIZE / 2) - (mob.x + mWidth / 2);
+        const dy = (p.y + PLAYER_SIZE / 2) - (mob.y + mHeight / 2);
         const dist = Math.sqrt(dx * dx + dy * dy);
         if (dist < closestDist) { closestDist = dist; closestPlayer = p; }
       }
@@ -2681,8 +2693,10 @@ setInterval(() => {
     if (mob.state === 'chase' && mob.targetPlayerId) {
       const p = state.players[mob.targetPlayerId];
       if (p) {
-        const dx = (p.x + PLAYER_SIZE / 2) - (mob.x + MOB_WIDTH / 2);
-        const dy = (p.y + PLAYER_SIZE / 2) - (mob.y + MOB_HEIGHT / 2);
+        const mWidth = mob.isElite ? MOB_WIDTH * 1.5 : MOB_WIDTH;
+        const mHeight = mob.isElite ? MOB_HEIGHT * 1.5 : MOB_HEIGHT;
+        const dx = (p.x + PLAYER_SIZE / 2) - (mob.x + mWidth / 2);
+        const dy = (p.y + PLAYER_SIZE / 2) - (mob.y + mHeight / 2);
         const dist = Math.sqrt(dx * dx + dy * dy);
         
         if (dist > 1) {
@@ -2802,9 +2816,10 @@ setInterval(() => {
       }
     }
 
-    // Limites del mapa
-    mob.x = Math.max(0, Math.min(WORLD_WIDTH - MOB_WIDTH, mob.x));
-    mob.y = Math.max(0, Math.min(WORLD_HEIGHT - MOB_HEIGHT, mob.y));
+    const mWidth = mob.isElite ? MOB_WIDTH * 1.5 : MOB_WIDTH;
+    const mHeight = mob.isElite ? MOB_HEIGHT * 1.5 : MOB_HEIGHT;
+    mob.x = Math.max(0, Math.min(WORLD_WIDTH - mWidth, mob.x));
+    mob.y = Math.max(0, Math.min(WORLD_HEIGHT - mHeight, mob.y));
 
     // === DIRECCIÓN VISUAL Y ANIMACIÓN ===
     // La dirección depende estrictamente del movimiento real físico que acaba de ocurrir
@@ -2837,15 +2852,15 @@ setInterval(() => {
       const player = state.players[pid];
       if (!player) continue;
 
-      const mc = { x: mob.x + MOB_WIDTH / 2, y: mob.y + MOB_HEIGHT / 2 };
+      const mc = { x: mob.x + mWidth / 2, y: mob.y + mHeight / 2 };
       const pc = { x: player.x + PLAYER_SIZE / 2, y: player.y + PLAYER_SIZE / 2 };
       const dx = pc.x - mc.x;
       const dy = pc.y - mc.y;
       const dist = Math.sqrt(dx * dx + dy * dy);
 
       // Zona imán (ATTRACT): reduce velocidad y empuja suavemente hacia la colisión
-      const attractDist = (Math.max(MOB_WIDTH, MOB_HEIGHT) + PLAYER_ATTRACT_SIZE) / 2;
-      const hardDist = (Math.max(MOB_WIDTH, MOB_HEIGHT) + PLAYER_SIZE) / 2;
+      const attractDist = (Math.max(mWidth, mHeight) + PLAYER_ATTRACT_SIZE) / 2;
+      const hardDist = (Math.max(mWidth, mHeight) + PLAYER_SIZE) / 2;
 
       if (dist < attractDist) {
         
@@ -2872,8 +2887,8 @@ setInterval(() => {
         const pushMx = mob.x - Math.cos(angle) * KNOCKBACK_FORCE;
         const pushMy = mob.y - Math.sin(angle) * KNOCKBACK_FORCE;
         if (mob.type !== 'golem') {
-          if (isWalkableRect(pushMx, mob.y, MOB_WIDTH, MOB_HEIGHT)) mob.x = pushMx;
-          if (isWalkableRect(mob.x, pushMy, MOB_WIDTH, MOB_HEIGHT)) mob.y = pushMy;
+          if (isWalkableRect(pushMx, mob.y, mWidth, mHeight)) mob.x = pushMx;
+          if (isWalkableRect(mob.x, pushMy, mWidth, mHeight)) mob.y = pushMy;
         }
         
         const dmgToPlayer = Math.max(1, mob.attack - Math.floor(player.statsTotal.defense * 0.5));
@@ -3074,19 +3089,25 @@ setInterval(() => {
     const m1 = state.mobs[i];
     if (!m1.alive || m1.state === 'sleep') continue;
 
+    const m1W = m1.isElite ? MOB_WIDTH * 1.5 : MOB_WIDTH;
+    const m1H = m1.isElite ? MOB_HEIGHT * 1.5 : MOB_HEIGHT;
+
     // Buscar vecinos cercanos usando el Spatial Hash en lugar de iterar todos los mobs (O(1) vs O(N))
-    const neighbors = mobGrid.queryRadius(m1.x + MOB_WIDTH/2, m1.y + MOB_HEIGHT/2, Math.max(MOB_WIDTH, MOB_HEIGHT));
+    const neighbors = mobGrid.queryRadius(m1.x + m1W/2, m1.y + m1H/2, Math.max(m1W, m1H));
     
     for (const m2 of neighbors) {
       if (!m2 || !m2.alive || m2.id <= m1.id) continue; // id <= m1.id evita aplicar doble fuerza
 
-      const c1 = { x: m1.x + MOB_WIDTH / 2, y: m1.y + MOB_HEIGHT / 2 };
-      const c2 = { x: m2.x + MOB_WIDTH / 2, y: m2.y + MOB_HEIGHT / 2 };
+      const m2W = m2.isElite ? MOB_WIDTH * 1.5 : MOB_WIDTH;
+      const m2H = m2.isElite ? MOB_HEIGHT * 1.5 : MOB_HEIGHT;
+
+      const c1 = { x: m1.x + m1W / 2, y: m1.y + m1H / 2 };
+      const c2 = { x: m2.x + m2W / 2, y: m2.y + m2H / 2 };
       const dx = c2.x - c1.x;
       const dy = c2.y - c1.y;
       const distance = Math.sqrt(dx * dx + dy * dy);
 
-      if (distance < Math.max(MOB_WIDTH, MOB_HEIGHT)) {
+      if (distance < (Math.max(m1W, m1H) + Math.max(m2W, m2H)) / 2) {
         const nx = distance === 0 ? 1 : dx / distance;
         const ny = distance === 0 ? 0 : dy / distance;
         const pushForce = 2; // Repulsión suave para que no se superpongan

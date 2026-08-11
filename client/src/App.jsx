@@ -1432,11 +1432,24 @@ export default function App() {
         } else if (entity.type === 'mob') {
           const { mob } = entity;
           // El hitbox ahora es de 22 de ancho x 14 de alto
+          ctx.save();
+          
+          if (mob.isElite) {
+            ctx.shadowBlur = 15;
+            ctx.shadowColor = '#d946ef'; // Fuchsia glow
+          }
+
+          // Movemos el contexto al centro del mob para escalar desde el centro
+          ctx.translate(mob.x + 11, mob.y + 7);
+          const scale = mob.isElite ? 1.5 : 1.0;
+          ctx.scale(scale, scale);
+          ctx.translate(-(mob.x + 11), -(mob.y + 7));
+
           if (mob.type === 'ghost') {
             if (ghostImgReady) {
               const row = DIRECTION_ROW[mob.direction] ?? 0;
               const col = mob.frame || 0;
-              const FRAME_SIZE = 32; // Spritesheet 128x128, cada frame 32x32
+              const FRAME_SIZE = 32;
               ctx.drawImage(ghostImg,
                 col * FRAME_SIZE, row * FRAME_SIZE, FRAME_SIZE, FRAME_SIZE,
                 mob.x - 5, mob.y - 18, 32, 32
@@ -1451,7 +1464,7 @@ export default function App() {
             if (skeletonImgReady) {
               const row = DIRECTION_ROW[mob.direction] ?? 0;
               const col = mob.frame || 0;
-              const FRAME_SIZE = 256; // Spritesheet 1024x1024, cada frame 256x256
+              const FRAME_SIZE = 256;
               ctx.drawImage(skeletonImg,
                 col * FRAME_SIZE, row * FRAME_SIZE, FRAME_SIZE, FRAME_SIZE,
                 mob.x - 10, mob.y - 24, 40, 40
@@ -1463,11 +1476,10 @@ export default function App() {
               ctx.fill();
             }
           } else if (mob.type === 'golem') {
-            // Golem: 128x128 spritesheet = 32x32 per frame (4 cols × 4 rows)
             if (golemImgReady) {
               const row = DIRECTION_ROW[mob.direction] ?? 0;
               const col = mob.frame || 0;
-              const FRAME_SIZE = 32; // Spritesheet 128x128, cada frame 32x32
+              const FRAME_SIZE = 32;
               ctx.drawImage(golemImg,
                 col * FRAME_SIZE, row * FRAME_SIZE, FRAME_SIZE, FRAME_SIZE,
                 mob.x - 12, mob.y - 26, 48, 48
@@ -1479,7 +1491,6 @@ export default function App() {
               ctx.fill();
             }
           } else {
-            // Slime
             if (slimeImgReady) {
               const row = DIRECTION_ROW[mob.direction] ?? 0;
               const col = mob.frame || 0;
@@ -1495,11 +1506,18 @@ export default function App() {
               ctx.fill();
             }
           }
+          ctx.restore();
 
           // Debug hitbox
+          const scale = mob.isElite ? 1.5 : 1.0;
+          const w = 22 * scale;
+          const h = 14 * scale;
+          const offsetW = (w - 22) / 2;
+          const offsetH = (h - 14) / 2;
+          
           ctx.strokeStyle = 'rgba(255, 0, 0, 0.6)';
           ctx.lineWidth = 1;
-          ctx.strokeRect(mob.x, mob.y, 22, 14);
+          ctx.strokeRect(mob.x - offsetW, mob.y - offsetH, w, h);
 
           // Level badge for mobs
           const mLvl = mob.level || 1;
@@ -1508,29 +1526,34 @@ export default function App() {
           const lvlDiff = mLvl - pLvl;
           
           let lvlColor = '#ffffff';
-          if (lvlDiff >= 5) lvlColor = '#ef4444';
+          if (mob.isElite) lvlColor = '#d946ef'; // Élite siempre resalta en fucsia
+          else if (lvlDiff >= 5) lvlColor = '#ef4444';
           else if (lvlDiff <= -5) lvlColor = '#9ca3af';
           else if (lvlDiff >= 2) lvlColor = '#f97316';
           
+          const txt = (mob.isElite ? '★ L' : 'L') + mLvl;
+          const txtWidth = ctx.measureText(txt).width + 10;
+          
           ctx.fillStyle = 'rgba(0,0,0,0.65)';
           ctx.beginPath();
-          ctx.roundRect(mob.x + 2, mob.y - 42, 18, 12, 3);
+          ctx.roundRect(mob.x + 11 - txtWidth/2, mob.y - 46 - offsetH, txtWidth, 12, 3);
           ctx.fill();
           
           ctx.fillStyle = lvlColor;
           ctx.font = 'bold 8px Arial';
           ctx.textAlign = 'center';
-          ctx.fillText('L' + mLvl, mob.x + 11, mob.y - 32);
+          ctx.fillText(txt, mob.x + 11, mob.y - 36 - offsetH);
 
           // HP bar sobre el sprite
           const mobHpPct = Math.max(0, mob.hp / mob.maxHp);
+          const barW = 24 * scale;
           ctx.fillStyle = '#550000';
-          ctx.fillRect(mob.x - 1, mob.y - 28, 24, 4);
+          ctx.fillRect(mob.x + 11 - barW/2, mob.y - 32 - offsetH, barW, 4);
           ctx.fillStyle = mobHpPct > 0.5 ? '#00dd00' : mobHpPct > 0.25 ? '#ffaa00' : '#ff2200';
-          ctx.fillRect(mob.x - 1, mob.y - 28, 24 * mobHpPct, 4);
+          ctx.fillRect(mob.x + 11 - barW/2, mob.y - 32 - offsetH, barW * mobHpPct, 4);
           ctx.strokeStyle = '#000';
           ctx.lineWidth = 1;
-          ctx.strokeRect(mob.x - 1, mob.y - 28, 24, 4);
+          ctx.strokeRect(mob.x + 11 - barW/2, mob.y - 32 - offsetH, barW, 4);
         }
       }
 
