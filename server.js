@@ -42,8 +42,8 @@ app.use('/api', (req, res, next) => {
 });
 
 // --- GAME CONSTANTS ---
-const WORLD_WIDTH = 8000;
-const WORLD_HEIGHT = 8000;
+const WORLD_WIDTH = 16000;
+const WORLD_HEIGHT = 16000;
 const TILE_SIZE = 40;
 const COLS = Math.floor(WORLD_WIDTH / TILE_SIZE);
 const ROWS = Math.floor(WORLD_HEIGHT / TILE_SIZE);
@@ -326,8 +326,8 @@ function generateIsland() {
 
       if (dist > effectiveRadius) {
         worldMap[r][c] = 0; // Agua
-      } else if (dist > effectiveRadius - 4) {
-        worldMap[r][c] = 2; // Arena
+      } else if (dist > effectiveRadius - 25) {
+        worldMap[r][c] = 2; // Arena (Playas enormes)
       } else {
         // Pasto por defecto, sin rocas
         worldMap[r][c] = 1; // Pasto
@@ -809,10 +809,10 @@ function getValidSpawnPoint(forPlayer = false) {
     const tile = worldMap[r][c];
     
     let validTile = false;
-    // Para jugadores: solo pasto o arena (nunca dentro de una casa)
+    // Para jugadores: solo arena (playas)
     // Para mobs: pasto, arena o piso de cabaña
     if (forPlayer) {
-      if (tile === 1 || tile === 2) validTile = true;
+      if (tile === 2) validTile = true;
     } else {
       if (tile === 1 || tile === 2 || tile === 6) validTile = true;
     }
@@ -956,21 +956,21 @@ function dropPuddle(mob) {
   };
 }
 
-// Spawn initial slimes (escalado al tamaño del mapa: 4x el original)
-const initialSlimeCount = SLIME_COUNT * 4 * 4; // 4x por área del mapa
+// Spawn initial slimes (escalado al tamaño del nuevo mapa: 4x4 -> 16x de los originales 5 * 4 = 320)
+const initialSlimeCount = SLIME_COUNT * 16 * 4; 
 for (let i = 0; i < initialSlimeCount; i++) {
   state.mobs.push(spawnSlime('slime_' + (i + 1)));
   nextMobId = initialSlimeCount + 1;
 }
 
 // Spawn initial ghosts (escalado)
-const initialGhostCount = 20 * 4;
+const initialGhostCount = 20 * 16;
 for (let i = 0; i < initialGhostCount; i++) {
   state.mobs.push(spawnGhost());
 }
 
 // Spawn initial skeletons (escalado)
-const initialSkeletonCount = 20 * 4;
+const initialSkeletonCount = 20 * 16;
 for (let i = 0; i < initialSkeletonCount; i++) {
   state.mobs.push(spawnSkeleton());
 }
@@ -3327,6 +3327,25 @@ function runCraftingTests() {
 }
 
 runCraftingTests();
+
+// --- STRESS TEST: WAVE SPAWNER ---
+// Añade mobs extra de forma pasiva a lo largo del tiempo para llenar la isla y medir el rendimiento
+setInterval(() => {
+  // Límite masivo para evitar crashear el proceso de Node si lo dejás corriendo mucho tiempo
+  if (state.mobs.length > 2000) return; 
+  
+  // Agregar un grupito de 10 mobs variados en la playa
+  for (let i = 0; i < 6; i++) {
+    state.mobs.push(spawnSlime('wave_slime_' + crypto.randomUUID()));
+  }
+  for (let i = 0; i < 2; i++) {
+    state.mobs.push(spawnGhost());
+  }
+  for (let i = 0; i < 2; i++) {
+    state.mobs.push(spawnSkeleton());
+  }
+  console.log(`[WAVE SPAWNER] 10 mobs añadidos. Total mobs vivos: ${state.mobs.length}`);
+}, 15000); // Cada 15 segundos
 
 const PORT = process.env.PORT || 3000;
 server.listen(PORT, () => {
