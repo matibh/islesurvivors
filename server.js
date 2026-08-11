@@ -42,8 +42,8 @@ app.use('/api', (req, res, next) => {
 });
 
 // --- GAME CONSTANTS ---
-const WORLD_WIDTH = 24000;
-const WORLD_HEIGHT = 24000;
+const WORLD_WIDTH = 33333;
+const WORLD_HEIGHT = 33333;
 const TILE_SIZE = 40;
 const COLS = Math.floor(WORLD_WIDTH / TILE_SIZE);
 const ROWS = Math.floor(WORLD_HEIGHT / TILE_SIZE);
@@ -319,27 +319,26 @@ function generateIsland() {
       const dx = c - cx;
       const dy = r - cy;
       
-      // Norma de Minkowski p=1.3: entre rombo (p=1) y círculo (p=2).
-      // Rellena las esquinas diagonales para una forma cuasi-cuadrada con borde orgánico.
-      const p = 1.3;
-      const dist = Math.pow(Math.pow(Math.abs(dx), p) + Math.pow(Math.abs(dy), p), 1 / p);
+      // Distancia euclidiana clásica (base circular)
+      const dist = Math.sqrt(dx * dx + dy * dy);
       
-      // Capas de ruido polar para bahías y penínsulas orgánicas
+      // Capas de ruido polar complejas para generar una costa sumamente imperfecta y realista
       const angle = Math.atan2(dy, dx);
-      const wave1 = Math.sin(angle * 3 + 0.7) * (maxRadius * 0.09); // 3 penínsulas grandes
-      const wave2 = Math.cos(angle * 5 + 1.2) * (maxRadius * 0.05); // bahías medianas
-      const wave3 = Math.sin(angle * 9 + 0.3) * (maxRadius * 0.025); // cortes finos en la costa
-      const wave4 = Math.sin(c * 0.04 + r * 0.04) * 14;              // irregularidad espacial 1
-      const wave5 = Math.cos(c * 0.09 - r * 0.09) * 9;              // irregularidad espacial 2
+      const wave1 = Math.sin(angle * 2.5 + 1.1) * (maxRadius * 0.18); // Grandes lenguas de tierra y golfos
+      const wave2 = Math.cos(angle * 4.2 + 0.5) * (maxRadius * 0.08); // Bahías medianas asimétricas
+      const wave3 = Math.sin(angle * 12 + 2.3) * (maxRadius * 0.03);  // Cortes afilados (rías)
+      const wave4 = Math.sin(c * 0.02 + r * 0.02) * (maxRadius * 0.04); // Distorsión global horizontal
+      const wave5 = Math.cos(c * 0.05 - r * 0.05) * 15;                // Rugosidad fina
       
       const noise = wave1 + wave2 + wave3 + wave4 + wave5;
-      // 95% del radio máximo -> isla enorme que casi toca todos los bordes
-      const effectiveRadius = (maxRadius * 0.95) + noise;
+      
+      // 85% del radio máximo -> Espacio suficiente para que las grandes penínsulas no toquen el borde
+      const effectiveRadius = (maxRadius * 0.85) + noise;
 
       if (dist > effectiveRadius) {
         worldMap[r][c] = 0; // Agua
-      } else if (dist > effectiveRadius - 28) {
-        worldMap[r][c] = 2; // Arena (Playas enormes)
+      } else if (dist > effectiveRadius - 45) { // MUCHÍSIMA MÁS PLAYA (45 tiles)
+        worldMap[r][c] = 2; // Arena
       } else {
         // Pasto por defecto, sin rocas
         worldMap[r][c] = 1; // Pasto
@@ -968,21 +967,21 @@ function dropPuddle(mob) {
   };
 }
 
-// Spawn initial slimes (escalado al tamaño masivo de 24000x24000)
-const initialSlimeCount = SLIME_COUNT * 24 * 6; // ~720 slimes base
+// Spawn initial slimes (escalado al tamaño masivo de 33333x33333)
+const initialSlimeCount = SLIME_COUNT * 33 * 10; // ~1650 slimes base
 for (let i = 0; i < initialSlimeCount; i++) {
   state.mobs.push(spawnSlime('slime_' + (i + 1)));
   nextMobId = initialSlimeCount + 1;
 }
 
 // Spawn initial ghosts (escalado)
-const initialGhostCount = 20 * 24; // 480 ghosts
+const initialGhostCount = 33 * 30; // 990 ghosts
 for (let i = 0; i < initialGhostCount; i++) {
   state.mobs.push(spawnGhost());
 }
 
 // Spawn initial skeletons (escalado)
-const initialSkeletonCount = 20 * 24; // 480 skeletons
+const initialSkeletonCount = 33 * 30; // 990 skeletons
 for (let i = 0; i < initialSkeletonCount; i++) {
   state.mobs.push(spawnSkeleton());
 }
