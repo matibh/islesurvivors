@@ -1009,8 +1009,8 @@ const SHOP_ITEMS = [
   { id: 'ring_hp',     name: 'Anillo de Vida',       slot: 'ring',       type: 'ring',       price: 150, stats: { maxHp: 15   }, rarity: 1, rarityName: 'normal' },
   { id: 'ring_crit',   name: 'Anillo de Crítico',   slot: 'ring',       type: 'ring',       price: 200, stats: { critChance: 0.05, critDamage: 0.1 }, rarity: 2, rarityName: 'magic' },
   { id: 'ring_regen',  name: 'Anillo de Regeneración', slot: 'ring',    type: 'ring',       price: 350, stats: { regen: 2    }, rarity: 1, rarityName: 'normal' },
-  { id: 'ring_speed',  name: 'Anillo de Velocidad',  slot: 'ring',       type: 'ring',       price: 300, stats: { speed: 1.5  }, rarity: 1, rarityName: 'normal' },
-  { id: 'ring_speed_ex',name:'Anillo de Velocidad Extrema', slot:'ring', type: 'ring',       price: 600, stats: { speed: 3.5  }, rarity: 1, rarityName: 'normal' },
+  { id: 'ring_speed',  name: 'Anillo de Velocidad',  slot: 'ring',       type: 'ring',       price: 300, stats: { speed: 0.15 }, rarity: 1, rarityName: 'normal' },
+  { id: 'ring_speed_ex',name:'Anillo de Velocidad Extrema', slot:'ring', type: 'ring',       price: 600, stats: { speed: 0.33 }, rarity: 1, rarityName: 'normal' },
 ];
 
 function getRandomColor() {
@@ -1038,12 +1038,12 @@ const RARITIES = {
 
 const SPECIAL_STATS_RANGES = {
   maxHp: { normal: [1, 100], magic: [101, 199], rare: [200, 280], legendary: [281, 333] },
-  speed: { normal: [0.1, 1], magic: [1.1, 1.9], rare: [2.0, 2.8], legendary: [2.8, 3.3] },
+  speed: { normal: [0.03, 0.10], magic: [0.11, 0.18], rare: [0.19, 0.26], legendary: [0.27, 0.33] },
   regen: { normal: [0.1, 1], magic: [1.1, 1.9], rare: [2.0, 2.8], legendary: [2.8, 3.3] }
 };
 
 const STATS_CAPS = {
-  attack: 33, defense: 33, maxHp: 333, speed: 3.3,
+  attack: 33, defense: 33, maxHp: 333, speed: 0.33,
   critChance: 0.33, critDamage: 0.33, regen: 3.3, penetration: 0.33
 };
 
@@ -1064,22 +1064,22 @@ const LEGENDARY_POOL = {
     { name: "Colmillo de Dragón", stats: { attack:30, critChance:0.33, critDamage:0.33, penetration:0.28 }, description: "Forjada con el colmillo del último dragón que caminó estas tierras." }
   ],
   chestplate: [
-    { name: "Coraza del Titán", stats: { maxHp:333, defense:33, regen:3.3, speed:2.8 }, description: "Los titanes juraron defender la Isla con esta coraza." },
-    { name: "Manto de Sombras", stats: { maxHp:281, defense:28, regen:2.8, speed:3.3 }, description: "Solo las sombras más antiguas conocen a su verdadero dueño." },
-    { name: "Armadura Estelar", stats: { maxHp:333, defense:30, regen:3.0, speed:3.0 }, description: "Una estrella cayó sobre la Isla para darle origen." }
+    { name: "Coraza del Titán", stats: { maxHp:333, defense:33, regen:3.3, speed:0.28 }, description: "Los titanes juraron defender la Isla con esta coraza." },
+    { name: "Manto de Sombras", stats: { maxHp:281, defense:28, regen:2.8, speed:0.33 }, description: "Solo las sombras más antiguas conocen a su verdadero dueño." },
+    { name: "Armadura Estelar", stats: { maxHp:333, defense:30, regen:3.0, speed:0.30 }, description: "Una estrella cayó sobre la Isla para darle origen." }
   ],
   helmet: [
-    { name: "Corona del Rey Loco", stats: { maxHp:300, defense:33, regen:3.3, speed:2.8 }, description: "La Isla jamás volvió a ser la misma desde que la llevó un rey." },
-    { name: "Yelmo del Abismo", stats: { maxHp:333, defense:28, regen:2.8, speed:3.3 }, description: "Extraído del abismo oculto bajo la Isla." },
-    { name: "Visión Verdadera", stats: { maxHp:281, defense:33, regen:3.3, speed:3.0 }, description: "La Isla revela sus secretos solo ante esta mirada." }
+    { name: "Corona del Rey Loco", stats: { maxHp:300, defense:33, regen:3.3, speed:0.28 }, description: "La Isla jamás volvió a ser la misma desde que la llevó un rey." },
+    { name: "Yelmo del Abismo", stats: { maxHp:333, defense:28, regen:2.8, speed:0.33 }, description: "Extraído del abismo oculto bajo la Isla." },
+    { name: "Visión Verdadera", stats: { maxHp:281, defense:33, regen:3.3, speed:0.30 }, description: "La Isla revela sus secretos solo ante esta mirada." }
   ],
   ring: [
-    { name: "Anillo de los Antiguos Reyes", stats: { attack:33, maxHp:333, critChance:0.33, speed:3.3 }, description: "Los primeros reyes sellaron aquí el destino de la Isla." },
-    { name: "Bucle Temporal", stats: { speed:3.3, regen:3.3, defense:33, penetration:0.33 }, description: "El tiempo dejó de avanzar en un rincón olvidado de la Isla." },
+    { name: "Anillo de los Antiguos Reyes", stats: { attack:33, maxHp:333, critChance:0.33, speed:0.33 }, description: "Los primeros reyes sellaron aquí el destino de la Isla." },
+    { name: "Bucle Temporal", stats: { speed:0.33, regen:3.3, defense:33, penetration:0.33 }, description: "El tiempo dejó de avanzar en un rincón olvidado de la Isla." },
     { name: "Sello de Sangre", stats: { attack:33, critDamage:0.33, maxHp:333, regen:3.3 }, description: "Los últimos sobrevivientes juraron con este sello no abandonar la Isla." }
   ],
   amulet: [
-    { name: "Ojo de la Tormenta", stats: { attack:33, speed:3.3, critChance:0.33, penetration:0.33 }, description: "Toda tormenta nace donde la Isla toca el horizonte." },
+    { name: "Ojo de la Tormenta", stats: { attack:33, speed:0.33, critChance:0.33, penetration:0.33 }, description: "Toda tormenta nace donde la Isla toca el horizonte." },
     { name: "Corazón de Hielo", stats: { defense:33, maxHp:333, regen:3.3, critDamage:0.33 }, description: "Bajo los glaciares eternos de la Isla aún sigue latiendo." },
     { name: "Amuleto del Caos", stats: { attack:33, penetration:0.33, critChance:0.33, critDamage:0.33 }, description: "Existía antes de que la Isla tuviera nombre." }
   ]
