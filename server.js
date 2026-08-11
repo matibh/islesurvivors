@@ -2938,6 +2938,7 @@ setInterval(() => {
           }
           let remainingGold = totalGold;
           let coinIndex = 0;
+          const MAX_COINS = 5; // Máximo de monedas visuales por muerte para no bajar el rendimiento
 
           while (remainingGold > 0) {
             // Buscar posición caminable para la moneda (reintentar hasta 10 veces)
@@ -2955,11 +2956,15 @@ setInterval(() => {
               }
             }
 
-            // Cada moneda vale más oro para reducir la cantidad visual (mejor rendimiento)
-            let coinAmount = 10 + Math.floor(Math.random() * 14);
-            if (mob.isElite) coinAmount *= 4; // Agrupar mucho más en Elites porque tienen x5 drop
-
-            if (coinAmount > remainingGold) coinAmount = remainingGold;
+            // Si llegamos al límite visual, meter todo el oro restante en una sola moneda
+            let coinAmount;
+            if (coinIndex >= MAX_COINS - 1) {
+              coinAmount = remainingGold; // toda la plata en la última moneda
+            } else {
+              coinAmount = 10 + Math.floor(Math.random() * 14);
+              if (mob.isElite) coinAmount *= 4;
+              if (coinAmount > remainingGold) coinAmount = remainingGold;
+            }
             remainingGold -= coinAmount;
 
             const goldDropId = 'drop_' + nextDropId++;
