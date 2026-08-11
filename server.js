@@ -42,8 +42,8 @@ app.use('/api', (req, res, next) => {
 });
 
 // --- GAME CONSTANTS ---
-const WORLD_WIDTH = 16000;
-const WORLD_HEIGHT = 16000;
+const WORLD_WIDTH = 24000;
+const WORLD_HEIGHT = 24000;
 const TILE_SIZE = 40;
 const COLS = Math.floor(WORLD_WIDTH / TILE_SIZE);
 const ROWS = Math.floor(WORLD_HEIGHT / TILE_SIZE);
@@ -320,15 +320,15 @@ function generateIsland() {
       const dy = r - cy;
       const dist = Math.sqrt(dx * dx + dy * dy);
       
-      // Forma de continente usando múltiples capas de ruido polar
+      // Forma de continente más uniforme pero enorme, con penínsulas y bahías suaves
       const angle = Math.atan2(dy, dx);
-      const wave1 = Math.sin(angle * 3) * (maxRadius * 0.15);  // 3 penínsulas grandes
-      const wave2 = Math.cos(angle * 7) * (maxRadius * 0.05);  // Bahías medianas
-      const wave3 = Math.sin(c * 0.05 + r * 0.05) * 8;         // Irregularidades finas 1
-      const wave4 = Math.cos(c * 0.1 - r * 0.1) * 5;           // Irregularidades finas 2
+      const wave1 = Math.sin(angle * 3) * (maxRadius * 0.10);  // 3 penínsulas grandes, suaves (10%)
+      const wave2 = Math.cos(angle * 5) * (maxRadius * 0.04);  // Bahías suaves (4%)
+      const wave3 = Math.sin(c * 0.03 + r * 0.03) * 12;        // Irregularidades finas más amplias
+      const wave4 = Math.cos(c * 0.07 - r * 0.07) * 8;
       
       const noise = wave1 + wave2 + wave3 + wave4;
-      const effectiveRadius = (maxRadius * 0.8) + noise; // Base al 80% para dejar espacio al mar
+      const effectiveRadius = (maxRadius * 0.9) + noise; // Base enorme al 90% del mapa
 
       if (dist > effectiveRadius) {
         worldMap[r][c] = 0; // Agua
@@ -962,21 +962,21 @@ function dropPuddle(mob) {
   };
 }
 
-// Spawn initial slimes (escalado al tamaño del nuevo mapa: 4x4 -> 16x de los originales 5 * 4 = 320)
-const initialSlimeCount = SLIME_COUNT * 16 * 4; 
+// Spawn initial slimes (escalado al tamaño masivo de 24000x24000)
+const initialSlimeCount = SLIME_COUNT * 24 * 6; // ~720 slimes base
 for (let i = 0; i < initialSlimeCount; i++) {
   state.mobs.push(spawnSlime('slime_' + (i + 1)));
   nextMobId = initialSlimeCount + 1;
 }
 
 // Spawn initial ghosts (escalado)
-const initialGhostCount = 20 * 16;
+const initialGhostCount = 20 * 24; // 480 ghosts
 for (let i = 0; i < initialGhostCount; i++) {
   state.mobs.push(spawnGhost());
 }
 
 // Spawn initial skeletons (escalado)
-const initialSkeletonCount = 20 * 16;
+const initialSkeletonCount = 20 * 24; // 480 skeletons
 for (let i = 0; i < initialSkeletonCount; i++) {
   state.mobs.push(spawnSkeleton());
 }
