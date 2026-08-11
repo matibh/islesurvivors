@@ -54,7 +54,7 @@ const TILES_PER_CHUNK = Math.ceil(CHUNK_SIZE / TILE_SIZE); // 25 tiles por chunk
 
 const PLAYER_SIZE = 14;          // Hitbox físico real (colisión con paredes)
 const PLAYER_ATTRACT_SIZE = 26;   // Hitbox imán (zona blanda de proximidad)
-const PLAYER_SPEED = 5.5;
+const PLAYER_SPEED = 4.0;
 const KNOCKBACK_FORCE = 33;
 const STATIC_KNOCKBACK_FORCE = 25; // Knockback más suave para objetos inanimados
 const RESPAWN_TIME = 3000;
