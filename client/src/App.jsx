@@ -1431,26 +1431,7 @@ export default function App() {
 
         } else if (entity.type === 'mob') {
           const { mob } = entity;
-          const scale = mob.isElite ? 1.5 : 1.0;
-
-          // ===== ELITE AURA: Red pulsating glow circle BEFORE sprite =====
-          if (mob.isElite) {
-            const pulse = 0.5 + 0.5 * Math.sin(Date.now() / 200); // pulses
-            const auraRadius = 24 * scale;
-            ctx.save();
-            ctx.globalAlpha = 0.25 + 0.15 * pulse;
-            ctx.fillStyle = '#ff0000';
-            ctx.beginPath();
-            ctx.arc(mob.x + 11, mob.y + 2, auraRadius, 0, Math.PI * 2);
-            ctx.fill();
-            ctx.globalAlpha = 0.6 + 0.3 * pulse;
-            ctx.strokeStyle = '#ff0000';
-            ctx.lineWidth = 2;
-            ctx.beginPath();
-            ctx.arc(mob.x + 11, mob.y + 2, auraRadius + 2, 0, Math.PI * 2);
-            ctx.stroke();
-            ctx.restore();
-          }
+          const scale = mob.isElite ? 1.25 : 1.0;
 
           // ===== SPRITE (scaled for elite) =====
           ctx.save();

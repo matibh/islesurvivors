@@ -2998,7 +2998,15 @@ setInterval(() => {
           }
 
           // === LOOT PROCEDURAL v1.1 ===
-          const proceduralItem = generateProceduralItem(mob.type);
+          // Élites siempre dropean magic/rare/legendary
+          let eliteRarity = null;
+          if (mob.isElite) {
+            const eliteRoll = Math.random();
+            if (eliteRoll < 0.50) eliteRarity = 'magic';
+            else if (eliteRoll < 0.85) eliteRarity = 'rare';
+            else eliteRarity = 'legendary';
+          }
+          const proceduralItem = generateProceduralItem(mob.type, null, eliteRarity);
           let lootX = mob.x;
           let lootY = mob.y;
           for (let tries = 0; tries < 10; tries++) {
