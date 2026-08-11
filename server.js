@@ -96,7 +96,7 @@ setInterval(() => {
 function applyMobScaling(mob) {
   const level = globalMobLevel;
   mob.level = level;
-  mob.isElite = Math.random() < 0.25; // 25% chance for testing
+  mob.isElite = true; // 100% chance for testing
   
   if (level > 1) {
     const scale15 = 1 + (level - 1) * 0.15;
