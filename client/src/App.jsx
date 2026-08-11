@@ -1431,17 +1431,30 @@ export default function App() {
 
         } else if (entity.type === 'mob') {
           const { mob } = entity;
-          // El hitbox ahora es de 22 de ancho x 14 de alto
-          ctx.save();
-          
+          const scale = mob.isElite ? 1.5 : 1.0;
+
+          // ===== ELITE AURA: Red pulsating glow circle BEFORE sprite =====
           if (mob.isElite) {
-            ctx.shadowBlur = 15;
-            ctx.shadowColor = '#d946ef'; // Fuchsia glow
+            const pulse = 0.5 + 0.5 * Math.sin(Date.now() / 200); // pulses
+            const auraRadius = 24 * scale;
+            ctx.save();
+            ctx.globalAlpha = 0.25 + 0.15 * pulse;
+            ctx.fillStyle = '#ff0000';
+            ctx.beginPath();
+            ctx.arc(mob.x + 11, mob.y + 2, auraRadius, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.globalAlpha = 0.6 + 0.3 * pulse;
+            ctx.strokeStyle = '#ff0000';
+            ctx.lineWidth = 2;
+            ctx.beginPath();
+            ctx.arc(mob.x + 11, mob.y + 2, auraRadius + 2, 0, Math.PI * 2);
+            ctx.stroke();
+            ctx.restore();
           }
 
-          // Movemos el contexto al centro del mob para escalar desde el centro
+          // ===== SPRITE (scaled for elite) =====
+          ctx.save();
           ctx.translate(mob.x + 11, mob.y + 7);
-          const scale = mob.isElite ? 1.5 : 1.0;
           ctx.scale(scale, scale);
           ctx.translate(-(mob.x + 11), -(mob.y + 7));
 
@@ -1508,8 +1521,7 @@ export default function App() {
           }
           ctx.restore();
 
-          // Debug hitbox
-          const scale = mob.isElite ? 1.5 : 1.0;
+          // ===== HITBOX DEBUG =====
           const w = 22 * scale;
           const h = 14 * scale;
           const offsetW = (w - 22) / 2;
@@ -1519,32 +1531,54 @@ export default function App() {
           ctx.lineWidth = 1;
           ctx.strokeRect(mob.x - offsetW, mob.y - offsetH, w, h);
 
-          // Level badge for mobs
+          // ===== ELITE NAME in RED above everything =====
+          if (mob.isElite) {
+            const eliteNames = { slime: 'ELITE SLIME', ghost: 'ELITE GHOST', skeleton: 'ELITE SKELETON', golem: 'ELITE GOLEM' };
+            const eName = eliteNames[mob.type] || 'ELITE';
+            ctx.font = 'bold 9px Arial';
+            ctx.textAlign = 'center';
+            const nameW = ctx.measureText(eName).width + 8;
+            
+            // Red background pill
+            ctx.fillStyle = 'rgba(180, 0, 0, 0.8)';
+            ctx.beginPath();
+            ctx.roundRect(mob.x + 11 - nameW / 2, mob.y - 58 - offsetH, nameW, 14, 4);
+            ctx.fill();
+            ctx.strokeStyle = '#ff0000';
+            ctx.lineWidth = 1;
+            ctx.strokeRect(mob.x + 11 - nameW / 2, mob.y - 58 - offsetH, nameW, 14);
+            
+            // Name text
+            ctx.fillStyle = '#ffffff';
+            ctx.fillText(eName, mob.x + 11, mob.y - 47 - offsetH);
+          }
+
+          // ===== LEVEL BADGE =====
           const mLvl = mob.level || 1;
           const myPlayer = serverWorld.players[socketRef.current?.id] || {};
           const pLvl = myPlayer.level || 1;
           const lvlDiff = mLvl - pLvl;
           
           let lvlColor = '#ffffff';
-          if (mob.isElite) lvlColor = '#d946ef'; // Élite siempre resalta en fucsia
+          if (mob.isElite) lvlColor = '#ff4444';
           else if (lvlDiff >= 5) lvlColor = '#ef4444';
           else if (lvlDiff <= -5) lvlColor = '#9ca3af';
           else if (lvlDiff >= 2) lvlColor = '#f97316';
           
-          const txt = (mob.isElite ? '★ L' : 'L') + mLvl;
+          const txt = (mob.isElite ? '⚔ L' : 'L') + mLvl;
+          ctx.font = 'bold 8px Arial';
           const txtWidth = ctx.measureText(txt).width + 10;
           
-          ctx.fillStyle = 'rgba(0,0,0,0.65)';
+          ctx.fillStyle = mob.isElite ? 'rgba(100,0,0,0.75)' : 'rgba(0,0,0,0.65)';
           ctx.beginPath();
           ctx.roundRect(mob.x + 11 - txtWidth/2, mob.y - 46 - offsetH, txtWidth, 12, 3);
           ctx.fill();
           
           ctx.fillStyle = lvlColor;
-          ctx.font = 'bold 8px Arial';
           ctx.textAlign = 'center';
           ctx.fillText(txt, mob.x + 11, mob.y - 36 - offsetH);
 
-          // HP bar sobre el sprite
+          // ===== HP BAR =====
           const mobHpPct = Math.max(0, mob.hp / mob.maxHp);
           const barW = 24 * scale;
           ctx.fillStyle = '#550000';
