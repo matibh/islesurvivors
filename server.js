@@ -2947,8 +2947,10 @@ setInterval(() => {
               }
             }
 
-            // Cada moneda vale un número aleatorio (ej. 5 a 11)
-            let coinAmount = 5 + Math.floor(Math.random() * 7);
+            // Cada moneda vale más oro para reducir la cantidad visual (mejor rendimiento)
+            let coinAmount = 10 + Math.floor(Math.random() * 14);
+            if (mob.isElite) coinAmount *= 4; // Agrupar mucho más en Elites porque tienen x5 drop
+
             if (coinAmount > remainingGold) coinAmount = remainingGold;
             remainingGold -= coinAmount;
 
