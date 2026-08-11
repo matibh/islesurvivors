@@ -308,39 +308,77 @@ let nextMobId = 1;
 
 let worldMap = [];
 
+// Algoritmo de Ruido Procedimental (Value Noise)
+function hash(x, y) {
+  let h = Math.imul(x * 374761393 + y * 668265263, 374761393);
+  h = (h ^ (h >>> 13)) * 1274126177;
+  return (h ^ (h >>> 16)) / 4294967296.0 + 0.5; // Retorna 0.0 a 1.0
+}
+
+function valueNoise(x, y) {
+  const ix = Math.floor(x);
+  const iy = Math.floor(y);
+  const fx = x - ix;
+  const fy = y - iy;
+
+  // Suavizado polinomial (Fade: 6t^5 - 15t^4 + 10t^3)
+  const ux = fx * fx * fx * (fx * (fx * 6 - 15) + 10);
+  const uy = fy * fy * fy * (fy * (fy * 6 - 15) + 10);
+
+  const v00 = hash(ix, iy);
+  const v10 = hash(ix + 1, iy);
+  const v01 = hash(ix, iy + 1);
+  const v11 = hash(ix + 1, iy + 1);
+
+  const lerpX1 = v00 + ux * (v10 - v00);
+  const lerpX2 = v01 + ux * (v11 - v01);
+  return lerpX1 + uy * (lerpX2 - lerpX1);
+}
+
+function fBm(x, y, octaves) {
+  let total = 0;
+  let frequency = 1;
+  let amplitude = 1;
+  let maxValue = 0;
+  
+  for (let i = 0; i < octaves; i++) {
+    total += valueNoise(x * frequency, y * frequency) * amplitude;
+    maxValue += amplitude;
+    amplitude *= 0.5;
+    frequency *= 2.0;
+  }
+  return total / maxValue;
+}
+
 function generateIsland() {
   worldMap = new Array(ROWS).fill(0).map(() => new Array(COLS).fill(0));
   const cx = COLS / 2;
   const cy = ROWS / 2;
-  const maxRadius = Math.min(cx, cy) - 5; // Dejar margen de agua
+  const maxRadius = Math.min(cx, cy) - 5;
 
   for (let r = 0; r < ROWS; r++) {
     for (let c = 0; c < COLS; c++) {
       const dx = c - cx;
       const dy = r - cy;
       
-      // Distancia euclidiana clásica (base circular)
+      // 1. Gradiente circular: 1.0 en el centro, 0.0 en los bordes
       const dist = Math.sqrt(dx * dx + dy * dy);
+      const gradient = 1.0 - Math.min(1.0, dist / maxRadius);
       
-      // Capas de ruido polar complejas para generar una costa sumamente imperfecta y realista
-      const angle = Math.atan2(dy, dx);
-      const wave1 = Math.sin(angle * 2.5 + 1.1) * (maxRadius * 0.18); // Grandes lenguas de tierra y golfos
-      const wave2 = Math.cos(angle * 4.2 + 0.5) * (maxRadius * 0.08); // Bahías medianas asimétricas
-      const wave3 = Math.sin(angle * 12 + 2.3) * (maxRadius * 0.03);  // Cortes afilados (rías)
-      const wave4 = Math.sin(c * 0.02 + r * 0.02) * (maxRadius * 0.04); // Distorsión global horizontal
-      const wave5 = Math.cos(c * 0.05 - r * 0.05) * 15;                // Rugosidad fina
+      // 2. Ruido Fractal: Escala ajustada para continentes grandes
+      // Sumamos un offset aleatorio para que cada mapa sea único
+      const noise = fBm((c + 1234) * 0.015, (r + 5678) * 0.015, 6);
       
-      const noise = wave1 + wave2 + wave3 + wave4 + wave5;
-      
-      // 85% del radio máximo -> Espacio suficiente para que las grandes penínsulas no toquen el borde
-      const effectiveRadius = (maxRadius * 0.85) + noise;
+      // 3. Combinación: El gradiente fuerza que sea una isla central
+      // El ruido le da la forma extremadamente caótica a las costas
+      const height = (gradient * 0.6) + (noise * 0.4);
 
-      if (dist > effectiveRadius) {
+      // 4. Umbrales de Biomas (Thresholding)
+      if (height < 0.35) {
         worldMap[r][c] = 0; // Agua
-      } else if (dist > effectiveRadius - 45) { // MUCHÍSIMA MÁS PLAYA (45 tiles)
-        worldMap[r][c] = 2; // Arena
+      } else if (height >= 0.35 && height < 0.45) {
+        worldMap[r][c] = 2; // Arena (Playas inmensas y naturales)
       } else {
-        // Pasto por defecto, sin rocas
         worldMap[r][c] = 1; // Pasto
       }
     }
@@ -820,10 +858,28 @@ function getValidSpawnPoint(forPlayer = false) {
     const tile = worldMap[r][c];
     
     let validTile = false;
-    // Para jugadores: solo arena (playas)
-    // Para mobs: pasto, arena o piso de cabaña
     if (forPlayer) {
-      if (tile === 2) validTile = true;
+      if (tile === 2) {
+        // Buscar si hay agua "cerca pero no pegada" (a 2 o 3 tiles de distancia)
+        let nearWater = false;
+        for (let dr = -3; dr <= 3; dr++) {
+          for (let dc = -3; dc <= 3; dc++) {
+            // Ignorar los tiles adyacentes inmediatos para no aparecer "pegado" al agua
+            if (Math.abs(dr) <= 1 && Math.abs(dc) <= 1) continue; 
+            
+            const nr = r + dr;
+            const nc = c + dc;
+            if (nr >= 0 && nr < ROWS && nc >= 0 && nc < COLS) {
+              if (worldMap[nr][nc] === 0) {
+                nearWater = true;
+                break;
+              }
+            }
+          }
+          if (nearWater) break;
+        }
+        if (nearWater) validTile = true;
+      }
     } else {
       if (tile === 1 || tile === 2 || tile === 6) validTile = true;
     }
