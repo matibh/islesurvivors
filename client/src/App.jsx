@@ -187,6 +187,7 @@ export default function App() {
   const [showHelp, setShowHelp] = useState(false);
   const [isCrafting, setIsCrafting] = useState(false);
   const [craftResultItem, setCraftResultItem] = useState(null);
+  const [showFullMap, setShowFullMap] = useState(false);
   const chatHideTimer = useRef(null);
   const chatEndRef = useRef(null);
   const floatingTextsRef = useRef([]);
@@ -727,6 +728,10 @@ export default function App() {
           setShowShop(false);
           return;
         }
+        if (!isInputFocused && e.key.toLowerCase() === 'm') {
+          setShowFullMap(prev => !prev);
+          return;
+        }
         if (!isInputFocused && e.key.toLowerCase() === 't') {
         e.preventDefault(); // Evitar que la 't' se escriba en el chat
         // Frenar jugador inmediatamente
@@ -773,6 +778,25 @@ export default function App() {
     };
     const handlePointer = (e) => {
       if (!canvasRef.current) return;
+      
+      const isMobile = window.innerWidth <= 600;
+      const MMAP_SIZE = isMobile ? 120 : 200;
+      const MMAP_MARGIN = 10;
+      const mapX = window.innerWidth - MMAP_SIZE - MMAP_MARGIN;
+      const mapY = window.innerHeight - MMAP_SIZE - MMAP_MARGIN;
+      
+      if (e.type === 'pointerdown') {
+        if (showFullMap) {
+          setShowFullMap(false); // Clic en cualquier lado cierra el mapa completo
+          return;
+        }
+        if (e.clientX >= mapX && e.clientX <= mapX + MMAP_SIZE && e.clientY >= mapY && e.clientY <= mapY + MMAP_SIZE) {
+          setShowFullMap(true);
+          return; // No mover el jugador
+        }
+      }
+      if (showFullMap) return;
+
       isPointerDown = e.type === 'pointerdown' || e.type === 'pointermove';
       pointerScreenPos = { x: e.clientX, y: e.clientY };
       let cx = 0, cy = 0;
@@ -1621,88 +1645,133 @@ export default function App() {
 
       ctx.restore(); // Restaurar translate de cámara
 
-      // ─────────── MINIMAPA ───────────
-      if (minimapDataRef.current) {
+      // ─────────── MAPA (ZOOM Y COMPLETO) ───────────
+      if (minimapDataRef.current && minimapCanvasRef.current) {
         const isMobile = window.innerWidth <= 600;
-        const MMAP_SIZE   = isMobile ? 120 : 200;
         const MMAP_ROWS   = minimapDataRef.current.rows;
         const MMAP_COLS   = minimapDataRef.current.cols;
         const WORLD_W     = minimapDataRef.current.worldWidth || (MMAP_COLS * 40);
         const WORLD_H     = minimapDataRef.current.worldHeight || (MMAP_ROWS * 40);
-        const MMAP_MARGIN = 10;
-        const mx = canvas.width  - MMAP_SIZE - MMAP_MARGIN;
-        const my = canvas.height - MMAP_SIZE - MMAP_MARGIN;
-
-        // Fondo + borde
-        ctx.fillStyle   = 'rgba(0,0,0,0.7)';
-        ctx.strokeStyle = 'rgba(255,255,255,0.3)';
-        ctx.lineWidth   = 1.5;
-        ctx.beginPath();
-        ctx.roundRect(mx - 2, my - 2, MMAP_SIZE + 4, MMAP_SIZE + 4, 6);
-        ctx.fill();
-        ctx.stroke();
-
-        // Fondo agua
-        ctx.fillStyle = '#0d2c4c';
-        ctx.fillRect(mx, my, MMAP_SIZE, MMAP_SIZE);
-
-        // Dibujar el canvas pre-renderizado del mapa base
-        if (minimapCanvasRef.current) {
-          ctx.drawImage(minimapCanvasRef.current, mx, my, MMAP_SIZE, MMAP_SIZE);
+        
+        let mapX, mapY, mapSize;
+        let pWorldX = 0, pWorldY = 0;
+        if (serverWorld.players[myId]) {
+          pWorldX = serverWorld.players[myId].x;
+          pWorldY = serverWorld.players[myId].y;
         }
 
-        // Cofres (amarillo)
+        if (showFullMap) {
+          // MAPA COMPLETO CENTRADO
+          ctx.fillStyle = 'rgba(0,0,0,0.85)';
+          ctx.fillRect(0, 0, canvas.width, canvas.height);
+          
+          mapSize = Math.min(canvas.width, canvas.height) * 0.85;
+          mapX = (canvas.width - mapSize) / 2;
+          mapY = (canvas.height - mapSize) / 2;
+          
+          // Borde
+          ctx.strokeStyle = 'rgba(255,255,255,0.4)';
+          ctx.lineWidth = 2;
+          ctx.strokeRect(mapX, mapY, mapSize, mapSize);
+          
+          // Dibujar el canvas original completo
+          ctx.drawImage(minimapCanvasRef.current, mapX, mapY, mapSize, mapSize);
+          
+          ctx.fillStyle = 'white';
+          ctx.font = '16px sans-serif';
+          ctx.textAlign = 'center';
+          ctx.fillText('MAPA DE LA ISLA (Toca/M para cerrar)', canvas.width / 2, mapY - 15);
+        } else {
+          // MINIMAPA ZOOMEADO
+          mapSize = isMobile ? 120 : 200;
+          const MMAP_MARGIN = 10;
+          mapX = canvas.width - mapSize - MMAP_MARGIN;
+          mapY = canvas.height - mapSize - MMAP_MARGIN;
+          
+          ctx.fillStyle   = 'rgba(0,0,0,0.7)';
+          ctx.strokeStyle = 'rgba(255,255,255,0.3)';
+          ctx.lineWidth   = 1.5;
+          ctx.beginPath();
+          ctx.roundRect(mapX - 2, mapY - 2, mapSize + 4, mapSize + 4, 6);
+          ctx.fill();
+          ctx.stroke();
+          ctx.fillStyle = '#0d2c4c';
+          ctx.fillRect(mapX, mapY, mapSize, mapSize);
+
+          // Asumimos que 1 pixel de minimapCanvasRef equivale a 1 tile (40px)
+          const zoomTiles = isMobile ? 50 : 80; // Cantidad de tiles que se ven de ancho/alto
+          const pCol = pWorldX / 40;
+          const pRow = pWorldY / 40;
+          const srcX = pCol - (zoomTiles / 2);
+          const srcY = pRow - (zoomTiles / 2);
+          
+          ctx.drawImage(
+            minimapCanvasRef.current, 
+            srcX, srcY, zoomTiles, zoomTiles, 
+            mapX, mapY, mapSize, mapSize
+          );
+          
+          ctx.fillStyle = 'rgba(255,255,255,0.7)';
+          ctx.font = 'bold 9px Arial';
+          ctx.textAlign = 'left';
+          ctx.fillText('MAPA (M)', mapX + 3, mapY - 3);
+        }
+
+        // --- DIBUJAR ENTIDADES (sobre el mapa, ya sea grande o chico) ---
+        const drawDot = (worldX, worldY, color, size, shape = 'square') => {
+          let cx2, cy2;
+          if (showFullMap) {
+            cx2 = mapX + (worldX / WORLD_W) * mapSize;
+            cy2 = mapY + (worldY / WORLD_H) * mapSize;
+          } else {
+            // Coordenadas relativas al zoom
+            const zoomTiles = isMobile ? 50 : 80;
+            const pxOffset = (worldX - pWorldX) / 40; // diferencia en tiles
+            const pyOffset = (worldY - pWorldY) / 40;
+            
+            // Si está fuera del minimapa zoomeado, no dibujarlo
+            if (Math.abs(pxOffset) > zoomTiles/2 || Math.abs(pyOffset) > zoomTiles/2) return;
+            
+            const scale = mapSize / zoomTiles;
+            cx2 = mapX + (mapSize / 2) + (pxOffset * scale);
+            cy2 = mapY + (mapSize / 2) + (pyOffset * scale);
+          }
+          
+          ctx.fillStyle = color;
+          if (shape === 'circle') {
+            ctx.beginPath();
+            ctx.arc(cx2, cy2, size, 0, Math.PI * 2);
+            ctx.fill();
+            if (color === '#ffffff') { // Si soy yo
+              ctx.strokeStyle = '#60a5fa';
+              ctx.lineWidth = 1.5;
+              ctx.stroke();
+            }
+          } else {
+            ctx.fillRect(cx2 - size/2, cy2 - size/2, size, size);
+          }
+        };
+
+        // Cofres
         if (clientStaticEntities.chests) {
           for (const cid in clientStaticEntities.chests) {
             const ch = clientStaticEntities.chests[cid];
-            const cx2 = mx + (ch.x / WORLD_W) * MMAP_SIZE;
-            const cy2 = my + (ch.y / WORLD_H) * MMAP_SIZE;
-            ctx.fillStyle = '#ffd700';
-            ctx.fillRect(cx2 - 2, cy2 - 2, 4, 4);
+            drawDot(ch.x, ch.y, '#ffd700', showFullMap ? 3 : 4, 'square');
           }
         }
-
         // Mobs
         for (const mob of serverWorld.mobs || []) {
           if (!mob.alive) continue;
-          const cx2 = mx + (mob.x / WORLD_W) * MMAP_SIZE;
-          const cy2 = my + (mob.y / WORLD_H) * MMAP_SIZE;
-          ctx.fillStyle = mob.type === 'ghost' ? '#c084fc' : mob.type === 'golem' ? '#ef4444' : mob.type === 'skeleton' ? '#d4b896' : '#22c55e';
-          const dotSize = mob.type === 'golem' ? 4 : 3;
-          ctx.fillRect(cx2 - dotSize/2, cy2 - dotSize/2, dotSize, dotSize);
+          const color = mob.type === 'ghost' ? '#c084fc' : mob.type === 'golem' ? '#ef4444' : mob.type === 'skeleton' ? '#d4b896' : '#22c55e';
+          drawDot(mob.x, mob.y, color, showFullMap ? 2 : 3, 'square');
         }
-
         // Jugadores
         for (const pid in serverWorld.players) {
           const p = serverWorld.players[pid];
-          const cx2 = mx + (p.x / WORLD_W) * MMAP_SIZE;
-          const cy2 = my + (p.y / WORLD_H) * MMAP_SIZE;
           const isMe = pid === myId;
-          ctx.fillStyle = isMe ? '#ffffff' : (p.color || '#ff8844');
-          ctx.beginPath();
-          ctx.arc(cx2, cy2, isMe ? 4 : 3, 0, Math.PI * 2);
-          ctx.fill();
-          if (isMe) {
-            ctx.strokeStyle = '#a5b4fc';
-            ctx.lineWidth = 1.5;
-            ctx.stroke();
-          }
+          const pColor = isMe ? '#ffffff' : (p.color || '#ff8844');
+          drawDot(p.x, p.y, pColor, showFullMap ? 4 : (isMe ? 5 : 4), 'circle');
         }
-
-        // Area de camara visible
-        const vx = mx + (cameraX / WORLD_W) * MMAP_SIZE;
-        const vy = my + (cameraY / WORLD_H) * MMAP_SIZE;
-        const vw = (canvas.width  / WORLD_W) * MMAP_SIZE;
-        const vh = (canvas.height / WORLD_H) * MMAP_SIZE;
-        ctx.strokeStyle = 'rgba(255,255,255,0.5)';
-        ctx.lineWidth = 1;
-        ctx.strokeRect(vx, vy, vw, vh);
-
-        // Etiqueta
-        ctx.fillStyle = 'rgba(255,255,255,0.7)';
-        ctx.font = 'bold 9px Arial';
-        ctx.textAlign = 'left';
-        ctx.fillText('MAPA', mx + 3, my - 3);
       }
       // ────────────────────────────────
 
