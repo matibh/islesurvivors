@@ -79,6 +79,36 @@ let nextObstacleId = 1;
 const respawnTimers = {};
 const mobRespawnTimers = {};
 
+const serverStartTime = Date.now();
+let globalMobLevel = 1;
+
+setInterval(() => {
+  const playerIds = Object.keys(state.players);
+  let totalLevel = 0;
+  for (const id of playerIds) {
+    totalLevel += state.players[id].level || 1;
+  }
+  const avgLevel = playerIds.length > 0 ? totalLevel / playerIds.length : 1;
+  const elapsedHours = (Date.now() - serverStartTime) / (1000 * 60 * 60);
+  globalMobLevel = Math.max(1, Math.floor(avgLevel + elapsedHours));
+}, 10000);
+
+function applyMobScaling(mob) {
+  const level = globalMobLevel;
+  mob.level = level;
+  if (level > 1) {
+    const scale15 = 1 + (level - 1) * 0.15;
+    const scale10 = 1 + (level - 1) * 0.10;
+    mob.hp = Math.floor(mob.hp * scale15);
+    mob.maxHp = Math.floor(mob.maxHp * scale15);
+    mob.attack = Math.floor(mob.attack * scale10);
+    mob.defense = Math.floor(mob.defense * scale10);
+    mob.goldDrop = Math.floor(mob.goldDrop * scale15);
+    mob.expDrop = Math.floor(mob.expDrop * scale15);
+  }
+  return mob;
+}
+
 // --- SPATIAL HASH GRID (Optimización de colisiones O(1)) ---
 // Divide el mapa en celdas. Cada entidad solo checa colisión contra
 // las entidades dentro de su misma celda. Elimina el loop O(N²).
@@ -794,7 +824,7 @@ function getValidSpawnPoint(forPlayer = false) {
 
 function spawnSlime(id) {
   const spawn = getValidSpawnPoint();
-  return {
+  return applyMobScaling({
     id: id || ('slime_' + nextMobId++),
     type: 'slime',
     lastPuddleDrop: 0,
@@ -816,12 +846,12 @@ function spawnSlime(id) {
     goldDrop: 10,
     expDrop: 20,
     alive: true,
-  };
+  });
 }
 
 function spawnGhost(id) {
   const spawn = getValidSpawnPoint();
-  return {
+  return applyMobScaling({
     id: id || ('ghost_' + nextMobId++),
     type: 'ghost',
     x: spawn.x,
@@ -843,12 +873,12 @@ function spawnGhost(id) {
     goldDrop: 25,
     expDrop: 50,
     alive: true,
-  };
+  });
 }
 
 function spawnSkeleton(id) {
   const spawn = getValidSpawnPoint();
-  return {
+  return applyMobScaling({
     id: id || ('skeleton_' + nextMobId++),
     type: 'skeleton',
     x: spawn.x,
@@ -870,12 +900,12 @@ function spawnSkeleton(id) {
     goldDrop: 35,
     expDrop: 70,
     alive: true,
-  };
+  });
 }
 
 function spawnGolem(id) {
   const spawn = getValidSpawnPoint();
-  return {
+  return applyMobScaling({
     id: id || ('golem_' + nextMobId++),
     type: 'golem',
     x: spawn.x,
@@ -897,7 +927,7 @@ function spawnGolem(id) {
     goldDrop: 150,
     expDrop: 300,
     alive: true,
-  };
+  });
 }
 
 function dropPuddle(mob) {

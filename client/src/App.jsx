@@ -1501,6 +1501,26 @@ export default function App() {
           ctx.lineWidth = 1;
           ctx.strokeRect(mob.x, mob.y, 22, 14);
 
+          // Level badge for mobs
+          const mLvl = mob.level || 1;
+          const pLvl = player.level || 1;
+          const lvlDiff = mLvl - pLvl;
+          
+          let lvlColor = '#ffffff';
+          if (lvlDiff >= 5) lvlColor = '#ef4444';
+          else if (lvlDiff <= -5) lvlColor = '#9ca3af';
+          else if (lvlDiff >= 2) lvlColor = '#f97316';
+          
+          ctx.fillStyle = 'rgba(0,0,0,0.65)';
+          ctx.beginPath();
+          ctx.roundRect(mob.x + 2, mob.y - 42, 18, 12, 3);
+          ctx.fill();
+          
+          ctx.fillStyle = lvlColor;
+          ctx.font = 'bold 8px Arial';
+          ctx.textAlign = 'center';
+          ctx.fillText('L' + mLvl, mob.x + 11, mob.y - 32);
+
           // HP bar sobre el sprite
           const mobHpPct = Math.max(0, mob.hp / mob.maxHp);
           ctx.fillStyle = '#550000';
