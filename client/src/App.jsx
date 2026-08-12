@@ -1842,6 +1842,22 @@ export default function App() {
         ctx.fillText('Reapareciendo en ' + remaining + 's...', canvasRef.current.width / 2, canvasRef.current.height / 2 + 35);
       }
 
+      // Garbage Collection de Chunks (cada 60 frames, ~1s)
+      if (frameCount % 60 === 0 && myId && serverWorld.players[myId]) {
+        const p = serverWorld.players[myId];
+        const pcx = Math.floor(p.x / 1000);
+        const pcy = Math.floor(p.y / 1000);
+        for (const key of loadedChunkKeys) {
+          const [strCx, strCy] = key.split('_');
+          const cx = parseInt(strCx);
+          const cy = parseInt(strCy);
+          if (Math.abs(cx - pcx) > 3 || Math.abs(cy - pcy) > 3) {
+            loadedChunkKeys.delete(key);
+            chunkCanvasCache.delete(key);
+          }
+        }
+      }
+
       profileBlock('renderFrame', frameStart);
 
       // HUD de objetos y render time (actualiza cada ~10 frames para no sobrecargar DOM)
