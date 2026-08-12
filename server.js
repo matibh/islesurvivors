@@ -96,7 +96,8 @@ setInterval(() => {
 function applyMobScaling(mob) {
   const level = globalMobLevel;
   mob.level = level;
-  mob.isElite = Math.random() < 0.15; // 15% chance
+  // Élites solo aparecen a partir del nivel global 5 (mobs suficientemente duros)
+  mob.isElite = level >= 5 && Math.random() < 0.15;
   
   if (level > 1) {
     const scale15 = 1 + (level - 1) * 0.15;
@@ -1238,8 +1239,11 @@ function getRandomColor() {
   return color;
 }
 
+// XP necesaria para subir de nivel (curva moderada)
+// Lvl 1->2: 125 XP | Lvl 5->6: ~305 XP | Lvl 9->10: ~745 XP | Total a lvl10: ~2800 XP
+// A 20 XP por slime base → ~140 slimes para llegar a lvl 10 jugando solo
 function calculateExpToNext(level) {
-  return Math.floor(100 * Math.pow(1.15, level));
+  return Math.floor(100 * Math.pow(1.25, level));
 }
 
 // ======================= LOOT GENERATOR v1.1 =======================
