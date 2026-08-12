@@ -3196,9 +3196,10 @@ setInterval(() => {
             coinIndex++;
           }
 
-          // === NUEVO: DROP DE ESENCIAS ===
-          let essenceAmount = Math.floor(Math.random() * 3); // 0, 1 o 2
-          for (let i = 0; i < essenceAmount; i++) {
+          // === NUEVO: DROP DE ESENCIAS (escalado por nivel) ===
+          // Nivel bajo -> poca chance de tirar esencia; nivel alto -> más esencias
+          const essenceDropChance = Math.min(0.7, 0.05 + (mob.level - 1) * 0.06);
+          if (Math.random() < essenceDropChance) {
             let essX = mob.x;
             let essY = mob.y;
             for (let tries = 0; tries < 10; tries++) {
@@ -3212,14 +3213,12 @@ setInterval(() => {
               }
             }
             const essDropId = 'drop_' + nextDropId++;
-            
             let essenceItem;
             if (mob.type === 'golem') {
               essenceItem = { id: 'superior_essence', name: 'Esencia Mágica Superior', slot: 'resource', amount: 1 };
             } else {
               essenceItem = { id: 'essence', name: 'Esencia', slot: 'resource', amount: 1 };
             }
-
             state.droppedItems[essDropId] = {
               id: essDropId,
               item: essenceItem,
@@ -3230,36 +3229,49 @@ setInterval(() => {
             coinIndex++;
           }
 
-          // === LOOT PROCEDURAL v1.1 ===
-          // Élites siempre dropean magic/rare/legendary
+          // === LOOT PROCEDURAL v1.2: Drop chance basado en nivel ===
+          // Nivel 1:  10% chance de tirar item
+          // Nivel 5:  50% chance de tirar item
+          // Nivel 10: 80% chance de tirar item (máximo)
+          // Élites: siempre dropean magic/rare/legendary
+          let shouldDropItem = false;
           let eliteRarity = null;
+
           if (mob.isElite) {
+            shouldDropItem = true;
             const eliteRoll = Math.random();
             if (eliteRoll < 0.50) eliteRarity = 'magic';
             else if (eliteRoll < 0.85) eliteRarity = 'rare';
             else eliteRarity = 'legendary';
+          } else {
+            // Chance de drop: 10% base + 7% por nivel, máximo 80%
+            const dropChance = Math.min(0.80, 0.10 + (mob.level - 1) * 0.07);
+            shouldDropItem = Math.random() < dropChance;
           }
-          const proceduralItem = generateProceduralItem(mob.type, null, eliteRarity);
-          let lootX = mob.x;
-          let lootY = mob.y;
-          for (let tries = 0; tries < 10; tries++) {
-            const angle = Math.random() * Math.PI * 2;
-            const dist = 15 + Math.random() * 25;
-            const tx = mob.x + Math.cos(angle) * dist;
-            const ty = mob.y + Math.sin(angle) * dist;
-            if (isWalkable(tx, ty, 10) && isNotBlockedByObjects(tx, ty)) {
-              lootX = tx; lootY = ty;
-              break;
+
+          if (shouldDropItem) {
+            const proceduralItem = generateProceduralItem(mob.type, null, eliteRarity);
+            let lootX = mob.x;
+            let lootY = mob.y;
+            for (let tries = 0; tries < 10; tries++) {
+              const angle = Math.random() * Math.PI * 2;
+              const dist = 15 + Math.random() * 25;
+              const tx = mob.x + Math.cos(angle) * dist;
+              const ty = mob.y + Math.sin(angle) * dist;
+              if (isWalkable(tx, ty, 10) && isNotBlockedByObjects(tx, ty)) {
+                lootX = tx; lootY = ty;
+                break;
+              }
             }
+            const lootDropId = 'drop_' + nextDropId++;
+            state.droppedItems[lootDropId] = {
+              id: lootDropId,
+              item: proceduralItem,
+              x: lootX, y: lootY,
+              spawnX: mob.x, spawnY: mob.y,
+              spawnTime: Date.now() + (coinIndex * 100)
+            };
           }
-          const lootDropId = 'drop_' + nextDropId++;
-          state.droppedItems[lootDropId] = {
-            id: lootDropId,
-            item: proceduralItem,
-            x: lootX, y: lootY,
-            spawnX: mob.x, spawnY: mob.y,
-            spawnTime: Date.now() + (coinIndex * 100)
-          };
 
           // Recompensar al jugador con XP si sigue vivo
           if (state.players[pid]) {
