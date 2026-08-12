@@ -79,7 +79,6 @@ let nextObstacleId = 1;
 const respawnTimers = {};
 const mobRespawnTimers = {};
 
-const serverStartTime = Date.now();
 let globalMobLevel = 1;
 
 setInterval(() => {
@@ -89,8 +88,7 @@ setInterval(() => {
     totalLevel += state.players[id].level || 1;
   }
   const avgLevel = playerIds.length > 0 ? totalLevel / playerIds.length : 1;
-  const elapsedHours = (Date.now() - serverStartTime) / (1000 * 60 * 60);
-  globalMobLevel = Math.max(1, Math.floor(avgLevel + elapsedHours));
+  globalMobLevel = Math.max(1, Math.floor(avgLevel));
 }, 10000);
 
 function applyMobScaling(mob) {
