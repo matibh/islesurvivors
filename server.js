@@ -972,9 +972,9 @@ function isNotBlockedByObjects(cx, cy) {
   const nearby = staticGrid.queryRadius(cx, cy, 30);
   for (const ent of nearby) {
     if (ent.id.startsWith('tree_') || ent.id.startsWith('obs_') || ent.id.startsWith('chest_')) {
-      const hbCY = ent.id.startsWith('chest_') ? ent.y + 6 : ent.y + 22;
-      const hbHW = ent.id.startsWith('chest_') ? 10 : TREE_HB_HW;
-      const hbHH = ent.id.startsWith('chest_') ? 6 : TREE_HB_HH;
+      const hbCY = ent.id.startsWith('chest_') ? ent.y : ent.y + 22;
+      const hbHW = ent.id.startsWith('chest_') ? 12 : TREE_HB_HW;
+      const hbHH = ent.id.startsWith('chest_') ? 12 : TREE_HB_HH;
       if (Math.abs(cx - ent.x) < hbHW + 10 && Math.abs(cy - hbCY) < hbHH + 10) return false;
     }
   }
@@ -995,9 +995,9 @@ function isMobClear(x, y) {
   const nearby = staticGrid.queryRadius(cx, cy, 30);
   for (const ent of nearby) {
     if (ent.id.startsWith('tree_') || ent.id.startsWith('obs_') || ent.id.startsWith('chest_')) {
-      const hbCY = ent.id.startsWith('chest_') ? ent.y + 6 : ent.y + 22;
-      const hbHW = ent.id.startsWith('chest_') ? 10 : 18;
-      const hbHH = ent.id.startsWith('chest_') ? 6 : 16;
+      const hbCY = ent.id.startsWith('chest_') ? ent.y : ent.y + 22;
+      const hbHW = ent.id.startsWith('chest_') ? 12 : 18;
+      const hbHH = ent.id.startsWith('chest_') ? 12 : 16;
       if (Math.abs(cx - ent.x) < hbHW && Math.abs(cy - hbCY) < hbHH) return false;
     }
   }
@@ -2460,20 +2460,26 @@ setInterval(() => {
       player.hp = Math.min(player.statsTotal.maxHp, player.hp + regenRate * (50 / 1000));
     }
 
-    // --- Colisión con Cofres (Square Hitbox) ---
+    // --- Colisión con Cofres ---
     for (const cid in state.chests) {
       const chest = state.chests[cid];
-      // Hitbox 2.5D: base del cofre (20x12) para permitir pararse detrás
-      const CHEST_HB_HW = 10;
-      const CHEST_HB_HH = 6;
+      // Hitbox cuadrado 24x24, centrado exactamente en chest.x, chest.y (igual al sprite)
+      const CHEST_HB_HW = 12;
+      const CHEST_HB_HH = 12;
       const hbCX = chest.x;
-      const hbCY = chest.y + 6; // base del cofre
+      const hbCY = chest.y;
       
       const dx = (player.x + PLAYER_SIZE/2) - hbCX;
       const dy = (player.y + PLAYER_SIZE/2) - hbCY;
       
-      if (Math.abs(dx) < CHEST_HB_HW + PLAYER_SIZE/2 && Math.abs(dy) < CHEST_HB_HH + PLAYER_SIZE/2) {
-        // Choca con cofre
+      const HIT_MARGIN = 6;
+      const inHitRange = Math.abs(dx) < CHEST_HB_HW + PLAYER_SIZE/2 + HIT_MARGIN &&
+                         Math.abs(dy) < CHEST_HB_HH + PLAYER_SIZE/2 + HIT_MARGIN;
+      const inPushRange = Math.abs(dx) < CHEST_HB_HW + PLAYER_SIZE/2 &&
+                          Math.abs(dy) < CHEST_HB_HH + PLAYER_SIZE/2;
+      
+      if (inPushRange) {
+        // Choca físicamente con cofre
         const penX = (CHEST_HB_HW + PLAYER_SIZE/2) - Math.abs(dx);
         const penY = (CHEST_HB_HH + PLAYER_SIZE/2) - Math.abs(dy);
         
@@ -2484,7 +2490,9 @@ setInterval(() => {
           const pushY = player.y + (dy > 0 ? penY : -penY);
           if (isWalkable(player.x, pushY, PLAYER_SIZE)) player.y = pushY;
         }
-        
+      }
+      
+      if (inHitRange) {
         const tickNow = Date.now();
         if (!chest.lastHitBy) chest.lastHitBy = {};
         
