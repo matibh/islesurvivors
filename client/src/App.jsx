@@ -839,28 +839,32 @@ export default function App() {
 
       isPointerDown = e.type === 'pointerdown' || e.type === 'pointermove';
       pointerScreenPos = { x: e.clientX, y: e.clientY };
-      let cx = 0, cy = 0;
-      if (myId && serverWorld.players[myId]) {
-        cx = serverWorld.players[myId].x - canvasRef.current.width / 2;
-        cy = serverWorld.players[myId].y - canvasRef.current.height / 2;
-      }
-      const worldX = e.clientX + cx;
-      const worldY = e.clientY + cy;
 
-      // Archer Target Lock: on tap/click, check if a mob was tapped (only on pointerdown, not drag)
+      // Correct world coordinate: use the ACTUAL smoothed cameraX/cameraY from the render loop
+      // so click detection matches exactly what's visually on screen.
+      const rect = canvasRef.current.getBoundingClientRect();
+      const screenX = e.clientX - rect.left;
+      const screenY = e.clientY - rect.top;
+      // cameraX/cameraY are defined in the outer useEffect scope (same closure)
+      const worldX = screenX + cameraX;
+      const worldY = screenY + cameraY;
+
+      // Archer Target Lock: on tap/click, check if a mob was tapped (only on pointerdown)
       if (e.type === 'pointerdown' && myId && serverWorld.players[myId]) {
         const myPlayer = serverWorld.players[myId];
         if (myPlayer.charClass === 'Arquero') {
           let foundTarget = null;
+          let closestDist = 40; // px threshold — generous for mobile taps
           for (const mob of (serverWorld.mobs || [])) {
             if (!mob.alive) continue;
             const mobCX = mob.x + 11;
             const mobCY = mob.y + 7;
             const dx = worldX - mobCX;
             const dy = worldY - mobCY;
-            if (Math.sqrt(dx * dx + dy * dy) < 28) {
+            const dist = Math.sqrt(dx * dx + dy * dy);
+            if (dist < closestDist) {
+              closestDist = dist;
               foundTarget = mob.id;
-              break;
             }
           }
           if (foundTarget !== null) {
@@ -871,7 +875,13 @@ export default function App() {
         }
       }
 
-      targetPos = { x: worldX, y: worldY };
+      // Fallback: movement — use same world coordinate
+      let cx = 0, cy = 0;
+      if (myId && serverWorld.players[myId]) {
+        cx = serverWorld.players[myId].x - canvasRef.current.width / 2;
+        cy = serverWorld.players[myId].y - canvasRef.current.height / 2;
+      }
+      targetPos = { x: e.clientX + cx, y: e.clientY + cy };
       updateTargetInput();
     };
     const handlePointerUp = () => { 
