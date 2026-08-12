@@ -636,34 +636,81 @@ function generateIsland() {
       }
     }
   }
-  // --- 3.5 Generar caminos de polvo (dust.png) conectando las cabañas ---
+  // --- 3.5 Generar caminos de polvo (dust.png) conectando las cabañas (Pathfinding A*) ---
   if (golemZones.length > 0) {
-    // Clonar y ordenar las zonas (cabañas) de izquierda a derecha
     const sortedZones = [...golemZones].sort((a, b) => a.x - b.x);
+
+    // A* muy optimizado usando un gScore plano y un array simple
+    function findPathAStar(startR, startC, endR, endC) {
+      const openSet = [{ r: startR, c: startC, f: 0, parent: null }];
+      const gScores = new Float32Array(ROWS * COLS).fill(Infinity);
+      gScores[startR * COLS + startC] = 0;
+      
+      while (openSet.length > 0) {
+        let minIdx = 0;
+        let minF = openSet[0].f;
+        for (let k = 1; k < openSet.length; k++) {
+          if (openSet[k].f < minF) { minF = openSet[k].f; minIdx = k; }
+        }
+        const current = openSet[minIdx];
+        
+        if (current.r === endR && current.c === endC) {
+          const path = [];
+          let curr = current;
+          while(curr) { path.push({r: curr.r, c: curr.c}); curr = curr.parent; }
+          return path; // No invertimos porque pintar de atrás para adelante es igual
+        }
+        
+        // Fast remove (swap with last)
+        const last = openSet.pop();
+        if (minIdx < openSet.length) openSet[minIdx] = last;
+        
+        const currentG = gScores[current.r * COLS + current.c];
+        
+        // Arriba, Abajo, Izquierda, Derecha
+        const dirs = [[-1,0],[1,0],[0,-1],[0,1]];
+        for (let i = 0; i < 4; i++) {
+          const nr = current.r + dirs[i][0];
+          const nc = current.c + dirs[i][1];
+          
+          if (nr >= 0 && nr < ROWS && nc >= 0 && nc < COLS) {
+            const tile = worldMap[nr][nc];
+            // 0: Agua, 3: Roca, 5: Pared -> Impasables
+            if (tile === 0 || tile === 3 || tile === 5) continue;
+            
+            const nIdx = nr * COLS + nc;
+            // Si el tile es 4 (puente) le damos menor costo (0.8) para que el pathing prefiera puentes
+            const cost = tile === 4 ? 0.8 : 1.0;
+            const tentativeG = currentG + cost;
+            
+            if (tentativeG < gScores[nIdx]) {
+              gScores[nIdx] = tentativeG;
+              const h = Math.abs(nr - endR) + Math.abs(nc - endC);
+              openSet.push({ r: nr, c: nc, f: tentativeG + h, parent: current });
+            }
+          }
+        }
+      }
+      return []; // Si no hay ruta posible, retorna array vacío
+    }
+
     for (let i = 0; i < sortedZones.length - 1; i++) {
-      let currC = Math.floor(sortedZones[i].x / TILE_SIZE);
-      let currR = Math.floor(sortedZones[i].y / TILE_SIZE);
+      let startC = Math.floor(sortedZones[i].x / TILE_SIZE);
+      let startR = Math.floor(sortedZones[i].y / TILE_SIZE);
       const endC = Math.floor(sortedZones[i + 1].x / TILE_SIZE);
       const endR = Math.floor(sortedZones[i + 1].y / TILE_SIZE);
 
-      // Dibujar camino paso a paso (taxicab) hacia el siguiente punto
-      while (currC !== endC || currR !== endR) {
-        if (Math.random() < 0.5 && currC !== endC) {
-          currC += (endC > currC ? 1 : -1);
-        } else if (currR !== endR) {
-          currR += (endR > currR ? 1 : -1);
-        } else if (currC !== endC) {
-          currC += (endC > currC ? 1 : -1);
-        }
-
-        if (currR >= 0 && currR < ROWS && currC >= 0 && currC < COLS) {
-          // Solo pintamos polvo (7) sobre pasto (1) o arena (2) para no pisar cabañas, agua o puentes
-          if (worldMap[currR][currC] === 1 || worldMap[currR][currC] === 2) {
-            worldMap[currR][currC] = 7;
-            // Hacer el camino 2x2 en algunos puntos para que sea más orgánico y notorio
-            if (currR + 1 < ROWS && (worldMap[currR+1][currC] === 1 || worldMap[currR+1][currC] === 2)) {
-              worldMap[currR+1][currC] = 7;
-            }
+      const path = findPathAStar(startR, startC, endR, endC);
+      
+      for (const node of path) {
+        const { r: currR, c: currC } = node;
+        // Solo pintamos polvo (7) sobre pasto (1) o arena (2).
+        // NO pisamos puente (4) ni piso de cabaña (6).
+        if (worldMap[currR][currC] === 1 || worldMap[currR][currC] === 2) {
+          worldMap[currR][currC] = 7;
+          // Hacer el camino un poco más orgánico (2x2) en algunos puntos
+          if (currR + 1 < ROWS && (worldMap[currR+1][currC] === 1 || worldMap[currR+1][currC] === 2)) {
+            worldMap[currR+1][currC] = 7;
           }
         }
       }
