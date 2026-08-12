@@ -568,23 +568,93 @@ function generateIsland() {
     return { r, c, w, h };
   }
 
-  // Rastrear centros de cabañas para spawnear gólems
-  const golemZones = [];
+  // --- Generar Aldeas (Villages) de Cabañas ---
+  const numVillages = 6;
+  const cabinsPerVillage = 5;
+  const villageRadius = 25; // tiles
 
-  // Generar 30 cabañas simples
-  for (let i = 0; i < 30; i++) {
-    let r = Math.floor(ROWS * 0.1 + Math.random() * ROWS * 0.8);
-    let c = Math.floor(COLS * 0.1 + Math.random() * COLS * 0.8);
-    if (worldMap[r][c] === 1) {
-      const w = 7 + Math.floor(Math.random() * 4);
-      const h = 7 + Math.floor(Math.random() * 4);
-      if (canBuildRoom(r, c, w, h)) {
-        buildRoom(r, c, w, h, true);
-        // Guardar el centro de la cabaña como zona de gólem
-        golemZones.push({
-          x: (c + Math.floor(w / 2)) * TILE_SIZE,
-          y: (r + Math.floor(h / 2)) * TILE_SIZE
-        });
+  for (let v = 0; v < numVillages; v++) {
+    // Encontrar un centro para la aldea
+    let vr = Math.floor(ROWS * 0.1 + Math.random() * ROWS * 0.8);
+    let vc = Math.floor(COLS * 0.1 + Math.random() * COLS * 0.8);
+    
+    // Buscar un lugar válido para el centro de la aldea
+    let validVillage = false;
+    for (let tries = 0; tries < 50; tries++) {
+      if (worldMap[vr] && worldMap[vr][vc] === 1) {
+        validVillage = true;
+        break;
+      }
+      vr = Math.floor(ROWS * 0.1 + Math.random() * ROWS * 0.8);
+      vc = Math.floor(COLS * 0.1 + Math.random() * COLS * 0.8);
+    }
+    
+    if (!validVillage) continue;
+
+    const villageCabins = [];
+
+    // Generar cabañas alrededor del centro de la aldea
+    for (let i = 0; i < cabinsPerVillage; i++) {
+      let r = vr + Math.floor((Math.random() - 0.5) * villageRadius * 2);
+      let c = vc + Math.floor((Math.random() - 0.5) * villageRadius * 2);
+      
+      if (r >= 0 && r < ROWS && c >= 0 && c < COLS && worldMap[r][c] === 1) {
+        const w = 7 + Math.floor(Math.random() * 4);
+        const h = 7 + Math.floor(Math.random() * 4);
+        if (canBuildRoom(r, c, w, h)) {
+          buildRoom(r, c, w, h, true);
+          const centerR = r + Math.floor(h / 2);
+          const centerC = c + Math.floor(w / 2);
+          villageCabins.push({ r: centerR, c: centerC });
+          
+          // Guardar el centro de la cabaña como zona de gólem
+          golemZones.push({
+            x: centerC * TILE_SIZE,
+            y: centerR * TILE_SIZE
+          });
+        }
+      }
+    }
+
+    // Conectar cabañas de la aldea con caminos de dust (Tile 7)
+    for (let i = 0; i < villageCabins.length; i++) {
+      for (let j = i + 1; j < villageCabins.length; j++) {
+        // Solo conectar si están razonablemente cerca, o hacer un MST simple
+        // Aquí hacemos un camino simple entre cada par sucesivo para asegurar conectividad
+        if (j === i + 1) {
+          let r1 = villageCabins[i].r;
+          let c1 = villageCabins[i].c;
+          let r2 = villageCabins[j].r;
+          let c2 = villageCabins[j].c;
+
+          // Bresenham's line algorithm para el camino
+          let dr = Math.abs(r2 - r1);
+          let dc = Math.abs(c2 - c1);
+          let sr = r1 < r2 ? 1 : -1;
+          let sc = c1 < c2 ? 1 : -1;
+          let err = (dc > dr ? dc : -dr) / 2;
+
+          while (true) {
+            // Dibujar camino ancho (3x3)
+            for (let pathR = -1; pathR <= 1; pathR++) {
+              for (let pathC = -1; pathC <= 1; pathC++) {
+                const tr = r1 + pathR;
+                const tc = c1 + pathC;
+                if (tr >= 0 && tr < ROWS && tc >= 0 && tc < COLS) {
+                  // Solo pisar pasto, no romper paredes ni pisos de cabaña
+                  if (worldMap[tr][tc] === 1) {
+                    worldMap[tr][tc] = 7; // Tile 7 = Dust path
+                  }
+                }
+              }
+            }
+
+            if (r1 === r2 && c1 === c2) break;
+            let e2 = err;
+            if (e2 > -dc) { err -= dr; c1 += sc; }
+            if (e2 < dr) { err += dc; r1 += sr; }
+          }
+        }
       }
     }
   }

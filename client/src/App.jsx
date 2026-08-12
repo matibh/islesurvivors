@@ -413,9 +413,13 @@ export default function App() {
     const grassImg = getAsset('grass');
     const sandImg  = getAsset('sand');
     const piso1Img = getAsset('piso1');
+    const dustImg  = getAsset('dust');
+    const cabinImg = getAsset('cabin');
     let grassImgReady = true;
     let sandImgReady  = true;
     let piso1ImgReady = true;
+    let dustImgReady  = true;
+    let cabinImgReady = true;
     const onTerrainLoad = () => {
       chunkCanvasCache.clear();
       loadedChunkKeys.clear();
@@ -500,7 +504,7 @@ export default function App() {
       minimapCanvasRef.current.width = cols;
       minimapCanvasRef.current.height = rows;
       const mCtx = minimapCanvasRef.current.getContext('2d');
-      const TILE_COLORS_MM = { 1:'#2d6a2d', 2:'#c8b560', 3:'#555566', 4:'#7c5c30', 5:'#3a3a4a', 6:'#1c3a1c' };
+      const TILE_COLORS_MM = { 1:'#2d6a2d', 2:'#c8b560', 3:'#555566', 4:'#7c5c30', 5:'#3a3a4a', 6:'#1c3a1c', 7:'#a18057' };
       for (let r = 0; r < rows; r++) {
         for (let c = 0; c < cols; c++) {
           const color = TILE_COLORS_MM[data[r][c]];
@@ -555,10 +559,14 @@ export default function App() {
               chunkCtx.fillStyle = '#52525b'; chunkCtx.fillRect(tx+1, ty+1, TILE_SIZE-2, TILE_SIZE-2);
               chunkCtx.fillStyle = '#3f3f46'; chunkCtx.fillRect(tx+4, ty+4, TILE_SIZE-8, TILE_SIZE-8);
               break;
-            case 6: // Piso cabaña
-              const pImg = piso1ImgReady ? piso1Img : null;
-              if (pImg) { chunkCtx.drawImage(pImg, tx, ty, TILE_SIZE, TILE_SIZE); }
+            case 6: // Piso cabaña (cabin.png)
+              const cImg = cabinImgReady ? cabinImg : (piso1ImgReady ? piso1Img : null);
+              if (cImg) { chunkCtx.drawImage(cImg, tx, ty, TILE_SIZE, TILE_SIZE); }
               else { chunkCtx.fillStyle = '#78716c'; chunkCtx.fillRect(tx, ty, TILE_SIZE, TILE_SIZE); }
+              break;
+            case 7: // Camino de polvo (dust.png)
+              if (dustImgReady) { chunkCtx.drawImage(dustImg, tx, ty, TILE_SIZE, TILE_SIZE); }
+              else { chunkCtx.fillStyle = '#a18057'; chunkCtx.fillRect(tx, ty, TILE_SIZE, TILE_SIZE); }
               break;
           }
         }
