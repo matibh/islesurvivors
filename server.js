@@ -3577,24 +3577,7 @@ function runCraftingTests() {
 
 runCraftingTests();
 
-// --- STRESS TEST: WAVE SPAWNER ---
-// Añade mobs extra de forma pasiva a lo largo del tiempo para llenar la isla y medir el rendimiento
-setInterval(() => {
-  // Límite masivo para evitar crashear el proceso de Node si lo dejás corriendo mucho tiempo
-  if (state.mobs.length > 2000) return; 
-  
-  // Agregar un grupito de 10 mobs variados en la playa
-  for (let i = 0; i < 6; i++) {
-    state.mobs.push(spawnSlime('wave_slime_' + crypto.randomUUID()));
-  }
-  for (let i = 0; i < 2; i++) {
-    state.mobs.push(spawnGhost());
-  }
-  for (let i = 0; i < 2; i++) {
-    state.mobs.push(spawnSkeleton());
-  }
-  console.log(`[WAVE SPAWNER] 10 mobs añadidos. Total mobs vivos: ${state.mobs.length}`);
-}, 15000); // Cada 15 segundos
+
 
 const PORT = process.env.PORT || 3000;
 server.listen(PORT, () => {
