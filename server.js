@@ -638,7 +638,28 @@ function generateIsland() {
   }
   // --- 3.5 Generar caminos de polvo (dust.png) conectando las cabañas (Pathfinding A*) ---
   if (golemZones.length > 0) {
-    const sortedZones = [...golemZones].sort((a, b) => a.x - b.x);
+    // Nearest neighbor traversal para conectar siempre con la cabaña más cercana
+    let unvisited = [...golemZones];
+    let currentZone = unvisited.shift();
+    const orderedZones = [currentZone];
+
+    while (unvisited.length > 0) {
+      let nearestIdx = 0;
+      let minDistance = Infinity;
+      for (let i = 0; i < unvisited.length; i++) {
+        const dx = currentZone.x - unvisited[i].x;
+        const dy = currentZone.y - unvisited[i].y;
+        const distSq = dx * dx + dy * dy;
+        if (distSq < minDistance) {
+          minDistance = distSq;
+          nearestIdx = i;
+        }
+      }
+      currentZone = unvisited[nearestIdx];
+      orderedZones.push(currentZone);
+      unvisited.splice(nearestIdx, 1);
+    }
+
 
     // A* muy optimizado usando un gScore plano y un array simple
     function findPathAStar(startR, startC, endR, endC) {
@@ -694,11 +715,11 @@ function generateIsland() {
       return []; // Si no hay ruta posible, retorna array vacío
     }
 
-    for (let i = 0; i < sortedZones.length - 1; i++) {
-      let startC = Math.floor(sortedZones[i].x / TILE_SIZE);
-      let startR = Math.floor(sortedZones[i].y / TILE_SIZE);
-      const endC = Math.floor(sortedZones[i + 1].x / TILE_SIZE);
-      const endR = Math.floor(sortedZones[i + 1].y / TILE_SIZE);
+    for (let i = 0; i < orderedZones.length - 1; i++) {
+      let startC = Math.floor(orderedZones[i].x / TILE_SIZE);
+      let startR = Math.floor(orderedZones[i].y / TILE_SIZE);
+      const endC = Math.floor(orderedZones[i + 1].x / TILE_SIZE);
+      const endR = Math.floor(orderedZones[i + 1].y / TILE_SIZE);
 
       const path = findPathAStar(startR, startC, endR, endC);
       
