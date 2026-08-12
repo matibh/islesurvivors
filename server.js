@@ -3649,7 +3649,17 @@ setInterval(() => {
           }
 
           const mobName = mob.type === 'ghost' ? 'fantasma' : mob.type === 'golem' ? 'gólem' : mob.type === 'skeleton' ? 'esqueleto' : 'slime';
-          scheduleMobRespawn(mob);
+          const respawnDelay = mob.type === 'golem' ? SLIME_RESPAWN_TIME * 3 : SLIME_RESPAWN_TIME;
+          respawnQueue.push({
+            mobId: mob.id,
+            mobType: mob.type,
+            killerLevel: shooterPlayer ? shooterPlayer.level : 1,
+            deathX: mob.x,
+            deathY: mob.y,
+            homeZone: mob.homeZone,
+            respawnTime: Date.now() + respawnDelay
+          });
+          respawnQueue.sort((a, b) => b.respawnTime - a.respawnTime);
         }
 
         // Emitir feedback visual al owner de la flecha
