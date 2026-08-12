@@ -77,7 +77,12 @@ let nextTreeId = 1;
 let nextObstacleId = 1;
 
 const respawnTimers = {};
-const mobRespawnTimers = {};
+const respawnQueue = [];
+
+const MOB_RESPAWN_LEVEL_RANGE = 5;
+const MOB_RESPAWN_RADIUS = 200;
+const MAX_RESPAWN_POSITION_ATTEMPTS = 10;
+const MAX_RESPAWNS_PER_TICK = 5;
 
 let minPlayerLevel = 1;
 let maxPlayerLevel = 1;
@@ -102,10 +107,9 @@ function updatePlayerLevelBounds() {
 
 function applyMobScaling(mob, killerLevel = null) {
   // Rango de nivel dinámico por mob en el momento que spawnea
-  // Si fue matado por alguien, el nivel base es el de su asesino. Sino, el nivel mínimo global.
   const minL = killerLevel !== null ? killerLevel : minPlayerLevel;
-  const maxL = maxPlayerLevel + 5;
-  const level = Math.floor(Math.random() * (Math.max(0, maxL - minL) + 1)) + minL;
+  const maxL = minL + MOB_RESPAWN_LEVEL_RANGE;
+  const level = Math.floor(Math.random() * (maxL - minL + 1)) + minL;
 
   mob.level = level;
   // Élites solo aparecen si el mob alcanzó nivel 5 o más
@@ -1054,8 +1058,26 @@ function getValidSpawnPoint(forPlayer = false) {
   }
 }
 
-function spawnSlime(id, killerLevel = null) {
-  const spawn = getValidSpawnPoint();
+function getLocalSpawnPoint(baseX, baseY, radius) {
+  for (let attempts = 0; attempts < MAX_RESPAWN_POSITION_ATTEMPTS; attempts++) {
+    const angle = Math.random() * Math.PI * 2;
+    const dist = Math.random() * radius;
+    const tx = baseX + Math.cos(angle) * dist;
+    const ty = baseY + Math.sin(angle) * dist;
+    
+    // Evitar salir del mapa
+    if (tx < 100 || tx > WORLD_WIDTH - 100 || ty < 100 || ty > WORLD_HEIGHT - 100) continue;
+    
+    if (isWalkable(tx, ty, 15) && isMobClear(tx, ty)) {
+      return { x: tx, y: ty };
+    }
+  }
+  // Fallback seguro si falla
+  return { x: baseX, y: baseY };
+}
+
+function spawnSlime(id, killerLevel = null, spawnX = null, spawnY = null) {
+  const spawn = (spawnX !== null && spawnY !== null) ? { x: spawnX, y: spawnY } : getValidSpawnPoint();
   return applyMobScaling({
     id: id || ('slime_' + nextMobId++),
     type: 'slime',
@@ -1081,8 +1103,8 @@ function spawnSlime(id, killerLevel = null) {
   });
 }
 
-function spawnGhost(id, killerLevel = null) {
-  const spawn = getValidSpawnPoint();
+function spawnGhost(id, killerLevel = null, spawnX = null, spawnY = null) {
+  const spawn = (spawnX !== null && spawnY !== null) ? { x: spawnX, y: spawnY } : getValidSpawnPoint();
   return applyMobScaling({
     id: id || ('ghost_' + nextMobId++),
     type: 'ghost',
@@ -1108,8 +1130,8 @@ function spawnGhost(id, killerLevel = null) {
   });
 }
 
-function spawnSkeleton(id, killerLevel = null) {
-  const spawn = getValidSpawnPoint();
+function spawnSkeleton(id, killerLevel = null, spawnX = null, spawnY = null) {
+  const spawn = (spawnX !== null && spawnY !== null) ? { x: spawnX, y: spawnY } : getValidSpawnPoint();
   return applyMobScaling({
     id: id || ('skeleton_' + nextMobId++),
     type: 'skeleton',
@@ -1135,8 +1157,8 @@ function spawnSkeleton(id, killerLevel = null) {
   });
 }
 
-function spawnGolem(id, killerLevel = null) {
-  const spawn = getValidSpawnPoint();
+function spawnGolem(id, killerLevel = null, spawnX = null, spawnY = null) {
+  const spawn = (spawnX !== null && spawnY !== null) ? { x: spawnX, y: spawnY } : getValidSpawnPoint();
   return applyMobScaling({
     id: id || ('golem_' + nextMobId++),
     type: 'golem',
@@ -2303,6 +2325,40 @@ setInterval(() => {
   const tickStart = performance.now();
   let phaseStart = tickStart;
 
+  // --- Fase 0: Procesar Respawn Queue ---
+  let respawnsProcessed = 0;
+  const tickNow = Date.now();
+  for (let i = respawnQueue.length - 1; i >= 0; i--) {
+    if (respawnsProcessed >= MAX_RESPAWNS_PER_TICK) break;
+    const req = respawnQueue[i];
+    if (tickNow >= req.respawnTime) {
+      respawnQueue.splice(i, 1);
+      
+      const aliveMobs = state.mobs.filter(m => m.alive).length;
+      if (aliveMobs < MAX_MOBS) {
+        const idx = state.mobs.findIndex(m => m.id === req.mobId);
+        if (idx !== -1) {
+          let spawnPos = getLocalSpawnPoint(req.deathX, req.deathY, MOB_RESPAWN_RADIUS);
+          if (req.homeZone) {
+            spawnPos = getLocalSpawnPoint(req.homeZone.x, req.homeZone.y, 80);
+          }
+          
+          let newMob;
+          if (req.mobType === 'slime') newMob = spawnSlime(req.mobId, req.killerLevel, spawnPos.x, spawnPos.y);
+          else if (req.mobType === 'ghost') newMob = spawnGhost(req.mobId, req.killerLevel, spawnPos.x, spawnPos.y);
+          else if (req.mobType === 'skeleton') newMob = spawnSkeleton(req.mobId, req.killerLevel, spawnPos.x, spawnPos.y);
+          else if (req.mobType === 'golem') {
+            newMob = spawnGolem(req.mobId, req.killerLevel, spawnPos.x, spawnPos.y);
+            newMob.homeZone = req.homeZone;
+          }
+          
+          if (newMob) state.mobs[idx] = newMob;
+        }
+      }
+      respawnsProcessed++;
+    }
+  }
+
   const playerIds = Object.keys(state.players);
 
   // --- Poblar los Spatial Hash Grids al inicio de cada tick ---
@@ -3302,57 +3358,17 @@ setInterval(() => {
             io.to(pid).emit('floatingText', { x: mob.x, y: mob.y, text: `+${mob.expDrop} XP`, color: '#a855f7' });
             addExp(pid, mob.expDrop);
           }
-          // Respawn del mob
-          const mobId = mob.id;
-          const mobType = mob.type;
-          if (mobRespawnTimers[mobId]) clearTimeout(mobRespawnTimers[mobId]);
-          
-          // Respawn para todos los tipos (incluyendo slimes)
-          mobRespawnTimers[mobId] = setTimeout(() => {
-            // Cap global: no respawnear si ya hay demasiados mobs vivos
-            const aliveMobs = state.mobs.filter(m => m.alive).length;
-            if (aliveMobs >= MAX_MOBS) return;
-
-            const idx = state.mobs.findIndex(m => m.id === mobId);
-            if (idx !== -1) {
-              if (mobType === 'slime') {
-                state.mobs[idx] = spawnSlime(mobId, killerLevel);
-              } else if (mobType === 'ghost') {
-                state.mobs[idx] = spawnGhost(mobId, killerLevel);
-              } else if (mobType === 'skeleton') {
-                state.mobs[idx] = spawnSkeleton(mobId, killerLevel);
-              } else if (mobType === 'golem') {
-                const newGolem = spawnGolem(mobId, killerLevel);
-                // Respawn at home zone if it had one
-                if (mob.homeZone) {
-                  let spawnX = null;
-                  let spawnY = null;
-                  for (let tries = 0; tries < 100; tries++) {
-                    const angle = Math.random() * Math.PI * 2;
-                    const dist = Math.random() * 80;
-                    const tx = mob.homeZone.x + Math.cos(angle) * dist;
-                    const ty = mob.homeZone.y + Math.sin(angle) * dist;
-                    if (isMobClear(tx, ty)) {
-                      spawnX = tx;
-                      spawnY = ty;
-                      break;
-                    }
-                  }
-                  
-                  if (spawnX === null) {
-                    const fallbackSpawn = getValidSpawnPoint();
-                    spawnX = fallbackSpawn.x;
-                    spawnY = fallbackSpawn.y;
-                  }
-                  
-                  newGolem.x = spawnX;
-                  newGolem.y = spawnY;
-                  newGolem.homeZone = mob.homeZone;
-                }
-                state.mobs[idx] = newGolem;
-              }
-            }
-          }, mobType === 'golem' ? SLIME_RESPAWN_TIME * 3 : SLIME_RESPAWN_TIME);
+          // Respawn del mob (agregado a la cola centralizada)
+          const respawnDelay = mob.type === 'golem' ? SLIME_RESPAWN_TIME * 3 : SLIME_RESPAWN_TIME;
+          respawnQueue.push({
+            mobId: mob.id,
+            mobType: mob.type,
+            killerLevel: killerLevel,
+            deathX: mob.x,
+            deathY: mob.y,
+            homeZone: mob.homeZone, // para golems
+            respawnTime: Date.now() + respawnDelay
+          });
         }
 
         break; // Un slime solo choca con un jugador por tick
