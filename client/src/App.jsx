@@ -875,6 +875,8 @@ export default function App() {
             console.log('[Archer] TARGET LOCKED:', foundTarget);
             localTargetId = foundTarget;
             socket.emit('setTarget', foundTarget);
+            // Critical: clear isPointerDown so the render loop won't override targetPos
+            isPointerDown = false;
             return; // Do NOT move when tapping a mob
           }
           console.log('[Archer] No mob found within 50px — falling through to movement');
@@ -1312,7 +1314,8 @@ export default function App() {
       }
       profileBlock('renderDrops', tDrops);
 
-      if (isPointerDown && canvasRef.current && myId && serverWorld.players[myId]) {
+      // Only update targetPos from pointer while dragging AND no archer target lock is active
+      if (isPointerDown && !localTargetId && canvasRef.current && myId && serverWorld.players[myId]) {
         let cx = serverWorld.players[myId].x - canvasRef.current.width / 2;
         let cy = serverWorld.players[myId].y - canvasRef.current.height / 2;
         targetPos = { x: pointerScreenPos.x + cx, y: pointerScreenPos.y + cy };
