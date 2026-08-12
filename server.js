@@ -1165,7 +1165,25 @@ function dropPuddle(mob) {
 }
 
 // Spawn initial mobs (respetando MAX_MOBS global)
-// Distribucion: ~40% slimes, ~25% ghosts, ~25% skeletons, ~10% golems
+
+// Spawn initial golems FIRST: 2-3 per building zone, so they are guaranteed
+let golemCountTotal = 0;
+for (let i = 0; i < golemZones.length; i++) {
+  const zone = golemZones[i];
+  const golemCount = 2 + Math.floor(Math.random() * 2); // 2 or 3
+  for (let j = 0; j < golemCount; j++) {
+    if (state.mobs.length >= MAX_MOBS) break;
+    const g = spawnGolem();
+    g.x = zone.x + (Math.random() * 60 - 30); // slight offset
+    g.y = zone.y + (Math.random() * 60 - 30);
+    // Assign a fixed zone so it always respawns here
+    g.homeZone = { x: zone.x, y: zone.y };
+    state.mobs.push(g);
+    golemCountTotal++;
+  }
+}
+
+// Distribucion: ~40% slimes, ~25% ghosts, ~25% skeletons
 const initialSlimeCount = Math.min(Math.floor(MAX_MOBS * 0.40), Math.floor(SLIME_COUNT * (WORLD_WIDTH / 1000) * 5));
 for (let i = 0; i < initialSlimeCount; i++) {
   if (state.mobs.length >= MAX_MOBS) break;
@@ -1187,20 +1205,8 @@ for (let i = 0; i < initialSkeletonCount; i++) {
   state.mobs.push(spawnSkeleton());
 }
 
-// Spawn initial golems: 1 per building zone, capped
-for (let i = 0; i < golemZones.length; i++) {
-  if (state.mobs.length >= MAX_MOBS) break;
-  const zone = golemZones[i];
-  const g = spawnGolem();
-  g.x = zone.x;
-  g.y = zone.y;
-  // Assign a fixed zone so it always respawns here
-  g.homeZone = { x: zone.x, y: zone.y };
-  state.mobs.push(g);
-}
-
 console.log(`[MOBS] Spawneados: ${state.mobs.length} mobs iniciales (cap: ${MAX_MOBS})`);
-console.log(`  Slimes: ${initialSlimeCount} | Ghosts: ${initialGhostCount} | Skeletons: ${initialSkeletonCount} | Golems: ${golemZones.length}`);
+console.log(`  Slimes: ${initialSlimeCount} | Ghosts: ${initialGhostCount} | Skeletons: ${initialSkeletonCount} | Golems: ${golemCountTotal}`);
 
 // --- SHOP ITEMS ---
 const SHOP_ITEMS = [
