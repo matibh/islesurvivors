@@ -2498,8 +2498,8 @@ export default function App() {
 
         {/* Modal Mapa Completo */}
         {showFullMap && (
-          <div className="modal-overlay" onClick={() => setShowFullMap(false)}>
-            <div className="modal-box" style={{ width: '95vmin', height: '95vmin', maxWidth: '1000px', maxHeight: '1000px', display: 'flex', flexDirection: 'column' }} onClick={e => e.stopPropagation()}>
+          <div className="modal-overlay" style={{ alignItems: 'center', padding: 0 }} onPointerDown={() => setShowFullMap(false)}>
+            <div className="modal-box" style={{ width: '95vmin', height: '95vmin', maxWidth: '1000px', maxHeight: '1000px', display: 'flex', flexDirection: 'column' }} onPointerDown={e => e.stopPropagation()}>
               <div className="modal-header">
                 <h2>🗺️ Atlas de la Isla</h2>
                 <button className="modal-close" onClick={() => setShowFullMap(false)}>✖</button>
