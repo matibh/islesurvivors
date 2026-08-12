@@ -840,22 +840,25 @@ export default function App() {
       isPointerDown = e.type === 'pointerdown' || e.type === 'pointermove';
       pointerScreenPos = { x: e.clientX, y: e.clientY };
 
-      // Correct world coordinate: use the ACTUAL smoothed cameraX/cameraY from the render loop
-      // so click detection matches exactly what's visually on screen.
-      const rect = canvasRef.current.getBoundingClientRect();
-      const screenX = e.clientX - rect.left;
-      const screenY = e.clientY - rect.top;
-      // cameraX/cameraY are defined in the outer useEffect scope (same closure)
-      const worldX = screenX + cameraX;
-      const worldY = screenY + cameraY;
+      // Compute world coords using the same formula as movement (proven to work)
+      let cx = 0, cy = 0;
+      if (myId && serverWorld.players[myId]) {
+        cx = serverWorld.players[myId].x - canvasRef.current.width / 2;
+        cy = serverWorld.players[myId].y - canvasRef.current.height / 2;
+      }
+      const worldX = e.clientX + cx;
+      const worldY = e.clientY + cy;
 
-      // Archer Target Lock: on tap/click, check if a mob was tapped (only on pointerdown)
+      // Archer Target Lock: only on pointerdown (tap/click), not drag
       if (e.type === 'pointerdown' && myId && serverWorld.players[myId]) {
         const myPlayer = serverWorld.players[myId];
-        if (myPlayer.charClass === 'Arquero') {
+        const isArcher = myPlayer.charClass === 'Arquero';
+        const mobs = serverWorld.mobs || [];
+        console.log('[Archer] pointerdown charClass=', myPlayer.charClass, 'mobs=', mobs.length, 'worldXY=', worldX.toFixed(0), worldY.toFixed(0));
+        if (isArcher && mobs.length > 0) {
           let foundTarget = null;
-          let closestDist = 40; // px threshold — generous for mobile taps
-          for (const mob of (serverWorld.mobs || [])) {
+          let closestDist = 50; // px — generous for mobile taps
+          for (const mob of mobs) {
             if (!mob.alive) continue;
             const mobCX = mob.x + 11;
             const mobCY = mob.y + 7;
@@ -865,23 +868,21 @@ export default function App() {
             if (dist < closestDist) {
               closestDist = dist;
               foundTarget = mob.id;
+              console.log('[Archer] Candidate mob id=', mob.id, 'dist=', dist.toFixed(1), 'mobPos=', mob.x, mob.y);
             }
           }
           if (foundTarget !== null) {
+            console.log('[Archer] TARGET LOCKED:', foundTarget);
             localTargetId = foundTarget;
             socket.emit('setTarget', foundTarget);
-            return; // Don't move when tapping a mob
+            return; // Do NOT move when tapping a mob
           }
+          console.log('[Archer] No mob found within 50px — falling through to movement');
         }
       }
 
-      // Fallback: movement — use same world coordinate
-      let cx = 0, cy = 0;
-      if (myId && serverWorld.players[myId]) {
-        cx = serverWorld.players[myId].x - canvasRef.current.width / 2;
-        cy = serverWorld.players[myId].y - canvasRef.current.height / 2;
-      }
-      targetPos = { x: e.clientX + cx, y: e.clientY + cy };
+      // Fallback: movement
+      targetPos = { x: worldX, y: worldY };
       updateTargetInput();
     };
     const handlePointerUp = () => { 
