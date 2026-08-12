@@ -569,6 +569,7 @@ function generateIsland() {
   }
 
   // --- Generar Aldeas (Villages) de Cabañas ---
+  const golemZones = [];
   const numVillages = 6;
   const cabinsPerVillage = 5;
   const villageRadius = 25; // tiles
