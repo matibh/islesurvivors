@@ -391,6 +391,10 @@ export default function App() {
     let isPointerDown = false;
     let pointerScreenPos = { x: 0, y: 0 };
     let deadUntil = 0;
+    // Archer target lock
+    let localTargetId = null;
+    const ARCHER_RANGE_CLIENT = 250;
+    const ARROW_SPEED_CLIENT = 12; // must match server
     // --- CHUNK STREAMING SYSTEM ---
     // Reemplaza el mapCanvas gigante. Cada chunk es un canvas de 1000x1000px
     // que se renderiza una sola vez y se descarta cuando el jugador se aleja.
@@ -641,8 +645,17 @@ export default function App() {
       serverWorld.mobs = world.mobs;
       serverWorld.droppedItems = world.droppedItems;
       serverWorld.puddles = world.puddles;
-      serverWorld.projectiles = world.projectiles || [];
+      serverWorld.projectiles = world.projectiles || {};
       serverWorld.floatingTexts = world.floatingTexts || [];
+
+      // Invalidate target lock if mob is dead/gone
+      if (localTargetId) {
+        const targetMob = (serverWorld.mobs || []).find(m => m.id === localTargetId);
+        if (!targetMob || !targetMob.alive) {
+          localTargetId = null;
+          socket.emit('setTarget', null);
+        }
+      }
       
       if (myId && world.players[myId]) {
         const me = world.players[myId];
@@ -831,7 +844,34 @@ export default function App() {
         cx = serverWorld.players[myId].x - canvasRef.current.width / 2;
         cy = serverWorld.players[myId].y - canvasRef.current.height / 2;
       }
-      targetPos = { x: e.clientX + cx, y: e.clientY + cy };
+      const worldX = e.clientX + cx;
+      const worldY = e.clientY + cy;
+
+      // Archer Target Lock: on tap/click, check if a mob was tapped (only on pointerdown, not drag)
+      if (e.type === 'pointerdown' && myId && serverWorld.players[myId]) {
+        const myPlayer = serverWorld.players[myId];
+        if (myPlayer.charClass === 'Arquero') {
+          let foundTarget = null;
+          for (const mob of (serverWorld.mobs || [])) {
+            if (!mob.alive) continue;
+            const mobCX = mob.x + 11;
+            const mobCY = mob.y + 7;
+            const dx = worldX - mobCX;
+            const dy = worldY - mobCY;
+            if (Math.sqrt(dx * dx + dy * dy) < 28) {
+              foundTarget = mob.id;
+              break;
+            }
+          }
+          if (foundTarget !== null) {
+            localTargetId = foundTarget;
+            socket.emit('setTarget', foundTarget);
+            return; // Don't move when tapping a mob
+          }
+        }
+      }
+
+      targetPos = { x: worldX, y: worldY };
       updateTargetInput();
     };
     const handlePointerUp = () => { 
@@ -1668,6 +1708,74 @@ export default function App() {
         ctx.lineTo(targetPos.x, targetPos.y + 4);
         ctx.stroke();
         ctx.restore();
+      }
+
+      // --- ARCHER: Target Reticle ---
+      if (localTargetId && myId && serverWorld.players[myId] && serverWorld.players[myId].charClass === 'Arquero') {
+        const targetMob = (serverWorld.mobs || []).find(m => m.id === localTargetId);
+        if (targetMob && targetMob.alive) {
+          const mcx = targetMob.x + 11;
+          const mcy = targetMob.y + 7;
+          const t = Date.now();
+          const pulse = Math.sin(t / 200) * 3;
+          const rotAngle = (t / 800) % (Math.PI * 2);
+          ctx.save();
+          ctx.translate(mcx, mcy);
+          ctx.rotate(rotAngle);
+          ctx.strokeStyle = 'rgba(255, 80, 80, 0.95)';
+          ctx.lineWidth = 2;
+          ctx.beginPath();
+          ctx.arc(0, 0, 14 + pulse, 0, Math.PI * 2);
+          ctx.stroke();
+          // Corner ticks
+          const r = 14 + pulse;
+          const tick = 5;
+          for (let i = 0; i < 4; i++) {
+            const a = (Math.PI / 2) * i;
+            ctx.beginPath();
+            ctx.moveTo(Math.cos(a) * (r - tick), Math.sin(a) * (r - tick));
+            ctx.lineTo(Math.cos(a) * (r + tick), Math.sin(a) * (r + tick));
+            ctx.stroke();
+          }
+          ctx.restore();
+        }
+      }
+
+      // --- ARCHER: Projectile Rendering ---
+      if (serverWorld.projectiles) {
+        for (const projId in serverWorld.projectiles) {
+          const proj = serverWorld.projectiles[projId];
+          if (!proj) continue;
+          const angle = Math.atan2(proj.vy, proj.vx);
+          ctx.save();
+          ctx.translate(proj.x, proj.y);
+          ctx.rotate(angle);
+          // Arrow body
+          ctx.strokeStyle = '#c8a050';
+          ctx.lineWidth = 2;
+          ctx.beginPath();
+          ctx.moveTo(-8, 0);
+          ctx.lineTo(6, 0);
+          ctx.stroke();
+          // Arrowhead
+          ctx.fillStyle = '#e0b060';
+          ctx.beginPath();
+          ctx.moveTo(9, 0);
+          ctx.lineTo(4, -3);
+          ctx.lineTo(4, 3);
+          ctx.closePath();
+          ctx.fill();
+          // Feather
+          ctx.strokeStyle = 'rgba(200,220,255,0.7)';
+          ctx.lineWidth = 1;
+          ctx.beginPath();
+          ctx.moveTo(-8, 0);
+          ctx.lineTo(-12, -3);
+          ctx.moveTo(-8, 0);
+          ctx.lineTo(-12, 3);
+          ctx.stroke();
+          ctx.restore();
+        }
       }
 
       ctx.restore(); // Restaurar translate de cámara

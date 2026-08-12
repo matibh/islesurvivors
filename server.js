@@ -56,6 +56,15 @@ const PLAYER_SIZE = 14;          // Hitbox físico real (colisión con paredes)
 const PLAYER_ATTRACT_SIZE = 26;   // Hitbox imán (zona blanda de proximidad)
 const PLAYER_SPEED = 4.0;
 const KNOCKBACK_FORCE = 33;
+
+// --- ARCHER CONSTANTS ---
+const ARCHER_RANGE = 250;
+const ARCHER_ATTACK_COOLDOWN = 500; // ms
+const ARROW_SPEED = 12; // px per tick (50ms) -> 240px per second
+const ARROW_HOMING_STRENGTH = 0.15; // lerp factor for velocity turning per tick
+const ARROW_LIFETIME = 2000; // ms
+
+// Config del mundo;
 const STATIC_KNOCKBACK_FORCE = 25; // Knockback más suave para objetos inanimados
 const RESPAWN_TIME = 3000;
 
@@ -68,6 +77,7 @@ const state = {
   trees: {},
   obstacles: {},  // stone1, stone2, btree1, cactus1
   chat: [],  // últimos 20 mensajes
+  projectiles: {}, // Arquero arrows
 };
 
 let nextChestId = 1;
@@ -75,6 +85,7 @@ let nextDropId = 1;
 let nextPuddleId = 1;
 let nextTreeId = 1;
 let nextObstacleId = 1;
+let nextProjectileId = 1;
 
 const respawnTimers = {};
 const respawnQueue = [];
@@ -1796,19 +1807,20 @@ io.on('connection', async (socket) => {
       console.log('Socket connect char fetch:', { charId, userId: userData.user.id, charData, charErr });
 
       if (charData) {
+        const pClass = charData.char_class || 'Guerrero';
+        let defaultStats = { maxHp: 100, attack: 5, defense: 0, speed: 4.5, critChance: 0.05, critDamage: 1.5 };
+        if (pClass === 'Arquero') {
+          defaultStats = { maxHp: 80, attack: 6, defense: 0, speed: 4.8, critChance: 0.05, critDamage: 1.5 };
+        } else if (pClass === 'Mago') {
+          defaultStats = { maxHp: 90, attack: 7, defense: 0, speed: 4.3, critChance: 0.05, critDamage: 1.5 };
+        }
+
         const keepRPG = {
           level:     charData.level,
           exp:       charData.exp,
           expToNext: charData.exp_to_next,
           gold:      (charData.gold && !isNaN(charData.gold)) ? charData.gold : 0,
-          statsBase: charData.stats_base || {
-            maxHp: charData.base_max_hp || 100,
-            attack: charData.base_attack || 5,
-            defense: charData.base_defense || 0,
-            speed: charData.base_speed || 4.5,
-            critChance: charData.base_crit_chance || 0.05,
-            critDamage: charData.base_crit_damage || 1.5
-          },
+          statsBase: charData.stats_base || defaultStats,
           equipment: {
             weapon: null, helmet: null, chestplate: null, amulet: null, ring1: null, ring2: null,
             ...Object.fromEntries(Array.from({ length: 20 }, (_, i) => [`inv${i}`, null])),
@@ -2266,6 +2278,12 @@ io.on('connection', async (socket) => {
     console.log("=========================================\n");
   });
 
+  socket.on('setTarget', (mobId) => {
+    if (state.players[socket.id]) {
+      state.players[socket.id].targetId = mobId;
+    }
+  });
+
   socket.on('input', (inputs) => {
     if (state.players[socket.id]) {
       state.players[socket.id].inputs = inputs;
@@ -2452,6 +2470,43 @@ setInterval(() => {
     const regenRate = player.statsTotal.regen || 0;
     if (regenRate > 0 && player.hp < player.statsTotal.maxHp) {
       player.hp = Math.min(player.statsTotal.maxHp, player.hp + regenRate * (50 / 1000));
+    }
+
+    // --- Archer Auto-Fire ---
+    if (player.charClass === 'Arquero' && !moving) {
+      if (player.targetId) {
+        // Buscar el mob en el state (podemos iterar, pero es mejor buscar por id, los mobs están en array)
+        const targetMob = state.mobs.find(m => m.id === player.targetId);
+        if (targetMob && targetMob.alive) {
+          const pcx = player.x + PLAYER_SIZE / 2;
+          const pcy = player.y + PLAYER_SIZE / 2;
+          const mcx = targetMob.x + MOB_WIDTH / 2;
+          const mcy = targetMob.y + MOB_HEIGHT / 2;
+          const dx = mcx - pcx;
+          const dy = mcy - pcy;
+          const dist = Math.sqrt(dx * dx + dy * dy);
+          
+          if (dist <= ARCHER_RANGE) {
+            const now = Date.now();
+            if (!player.lastShot || now - player.lastShot >= ARCHER_ATTACK_COOLDOWN) {
+              player.lastShot = now;
+              const angle = Math.atan2(dy, dx);
+              const projId = 'proj_' + nextProjectileId++;
+              state.projectiles[projId] = {
+                id: projId,
+                x: pcx,
+                y: pcy,
+                vx: Math.cos(angle) * ARROW_SPEED,
+                vy: Math.sin(angle) * ARROW_SPEED,
+                ownerId: id,
+                targetId: player.targetId,
+                damage: player.statsTotal.attack,
+                distanceTraveled: 0
+              };
+            }
+          }
+        }
+      }
     }
 
     // --- Colisión con Cofres (mismo patrón 2.5D que los árboles) ---
@@ -3475,6 +3530,149 @@ setInterval(() => {
   profiler.DropsCleanup.count++;
   phaseStart = phaseEnd;
 
+  // --- Fase Proyectiles (Archer Arrows) ---
+  const nowMs = Date.now();
+  for (const projId in state.projectiles) {
+    const proj = state.projectiles[projId];
+
+    // Homing: si el target sigue vivo, corregir dirección suavemente
+    const targetMob = state.mobs.find(m => m.id === proj.targetId);
+    if (targetMob && targetMob.alive) {
+      const mcx = targetMob.x + MOB_WIDTH / 2;
+      const mcy = targetMob.y + MOB_HEIGHT / 2;
+      const dx = mcx - proj.x;
+      const dy = mcy - proj.y;
+      const dist = Math.sqrt(dx * dx + dy * dy);
+      if (dist > 0) {
+        const desiredVx = (dx / dist) * ARROW_SPEED;
+        const desiredVy = (dy / dist) * ARROW_SPEED;
+        proj.vx += (desiredVx - proj.vx) * ARROW_HOMING_STRENGTH;
+        proj.vy += (desiredVy - proj.vy) * ARROW_HOMING_STRENGTH;
+        // Renormalizar para mantener velocidad constante
+        const curSpeed = Math.sqrt(proj.vx * proj.vx + proj.vy * proj.vy);
+        if (curSpeed > 0) {
+          proj.vx = (proj.vx / curSpeed) * ARROW_SPEED;
+          proj.vy = (proj.vy / curSpeed) * ARROW_SPEED;
+        }
+      }
+    }
+
+    // Mover proyectil
+    proj.x += proj.vx;
+    proj.y += proj.vy;
+    proj.distanceTraveled += ARROW_SPEED;
+
+    // Lifetime check (destroy after ARROW_LIFETIME ms)
+    if (!proj.spawnTime) proj.spawnTime = nowMs;
+    if (nowMs - proj.spawnTime > ARROW_LIFETIME) {
+      delete state.projectiles[projId];
+      continue;
+    }
+
+    // Colisión con mobs usando mobGrid
+    let hit = false;
+    const nearbyMobs = mobGrid.query(proj.x, proj.y);
+    for (const mob of nearbyMobs) {
+      if (!mob.alive) continue;
+      const mcx = mob.x + MOB_WIDTH / 2;
+      const mcy = mob.y + MOB_HEIGHT / 2;
+      const dx = proj.x - mcx;
+      const dy = proj.y - mcy;
+      const collisionRadius = (MOB_WIDTH + MOB_HEIGHT) / 4 + 4;
+      if (Math.sqrt(dx * dx + dy * dy) < collisionRadius) {
+        // Aplicar daño con la misma fórmula del melee
+        const dmg = Math.max(1, proj.damage - Math.floor(mob.defense * 0.5));
+        mob.hp -= dmg;
+
+        // Actualizar target lock del mob hacia el shooter (igual que el melee)
+        const shooterPlayer = state.players[proj.ownerId];
+        if (shooterPlayer) {
+          mob.targetId = proj.ownerId;
+          mob.lastDamagedBy = proj.ownerId;
+        }
+
+        // Muerte del mob por flecha
+        if (mob.hp <= 0 && mob.alive) {
+          mob.alive = false;
+          mob.hp = 0;
+          dropPuddle(mob);
+          
+          // Invalidar el target en los jugadores que apuntaban a este mob
+          for (const pid of playerIds) {
+            const p = state.players[pid];
+            if (p && p.targetId === mob.id) {
+              // Mantener targetId en el player — el cliente lo manejará visualmente
+              // El servidor no dispará nuevas flechas porque targetMob.alive es false
+            }
+          }
+
+          let totalGold = mob.goldDrop + Math.floor(Math.random() * 13);
+          if (mob.type === 'slime') totalGold += (mob.level * mob.level);
+          let remainingGold = totalGold;
+          const MAX_COINS = 5;
+          let coinIndex = 0;
+          while (remainingGold > 0) {
+            let goldX = mob.x;
+            let goldY = mob.y;
+            for (let tries = 0; tries < 10; tries++) {
+              const angle = Math.random() * Math.PI * 2;
+              const dist = 15 + Math.random() * 25;
+              const tx = mob.x + Math.cos(angle) * dist;
+              const ty = mob.y + Math.sin(angle) * dist;
+              if (isWalkable(tx, ty, 10)) { goldX = tx; goldY = ty; break; }
+            }
+            const dropGold = coinIndex < MAX_COINS - 1 ? Math.floor(remainingGold / (MAX_COINS - coinIndex)) : remainingGold;
+            const did = 'drop_' + nextDropId++;
+            state.droppedItems[did] = { id: did, x: goldX, y: goldY, type: 'gold', value: dropGold, spawnTime: Date.now() };
+            remainingGold -= dropGold;
+            coinIndex++;
+            if (coinIndex >= MAX_COINS) break;
+          }
+
+          // EXP para el shooter
+          if (shooterPlayer) {
+            const expGain = mob.expDrop || (mob.level * 10);
+            shooterPlayer.exp += expGain;
+            while (shooterPlayer.exp >= shooterPlayer.expToNext && shooterPlayer.expToNext > 0) {
+              shooterPlayer.exp -= shooterPlayer.expToNext;
+              shooterPlayer.level++;
+              shooterPlayer.statsBase.attack += 1;
+              shooterPlayer.statsBase.defense += 1;
+              shooterPlayer.statsBase.maxHp += 5;
+              recalcStats(shooterPlayer);
+              shooterPlayer.hp = Math.min(shooterPlayer.hp + 20, shooterPlayer.statsTotal.maxHp);
+              shooterPlayer.expToNext = Math.floor(shooterPlayer.expToNext * 1.2);
+              io.to(proj.ownerId).emit('levelUp', { level: shooterPlayer.level });
+            }
+            shooterPlayer.score += mob.level * 10;
+            shooterPlayer.kills++;
+          }
+
+          const mobName = mob.type === 'ghost' ? 'fantasma' : mob.type === 'golem' ? 'gólem' : mob.type === 'skeleton' ? 'esqueleto' : 'slime';
+          scheduleMobRespawn(mob);
+        }
+
+        // Emitir feedback visual al owner de la flecha
+        io.to(proj.ownerId).emit('playerHit', { px: proj.x, py: proj.y });
+
+        delete state.projectiles[projId];
+        hit = true;
+        break;
+      }
+    }
+    if (hit) continue;
+
+    // Colisión con paredes (tiles no caminables)
+    const tileCol = Math.floor(proj.x / TILE_SIZE);
+    const tileRow = Math.floor(proj.y / TILE_SIZE);
+    if (tileRow >= 0 && tileRow < ROWS && tileCol >= 0 && tileCol < COLS) {
+      const tile = worldMap[tileRow][tileCol];
+      if (tile === 0 || tile === 3 || tile === 5) {
+        delete state.projectiles[projId];
+      }
+    }
+  }
+
   // --- Fase PuddlesUpdate ---
   for (const pid in state.puddles) {
     const puddle = state.puddles[pid];
@@ -3583,11 +3781,23 @@ setInterval(() => {
       }
     }
 
+    // Filtrar proyectiles visibles
+    const localProjectiles = {};
+    for (const projId in state.projectiles) {
+      const proj = state.projectiles[projId];
+      const dx = proj.x - p.x;
+      const dy = proj.y - p.y;
+      if ((dx * dx + dy * dy) < VIEW_DIST_SQ) {
+        localProjectiles[projId] = proj;
+      }
+    }
+
     const localState = {
       players: localPlayers,
       mobs: localMobs,
       droppedItems: localDrops,
       puddles: localPuddles,
+      projectiles: localProjectiles,
       chat: state.chat,
       debug: {
         tickMs: lastServerTickMs,
