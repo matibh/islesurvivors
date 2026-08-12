@@ -568,94 +568,23 @@ function generateIsland() {
     return { r, c, w, h };
   }
 
-  // --- Generar Aldeas (Villages) de Cabañas ---
+  // Rastrear centros de cabañas para spawnear gólems
   const golemZones = [];
-  const numVillages = 6;
-  const cabinsPerVillage = 5;
-  const villageRadius = 25; // tiles
 
-  for (let v = 0; v < numVillages; v++) {
-    // Encontrar un centro para la aldea
-    let vr = Math.floor(ROWS * 0.1 + Math.random() * ROWS * 0.8);
-    let vc = Math.floor(COLS * 0.1 + Math.random() * COLS * 0.8);
-    
-    // Buscar un lugar válido para el centro de la aldea
-    let validVillage = false;
-    for (let tries = 0; tries < 50; tries++) {
-      if (worldMap[vr] && worldMap[vr][vc] === 1) {
-        validVillage = true;
-        break;
-      }
-      vr = Math.floor(ROWS * 0.1 + Math.random() * ROWS * 0.8);
-      vc = Math.floor(COLS * 0.1 + Math.random() * COLS * 0.8);
-    }
-    
-    if (!validVillage) continue;
-
-    const villageCabins = [];
-
-    // Generar cabañas alrededor del centro de la aldea
-    for (let i = 0; i < cabinsPerVillage; i++) {
-      let r = vr + Math.floor((Math.random() - 0.5) * villageRadius * 2);
-      let c = vc + Math.floor((Math.random() - 0.5) * villageRadius * 2);
-      
-      if (r >= 0 && r < ROWS && c >= 0 && c < COLS && worldMap[r][c] === 1) {
-        const w = 7 + Math.floor(Math.random() * 4);
-        const h = 7 + Math.floor(Math.random() * 4);
-        if (canBuildRoom(r, c, w, h)) {
-          buildRoom(r, c, w, h, true);
-          const centerR = r + Math.floor(h / 2);
-          const centerC = c + Math.floor(w / 2);
-          villageCabins.push({ r: centerR, c: centerC });
-          
-          // Guardar el centro de la cabaña como zona de gólem
-          golemZones.push({
-            x: centerC * TILE_SIZE,
-            y: centerR * TILE_SIZE
-          });
-        }
-      }
-    }
-
-    // Conectar cabañas de la aldea con caminos de dust (Tile 7)
-    for (let i = 0; i < villageCabins.length; i++) {
-      for (let j = i + 1; j < villageCabins.length; j++) {
-        // Solo conectar si están razonablemente cerca, o hacer un MST simple
-        // Aquí hacemos un camino simple entre cada par sucesivo para asegurar conectividad
-        if (j === i + 1) {
-          let r1 = villageCabins[i].r;
-          let c1 = villageCabins[i].c;
-          let r2 = villageCabins[j].r;
-          let c2 = villageCabins[j].c;
-
-          // Bresenham's line algorithm para el camino
-          let dr = Math.abs(r2 - r1);
-          let dc = Math.abs(c2 - c1);
-          let sr = r1 < r2 ? 1 : -1;
-          let sc = c1 < c2 ? 1 : -1;
-          let err = (dc > dr ? dc : -dr) / 2;
-
-          while (true) {
-            // Dibujar camino ancho (3x3)
-            for (let pathR = -1; pathR <= 1; pathR++) {
-              for (let pathC = -1; pathC <= 1; pathC++) {
-                const tr = r1 + pathR;
-                const tc = c1 + pathC;
-                if (tr >= 0 && tr < ROWS && tc >= 0 && tc < COLS) {
-                  // Solo pisar pasto, no romper paredes ni pisos de cabaña
-                  if (worldMap[tr][tc] === 1) {
-                    worldMap[tr][tc] = 7; // Tile 7 = Dust path
-                  }
-                }
-              }
-            }
-
-            if (r1 === r2 && c1 === c2) break;
-            let e2 = err;
-            if (e2 > -dc) { err -= dr; c1 += sc; }
-            if (e2 < dr) { err += dc; r1 += sr; }
-          }
-        }
+  // Generar 30 cabañas simples
+  for (let i = 0; i < 30; i++) {
+    let r = Math.floor(ROWS * 0.1 + Math.random() * ROWS * 0.8);
+    let c = Math.floor(COLS * 0.1 + Math.random() * COLS * 0.8);
+    if (worldMap[r][c] === 1) {
+      const w = 7 + Math.floor(Math.random() * 4);
+      const h = 7 + Math.floor(Math.random() * 4);
+      if (canBuildRoom(r, c, w, h)) {
+        buildRoom(r, c, w, h, true);
+        // Guardar el centro de la cabaña como zona de gólem
+        golemZones.push({
+          x: (c + Math.floor(w / 2)) * TILE_SIZE,
+          y: (r + Math.floor(h / 2)) * TILE_SIZE
+        });
       }
     }
   }
@@ -701,6 +630,39 @@ function generateIsland() {
           for (let ry = r + h2 - 1; ry <= r3 + 1; ry++) {
             if (ry >= 0 && ry < ROWS && corridorC >= 0 && corridorC < COLS) {
               worldMap[ry][corridorC] = 6;
+            }
+          }
+        }
+      }
+    }
+  }
+  // --- 3.5 Generar caminos de polvo (dust.png) conectando las cabañas ---
+  if (golemZones.length > 0) {
+    // Clonar y ordenar las zonas (cabañas) de izquierda a derecha
+    const sortedZones = [...golemZones].sort((a, b) => a.x - b.x);
+    for (let i = 0; i < sortedZones.length - 1; i++) {
+      let currC = Math.floor(sortedZones[i].x / TILE_SIZE);
+      let currR = Math.floor(sortedZones[i].y / TILE_SIZE);
+      const endC = Math.floor(sortedZones[i + 1].x / TILE_SIZE);
+      const endR = Math.floor(sortedZones[i + 1].y / TILE_SIZE);
+
+      // Dibujar camino paso a paso (taxicab) hacia el siguiente punto
+      while (currC !== endC || currR !== endR) {
+        if (Math.random() < 0.5 && currC !== endC) {
+          currC += (endC > currC ? 1 : -1);
+        } else if (currR !== endR) {
+          currR += (endR > currR ? 1 : -1);
+        } else if (currC !== endC) {
+          currC += (endC > currC ? 1 : -1);
+        }
+
+        if (currR >= 0 && currR < ROWS && currC >= 0 && currC < COLS) {
+          // Solo pintamos polvo (7) sobre pasto (1) o arena (2) para no pisar cabañas, agua o puentes
+          if (worldMap[currR][currC] === 1 || worldMap[currR][currC] === 2) {
+            worldMap[currR][currC] = 7;
+            // Hacer el camino 2x2 en algunos puntos para que sea más orgánico y notorio
+            if (currR + 1 < ROWS && (worldMap[currR+1][currC] === 1 || worldMap[currR+1][currC] === 2)) {
+              worldMap[currR+1][currC] = 7;
             }
           }
         }
