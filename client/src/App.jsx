@@ -292,6 +292,22 @@ export default function App() {
           }
         }
       }
+      
+      // Cofres (hitbox idéntica a server.js inPushRange)
+      if (clientStaticEntities.chests) {
+        for (const id in clientStaticEntities.chests) {
+          const chest = clientStaticEntities.chests[id];
+          const CHEST_HB_HW = 10;
+          const CHEST_HB_HH = 6;
+          const ty = chest.y + 6; // base del cofre
+          
+          if (Math.abs(playerCX - chest.x) < CHEST_HB_HW + hw + MARGIN &&
+              Math.abs(playerCY - ty) < CHEST_HB_HH + hh + MARGIN) {
+            if (outHit) outHit.id = id;
+            return false;
+          }
+        }
+      }
       return true;
     }
 
@@ -1326,11 +1342,11 @@ export default function App() {
             ctx.font = '24px Arial';
             ctx.fillText('🧰', chest.x + offsetX, chest.y + 8 + offsetY);
           }
-          // Hitbox (Cuadrado Rojo)
+          // Hitbox (Cuadrado Rojo - 20x12)
           ctx.beginPath();
           ctx.strokeStyle = 'red';
           ctx.lineWidth = 1;
-          ctx.rect(chest.x + offsetX - 12, chest.y + offsetY - 12, 24, 24);
+          ctx.rect(chest.x + offsetX - 10, chest.y + offsetY, 20, 12);
           ctx.stroke();
 
         } else if (entity.type === 'tree') {
