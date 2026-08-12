@@ -2417,22 +2417,30 @@ setInterval(() => {
     const spd = baseSpd * slowMult;
     const moving = player.inputs.x !== 0 || player.inputs.y !== 0;
 
-    // Movimiento X con detección de choque con pared
+    // Función auxiliar: devuelve true si la posición solapa con algún cofre
+    function collidesWithChest(px, py) {
+      const pcx = px + PLAYER_SIZE / 2;
+      const pcy = py + PLAYER_SIZE / 2;
+      for (const cid in state.chests) {
+        const ch = state.chests[cid];
+        if (Math.abs(pcx - ch.x) < 12 + PLAYER_SIZE/2 &&
+            Math.abs(pcy - ch.y) < 12 + PLAYER_SIZE/2) {
+          return true;
+        }
+      }
+      return false;
+    }
+
+    // Movimiento X con detección de choque con pared y cofres
     let nextX = player.x + player.inputs.x * spd;
-    if (isWalkable(nextX, player.y, PLAYER_SIZE)) {
+    if (isWalkable(nextX, player.y, PLAYER_SIZE) && !collidesWithChest(nextX, player.y)) {
       player.x = nextX;
-    } else if (moving && player.inputs.x !== 0) {
-      // Chocó con pared lateral
-      
     }
     
-    // Movimiento Y con detección de choque con pared
+    // Movimiento Y con detección de choque con pared y cofres
     let nextY = player.y + player.inputs.y * spd;
-    if (isWalkable(player.x, nextY, PLAYER_SIZE)) {
+    if (isWalkable(player.x, nextY, PLAYER_SIZE) && !collidesWithChest(player.x, nextY)) {
       player.y = nextY;
-    } else if (moving && player.inputs.y !== 0) {
-      // Chocó con pared vertical
-      
     }
 
     player.x = Math.max(0, Math.min(WORLD_WIDTH - PLAYER_SIZE, player.x));
@@ -2460,10 +2468,9 @@ setInterval(() => {
       player.hp = Math.min(player.statsTotal.maxHp, player.hp + regenRate * (50 / 1000));
     }
 
-    // --- Colisión con Cofres ---
+    // --- Colisión con Cofres: solo hit registration (el pushback está integrado al movimiento) ---
     for (const cid in state.chests) {
       const chest = state.chests[cid];
-      // Hitbox cuadrado 24x24, centrado exactamente en chest.x, chest.y (igual al sprite)
       const CHEST_HB_HW = 12;
       const CHEST_HB_HH = 12;
       const hbCX = chest.x;
@@ -2472,25 +2479,10 @@ setInterval(() => {
       const dx = (player.x + PLAYER_SIZE/2) - hbCX;
       const dy = (player.y + PLAYER_SIZE/2) - hbCY;
       
+      // Zona de interacción ligeramente mayor que el pushback
       const HIT_MARGIN = 6;
       const inHitRange = Math.abs(dx) < CHEST_HB_HW + PLAYER_SIZE/2 + HIT_MARGIN &&
                          Math.abs(dy) < CHEST_HB_HH + PLAYER_SIZE/2 + HIT_MARGIN;
-      const inPushRange = Math.abs(dx) < CHEST_HB_HW + PLAYER_SIZE/2 &&
-                          Math.abs(dy) < CHEST_HB_HH + PLAYER_SIZE/2;
-      
-      if (inPushRange) {
-        // Choca físicamente con cofre
-        const penX = (CHEST_HB_HW + PLAYER_SIZE/2) - Math.abs(dx);
-        const penY = (CHEST_HB_HH + PLAYER_SIZE/2) - Math.abs(dy);
-        
-        if (penX < penY) {
-          const pushX = player.x + (dx > 0 ? penX : -penX);
-          if (isWalkable(pushX, player.y, PLAYER_SIZE)) player.x = pushX;
-        } else {
-          const pushY = player.y + (dy > 0 ? penY : -penY);
-          if (isWalkable(player.x, pushY, PLAYER_SIZE)) player.y = pushY;
-        }
-      }
       
       if (inHitRange) {
         const tickNow = Date.now();
