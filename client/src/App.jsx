@@ -423,6 +423,7 @@ export default function App() {
       loadedChunkKeys.clear();
       lastPlayerChunk = { cx: -1, cy: -1 };
     };
+    if (!dustImg.complete) dustImg.onload = onTerrainLoad;
 
     const resourceImgs = {
       pisogold:   getAsset('pisogold'),
@@ -563,7 +564,7 @@ export default function App() {
               else { chunkCtx.fillStyle = '#78716c'; chunkCtx.fillRect(tx, ty, TILE_SIZE, TILE_SIZE); }
               break;
             case 7: // Camino polvo (dust)
-              if (dustImgReady) { chunkCtx.drawImage(dustImg, tx, ty, TILE_SIZE, TILE_SIZE); }
+              if (dustImgReady && dustImg.complete && dustImg.naturalWidth > 0) { chunkCtx.drawImage(dustImg, tx, ty, TILE_SIZE, TILE_SIZE); }
               else { chunkCtx.fillStyle = '#d4b483'; chunkCtx.fillRect(tx, ty, TILE_SIZE, TILE_SIZE); }
               break;
           }
