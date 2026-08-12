@@ -42,8 +42,8 @@ app.use('/api', (req, res, next) => {
 });
 
 // --- GAME CONSTANTS ---
-const WORLD_WIDTH = 16666;
-const WORLD_HEIGHT = 16666;
+const WORLD_WIDTH = 8333;
+const WORLD_HEIGHT = 8333;
 const TILE_SIZE = 40;
 const COLS = Math.floor(WORLD_WIDTH / TILE_SIZE);
 const ROWS = Math.floor(WORLD_HEIGHT / TILE_SIZE);
