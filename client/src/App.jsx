@@ -609,9 +609,15 @@ export default function App() {
       
       const packetKb = (JSON.stringify(world).length / 1024).toFixed(2);
       const sTick = world.debug?.tickMs?.toFixed(2) || '0.00';
+      const totalMobs = world.debug?.totalMobs ?? '?';
+      const visibleMobs = world.debug?.visibleMobs ?? '?';
       const debugHud = document.getElementById('debug-hud-stats');
       if (debugHud) {
-        debugHud.innerText = `World Packet: ${packetKb} KB\nServer Tick: ${sTick} ms`;
+        debugHud.innerText = `World Packet: ${packetKb} KB | Server Tick: ${sTick} ms`;
+      }
+      const mobHud = document.getElementById('debug-hud-mobs');
+      if (mobHud) {
+        mobHud.innerText = `👾 Mobs: ${visibleMobs} visibles / ${totalMobs} total`;
       }
 
       serverWorld.players = world.players;
@@ -2428,6 +2434,7 @@ export default function App() {
             <div style={{ color: getPingColor() }}>RTT: {ping} ms</div>
             <div id="debug-hud-frame" style={{ color: '#facc15' }}>Frame Delta: 0.0 ms</div>
             <div id="debug-hud-stats">Pkt: 0.00 KB | Tick: 0.00 ms</div>
+            <div id="debug-hud-mobs" style={{ color: '#f97316', fontWeight: 'bold' }}>👾 Mobs: 0 visibles / 0 total</div>
             <div id="debug-hud-objects" style={{ color: '#60a5fa' }}>Render: 0ms | Obj: P0 M0 D0 C0</div>
           </div>
           <div style={{ display: 'flex', flexDirection: 'column' }}>

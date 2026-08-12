@@ -3511,7 +3511,11 @@ setInterval(() => {
       droppedItems: localDrops,
       puddles: localPuddles,
       chat: state.chat,
-      debug: { tickMs: lastServerTickMs }
+      debug: {
+        tickMs: lastServerTickMs,
+        totalMobs: state.mobs.filter(m => m.alive).length,
+        visibleMobs: localMobs.length
+      }
     };
 
     const payload = JSON.stringify(localState);
