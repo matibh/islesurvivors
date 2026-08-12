@@ -293,6 +293,7 @@ const SLIME_CHASE_RANGE = 120;
 const SLIME_LOSE_RANGE = 150;
 const SLIME_RESPAWN_TIME = 10000;
 const SLIME_COUNT = 5;
+const MAX_MOBS = 300; // Cap global de mobs activos (vivos o muertos en array)
 const MOB_FRAME_TICKS = 3; // ticks por frame de animación
 let mobFrameTick = 0;
 let nextMobId = 1;
@@ -1081,27 +1082,32 @@ function dropPuddle(mob) {
   };
 }
 
-// Spawn initial slimes (escalado al tamaño de mapa y reducido a la mitad)
-const initialSlimeCount = Math.floor(SLIME_COUNT * (WORLD_WIDTH / 1000) * 5); // ~400 slimes base
+// Spawn initial mobs (respetando MAX_MOBS global)
+// Distribucion: ~40% slimes, ~25% ghosts, ~25% skeletons, ~10% golems
+const initialSlimeCount = Math.min(Math.floor(MAX_MOBS * 0.40), Math.floor(SLIME_COUNT * (WORLD_WIDTH / 1000) * 5));
 for (let i = 0; i < initialSlimeCount; i++) {
+  if (state.mobs.length >= MAX_MOBS) break;
   state.mobs.push(spawnSlime('slime_' + (i + 1)));
   nextMobId = initialSlimeCount + 1;
 }
 
 // Spawn initial ghosts
-const initialGhostCount = Math.floor((WORLD_WIDTH / 1000) * 15); // ~250 ghosts
+const initialGhostCount = Math.min(Math.floor(MAX_MOBS * 0.25), Math.floor((WORLD_WIDTH / 1000) * 15));
 for (let i = 0; i < initialGhostCount; i++) {
+  if (state.mobs.length >= MAX_MOBS) break;
   state.mobs.push(spawnGhost());
 }
 
 // Spawn initial skeletons
-const initialSkeletonCount = Math.floor((WORLD_WIDTH / 1000) * 15); // ~250 skeletons
+const initialSkeletonCount = Math.min(Math.floor(MAX_MOBS * 0.25), Math.floor((WORLD_WIDTH / 1000) * 15));
 for (let i = 0; i < initialSkeletonCount; i++) {
+  if (state.mobs.length >= MAX_MOBS) break;
   state.mobs.push(spawnSkeleton());
 }
 
-// Spawn initial golems: 1 per building zone
+// Spawn initial golems: 1 per building zone, capped
 for (let i = 0; i < golemZones.length; i++) {
+  if (state.mobs.length >= MAX_MOBS) break;
   const zone = golemZones[i];
   const g = spawnGolem();
   g.x = zone.x;
@@ -1110,6 +1116,9 @@ for (let i = 0; i < golemZones.length; i++) {
   g.homeZone = { x: zone.x, y: zone.y };
   state.mobs.push(g);
 }
+
+console.log(`[MOBS] Spawneados: ${state.mobs.length} mobs iniciales (cap: ${MAX_MOBS})`);
+console.log(`  Slimes: ${initialSlimeCount} | Ghosts: ${initialGhostCount} | Skeletons: ${initialSkeletonCount} | Golems: ${golemZones.length}`);
 
 // --- SHOP ITEMS ---
 const SHOP_ITEMS = [
@@ -3172,47 +3181,52 @@ setInterval(() => {
           const mobType = mob.type;
           if (mobRespawnTimers[mobId]) clearTimeout(mobRespawnTimers[mobId]);
           
-          if (mobType !== 'slime') {
-            mobRespawnTimers[mobId] = setTimeout(() => {
-              const idx = state.mobs.findIndex(m => m.id === mobId);
-              if (idx !== -1) {
-                if (mobType === 'ghost') {
-                  state.mobs[idx] = spawnGhost(mobId);
-                } else if (mobType === 'skeleton') {
-                  state.mobs[idx] = spawnSkeleton(mobId);
-                } else if (mobType === 'golem') {
-                  const newGolem = spawnGolem(mobId);
-                  // Respawn at home zone if it had one
-                  if (mob.homeZone) {
-                    let spawnX = null;
-                    let spawnY = null;
-                    for (let tries = 0; tries < 100; tries++) {
-                      const angle = Math.random() * Math.PI * 2;
-                      const dist = Math.random() * 80;
-                      const tx = mob.homeZone.x + Math.cos(angle) * dist;
-                      const ty = mob.homeZone.y + Math.sin(angle) * dist;
-                      if (isMobClear(tx, ty)) {
-                        spawnX = tx;
-                        spawnY = ty;
-                        break;
-                      }
+          // Respawn para todos los tipos (incluyendo slimes)
+          mobRespawnTimers[mobId] = setTimeout(() => {
+            // Cap global: no respawnear si ya hay demasiados mobs vivos
+            const aliveMobs = state.mobs.filter(m => m.alive).length;
+            if (aliveMobs >= MAX_MOBS) return;
+
+            const idx = state.mobs.findIndex(m => m.id === mobId);
+            if (idx !== -1) {
+              if (mobType === 'slime') {
+                state.mobs[idx] = spawnSlime(mobId);
+              } else if (mobType === 'ghost') {
+                state.mobs[idx] = spawnGhost(mobId);
+              } else if (mobType === 'skeleton') {
+                state.mobs[idx] = spawnSkeleton(mobId);
+              } else if (mobType === 'golem') {
+                const newGolem = spawnGolem(mobId);
+                // Respawn at home zone if it had one
+                if (mob.homeZone) {
+                  let spawnX = null;
+                  let spawnY = null;
+                  for (let tries = 0; tries < 100; tries++) {
+                    const angle = Math.random() * Math.PI * 2;
+                    const dist = Math.random() * 80;
+                    const tx = mob.homeZone.x + Math.cos(angle) * dist;
+                    const ty = mob.homeZone.y + Math.sin(angle) * dist;
+                    if (isMobClear(tx, ty)) {
+                      spawnX = tx;
+                      spawnY = ty;
+                      break;
                     }
-                    
-                    if (spawnX === null) {
-                      const fallbackSpawn = getValidSpawnPoint();
-                      spawnX = fallbackSpawn.x;
-                      spawnY = fallbackSpawn.y;
-                    }
-                    
-                    newGolem.x = spawnX;
-                    newGolem.y = spawnY;
-                    newGolem.homeZone = mob.homeZone;
                   }
-                  state.mobs[idx] = newGolem;
+                  
+                  if (spawnX === null) {
+                    const fallbackSpawn = getValidSpawnPoint();
+                    spawnX = fallbackSpawn.x;
+                    spawnY = fallbackSpawn.y;
+                  }
+                  
+                  newGolem.x = spawnX;
+                  newGolem.y = spawnY;
+                  newGolem.homeZone = mob.homeZone;
                 }
+                state.mobs[idx] = newGolem;
               }
-            }, mobType === 'golem' ? SLIME_RESPAWN_TIME * 3 : SLIME_RESPAWN_TIME);
-          }
+            }
+          }, mobType === 'golem' ? SLIME_RESPAWN_TIME * 3 : SLIME_RESPAWN_TIME);
         }
 
         break; // Un slime solo choca con un jugador por tick
