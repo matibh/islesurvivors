@@ -852,6 +852,7 @@ export default function App() {
       // Archer Target Lock: only on pointerdown (tap/click), not drag
       if (e.type === 'pointerdown' && myId && serverWorld.players[myId]) {
         const myPlayer = serverWorld.players[myId];
+        window.debugClickPos = { x: worldX, y: worldY }; // Add visual debug point
         const isArcher = myPlayer.charClass === 'Arquero';
         const mobs = serverWorld.mobs || [];
         console.log('[Archer] pointerdown charClass=', myPlayer.charClass, 'mobs=', mobs.length, 'worldXY=', worldX.toFixed(0), worldY.toFixed(0));
@@ -1792,7 +1793,46 @@ export default function App() {
         }
       }
 
+      // --- DEBUG ARCHER TARGET LOCK ---
+      if (window.debugClickPos) {
+        ctx.save();
+        ctx.strokeStyle = 'cyan';
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.moveTo(window.debugClickPos.x - 10, window.debugClickPos.y);
+        ctx.lineTo(window.debugClickPos.x + 10, window.debugClickPos.y);
+        ctx.moveTo(window.debugClickPos.x, window.debugClickPos.y - 10);
+        ctx.lineTo(window.debugClickPos.x, window.debugClickPos.y + 10);
+        ctx.stroke();
+        ctx.restore();
+      }
+      
+      // Draw mob hitboxes
+      if (myId && serverWorld.players[myId] && serverWorld.players[myId].charClass === 'Arquero') {
+        ctx.save();
+        ctx.strokeStyle = 'rgba(255,0,0,0.3)';
+        ctx.lineWidth = 1;
+        for (const mob of (serverWorld.mobs || [])) {
+          if (!mob.alive) continue;
+          ctx.beginPath();
+          ctx.arc(mob.x + 11, mob.y + 7, 50, 0, Math.PI * 2);
+          ctx.stroke();
+        }
+        ctx.restore();
+      }
+
       ctx.restore(); // Restaurar translate de cámara
+
+      // Draw debug HUD
+      ctx.save();
+      ctx.fillStyle = 'yellow';
+      ctx.font = '16px Arial';
+      ctx.textAlign = 'left';
+      ctx.fillText(`Target: ${localTargetId || 'None'} | Class: ${myId ? serverWorld.players[myId]?.charClass : '?'} | Mobs: ${(serverWorld.mobs || []).length}`, 20, 60);
+      if (window.debugClickPos) {
+        ctx.fillText(`Last Click: ${Math.floor(window.debugClickPos.x)}, ${Math.floor(window.debugClickPos.y)}`, 20, 80);
+      }
+      ctx.restore();
 
       // ─────────── MAPA (ZOOM Y COMPLETO) ───────────
       if (minimapDataRef.current && minimapCanvasRef.current) {
