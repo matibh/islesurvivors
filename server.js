@@ -1081,21 +1081,21 @@ function dropPuddle(mob) {
   };
 }
 
-// Spawn initial slimes (escalado al tamaño masivo de 33333x33333)
-const initialSlimeCount = SLIME_COUNT * 33 * 10; // ~1650 slimes base
+// Spawn initial slimes (escalado al tamaño de mapa y reducido a la mitad)
+const initialSlimeCount = Math.floor(SLIME_COUNT * (WORLD_WIDTH / 1000) * 5); // ~400 slimes base
 for (let i = 0; i < initialSlimeCount; i++) {
   state.mobs.push(spawnSlime('slime_' + (i + 1)));
   nextMobId = initialSlimeCount + 1;
 }
 
-// Spawn initial ghosts (escalado)
-const initialGhostCount = 33 * 30; // 990 ghosts
+// Spawn initial ghosts
+const initialGhostCount = Math.floor((WORLD_WIDTH / 1000) * 15); // ~250 ghosts
 for (let i = 0; i < initialGhostCount; i++) {
   state.mobs.push(spawnGhost());
 }
 
-// Spawn initial skeletons (escalado)
-const initialSkeletonCount = 33 * 30; // 990 skeletons
+// Spawn initial skeletons
+const initialSkeletonCount = Math.floor((WORLD_WIDTH / 1000) * 15); // ~250 skeletons
 for (let i = 0; i < initialSkeletonCount; i++) {
   state.mobs.push(spawnSkeleton());
 }
