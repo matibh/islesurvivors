@@ -932,6 +932,7 @@ function generateIsland() {
   }
   for (const cid in state.chests) {
     const ch = state.chests[cid];
+    staticGrid.insert(ch, ch.x, ch.y);
     registerEntityInChunk(cid, ch.x, ch.y, 'chests');
   }
 
@@ -970,9 +971,11 @@ function isNotBlockedByObjects(cx, cy) {
   // O(1) Búsqueda en el Spatial Hash Grid
   const nearby = staticGrid.queryRadius(cx, cy, 30);
   for (const ent of nearby) {
-    if (ent.id.startsWith('tree_') || ent.id.startsWith('obs_')) {
-      const hbCY = ent.y + 22;
-      if (Math.abs(cx - ent.x) < TREE_HB_HW + 10 && Math.abs(cy - hbCY) < TREE_HB_HH + 10) return false;
+    if (ent.id.startsWith('tree_') || ent.id.startsWith('obs_') || ent.id.startsWith('chest_')) {
+      const hbCY = ent.id.startsWith('chest_') ? ent.y + 6 : ent.y + 22;
+      const hbHW = ent.id.startsWith('chest_') ? 10 : TREE_HB_HW;
+      const hbHH = ent.id.startsWith('chest_') ? 6 : TREE_HB_HH;
+      if (Math.abs(cx - ent.x) < hbHW + 10 && Math.abs(cy - hbCY) < hbHH + 10) return false;
     }
   }
 
@@ -991,9 +994,11 @@ function isMobClear(x, y) {
   
   const nearby = staticGrid.queryRadius(cx, cy, 30);
   for (const ent of nearby) {
-    if (ent.id.startsWith('tree_') || ent.id.startsWith('obs_')) {
-      const hbCY = ent.y + 22;
-      if (Math.abs(cx - ent.x) < 18 && Math.abs(cy - hbCY) < 16) return false;
+    if (ent.id.startsWith('tree_') || ent.id.startsWith('obs_') || ent.id.startsWith('chest_')) {
+      const hbCY = ent.id.startsWith('chest_') ? ent.y + 6 : ent.y + 22;
+      const hbHW = ent.id.startsWith('chest_') ? 10 : 18;
+      const hbHH = ent.id.startsWith('chest_') ? 6 : 16;
+      if (Math.abs(cx - ent.x) < hbHW && Math.abs(cy - hbCY) < hbHH) return false;
     }
   }
 
@@ -2458,15 +2463,19 @@ setInterval(() => {
     // --- Colisión con Cofres (Square Hitbox) ---
     for (const cid in state.chests) {
       const chest = state.chests[cid];
-      // Hitbox de 24x24 (square)
-      const size = 12;
-      const dx = (player.x + PLAYER_SIZE/2) - chest.x;
-      const dy = (player.y + PLAYER_SIZE/2) - chest.y;
+      // Hitbox 2.5D: base del cofre (20x12) para permitir pararse detrás
+      const CHEST_HB_HW = 10;
+      const CHEST_HB_HH = 6;
+      const hbCX = chest.x;
+      const hbCY = chest.y + 6; // base del cofre
       
-      if (Math.abs(dx) < size + PLAYER_SIZE/2 && Math.abs(dy) < size + PLAYER_SIZE/2) {
+      const dx = (player.x + PLAYER_SIZE/2) - hbCX;
+      const dy = (player.y + PLAYER_SIZE/2) - hbCY;
+      
+      if (Math.abs(dx) < CHEST_HB_HW + PLAYER_SIZE/2 && Math.abs(dy) < CHEST_HB_HH + PLAYER_SIZE/2) {
         // Choca con cofre
-        const penX = (size + PLAYER_SIZE/2) - Math.abs(dx);
-        const penY = (size + PLAYER_SIZE/2) - Math.abs(dy);
+        const penX = (CHEST_HB_HW + PLAYER_SIZE/2) - Math.abs(dx);
+        const penY = (CHEST_HB_HH + PLAYER_SIZE/2) - Math.abs(dy);
         
         if (penX < penY) {
           const pushX = player.x + (dx > 0 ? penX : -penX);
@@ -2476,17 +2485,18 @@ setInterval(() => {
           if (isWalkable(player.x, pushY, PLAYER_SIZE)) player.y = pushY;
         }
         
-        const now = Date.now();
+        const tickNow = Date.now();
         if (!chest.lastHitBy) chest.lastHitBy = {};
         
         // Añadir cooldown para que tome 3 golpes reales
-        if (!chest.lastHitBy[player.id] || now - chest.lastHitBy[player.id] > 500) {
-          chest.lastHitBy[player.id] = now;
+        if (!chest.lastHitBy[player.id] || tickNow - chest.lastHitBy[player.id] > 500) {
+          chest.lastHitBy[player.id] = tickNow;
           chest.hp -= 1;
         }
         
         if (chest.hp <= 0) {
           io.emit('staticUpdate', { type: 'delete', category: 'chests', id: cid });
+          staticGrid.remove(chest, chest.x, chest.y);
           delete state.chests[cid];
           
           const dropCount = 1 + Math.floor(Math.random() * 3);
