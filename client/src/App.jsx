@@ -1033,6 +1033,29 @@ export default function App() {
             localPrediction.y = nextY;
           }
 
+          // AABB separation con cofres (igual que el servidor post-movimiento)
+          if (clientStaticEntities.chests) {
+            for (const cid in clientStaticEntities.chests) {
+              const chest = clientStaticEntities.chests[cid];
+              const CHEST_HW = 12;
+              const CHEST_HH = 12;
+              const PLAYER_HALF = 7;
+              const pcx = localPrediction.x + PLAYER_HALF;
+              const pcy = localPrediction.y + PLAYER_HALF;
+              const cdx = pcx - chest.x;
+              const cdy = pcy - chest.y;
+              const overlapX = (CHEST_HW + PLAYER_HALF) - Math.abs(cdx);
+              const overlapY = (CHEST_HH + PLAYER_HALF) - Math.abs(cdy);
+              if (overlapX > 0 && overlapY > 0) {
+                if (overlapX < overlapY) {
+                  localPrediction.x += (cdx > 0 ? overlapX : -overlapX);
+                } else {
+                  localPrediction.y += (cdy > 0 ? overlapY : -overlapY);
+                }
+              }
+            }
+          }
+
           // Detección de proximidad real (mismo modelo que servidor) para feedback visual
           // Se dispara en cualquier ángulo de contacto, no solo cuando bloquea eje
           if (inputs.x !== 0 || inputs.y !== 0) {
