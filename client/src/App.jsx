@@ -722,7 +722,7 @@ export default function App() {
     };
       const onKeyDown = (e) => {
         const isInputFocused = document.activeElement && document.activeElement.tagName === 'INPUT';
-        if (e.key === 'Escape') { setShowHelp(false); setShowInventory(false); setShowShop(false); document.activeElement?.blur(); return; }
+        if (e.key === 'Escape') { setShowHelp(false); setShowInventory(false); setShowShop(false); setShowFullMap(false); document.activeElement?.blur(); return; }
         if (!isInputFocused && (e.key.toLowerCase() === 'e' || e.key.toLowerCase() === 'i')) {
           setShowInventory(prev => !prev);
           setShowShop(false);
@@ -2499,7 +2499,7 @@ export default function App() {
         {/* Modal Mapa Completo */}
         {showFullMap && (
           <div className="modal-overlay" onClick={() => setShowFullMap(false)}>
-            <div className="modal-box" style={{ width: '90vw', height: '90vh', maxWidth: '800px', display: 'flex', flexDirection: 'column' }} onClick={e => e.stopPropagation()}>
+            <div className="modal-box" style={{ width: '95vw', height: '95vh', maxWidth: '1200px', display: 'flex', flexDirection: 'column' }} onClick={e => e.stopPropagation()}>
               <div className="modal-header">
                 <h2>🗺️ Atlas de la Isla</h2>
                 <button className="modal-close" onClick={() => setShowFullMap(false)}>✖</button>
