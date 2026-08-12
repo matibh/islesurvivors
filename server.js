@@ -2380,10 +2380,12 @@ setInterval(() => {
         
         const now = Date.now();
         if (!chest.lastHitBy) chest.lastHitBy = {};
-        chest.lastHitBy[player.id] = now;
         
-        // Sin cooldown para abrir rápido
-        chest.hp -= 1;
+        // Añadir cooldown para que tome 3 golpes reales
+        if (!chest.lastHitBy[player.id] || now - chest.lastHitBy[player.id] > 500) {
+          chest.lastHitBy[player.id] = now;
+          chest.hp -= 1;
+        }
         
         if (chest.hp <= 0) {
           io.emit('staticUpdate', { type: 'delete', category: 'chests', id: cid });
@@ -2518,7 +2520,7 @@ setInterval(() => {
         const now = Date.now();
         if (!tree.lastHitBy[player.id] || now - tree.lastHitBy[player.id] > 500) {
           tree.lastHitBy[player.id] = now;
-          tree.hp = (tree.hp || 5) - 1;
+          tree.hp = (tree.hp || 3) - 1; // Árboles rompen en 3 golpes (antes 5)
           if (tree.hp <= 0) {
             const dropCount = 1 + Math.floor(Math.random() * 3);
             for (let i = 0; i < dropCount; i++) {
@@ -2596,7 +2598,7 @@ setInterval(() => {
           obs.lastHitBy[player.id] = now;
           
           if (obs.variant && obs.variant.startsWith('veta')) {
-            obs.hp = (obs.hp || 3) - 1;
+            obs.hp = (obs.hp || 2) - 1; // Vetas rompen en 2 golpes (antes 3)
             if (obs.hp <= 0) {
               const dropCount = 1 + Math.floor(Math.random() * 3);
               const isIron = obs.variant === 'vetahierro';
