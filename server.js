@@ -531,11 +531,13 @@ function generateIsland() {
 
   // Helper: crear habitación con paredes y puertas
   function buildRoom(r, c, w, h, addChest) {
+    const roomInnerTiles = [];
     // Primero poner piso interior
     for (let y = 1; y < h-1; y++) {
       for (let x = 1; x < w-1; x++) {
         if (r+y < ROWS && c+x < COLS) {
           worldMap[r+y][c+x] = 6;
+          roomInnerTiles.push({ r: r+y, c: c+x });
         }
       }
     }
@@ -562,6 +564,47 @@ function generateIsland() {
         if (worldMap[ry][cx] === 1 && Math.random() < 0.4) {
           worldMap[ry][cx] = 6;
         }
+      }
+    }
+
+    // --- Colocar cofres y escombros de piedra DENTRO de la cabaña ---
+    // Mezclar tiles interiores
+    for (let i = roomInnerTiles.length - 1; i > 0; i--) {
+      const j = Math.floor(Math.random() * (i + 1));
+      [roomInnerTiles[i], roomInnerTiles[j]] = [roomInnerTiles[j], roomInnerTiles[i]];
+    }
+
+    let chestCount = 0;
+    let obsCount = 0;
+    const maxRoomChests = addChest ? Math.floor(3 + Math.random() * 2) : 0; // 3 a 4 cofres si addChest es true
+    const maxRoomObs = Math.floor(2 + Math.random() * 3); // 2 a 4 obstáculos (piedras/columnas)
+    const stoneObstacles = ['wall1', 'wall1', 'wall2', 'wall3', 'column1', 'column2'];
+
+    for (const tile of roomInnerTiles) {
+      if (chestCount < maxRoomChests) {
+        const chestId = 'chest_' + nextChestId++;
+        state.chests[chestId] = {
+          id: chestId,
+          x: tile.c * TILE_SIZE + TILE_SIZE / 2,
+          y: tile.r * TILE_SIZE + TILE_SIZE / 2,
+          hp: 3,
+          lastHitBy: {}
+        };
+        chestCount++;
+      } else if (obsCount < maxRoomObs) {
+        const variant = stoneObstacles[Math.floor(Math.random() * stoneObstacles.length)];
+        const oid = 'obs_' + nextObstacleId++;
+        state.obstacles[oid] = {
+          id: oid,
+          x: tile.c * TILE_SIZE + TILE_SIZE / 2,
+          y: tile.r * TILE_SIZE + TILE_SIZE / 2,
+          variant,
+          isCactus: false,
+          lastHitBy: {}
+        };
+        obsCount++;
+      } else {
+        break; // Ya colocamos todos los cofres y obstáculos
       }
     }
 
@@ -739,37 +782,7 @@ function generateIsland() {
   }
 
 
-  // --- 4. Generar Cofres al Final ---
-  // Para evitar que las ruinas superpuestas sobreescriban cofres con paredes,
-  // generamos los cofres AHORA que el mapa está 100% terminado.
-  let allFloorTiles = [];
-  for (let r = 0; r < ROWS; r++) {
-    for (let c = 0; c < COLS; c++) {
-      if (worldMap[r][c] === 6) {
-        allFloorTiles.push({ r, c });
-      }
-    }
-  }
-  
-  // Mezclar array para randomizar (Fisher-Yates)
-  for (let i = allFloorTiles.length - 1; i > 0; i--) {
-    const j = Math.floor(Math.random() * (i + 1));
-    [allFloorTiles[i], allFloorTiles[j]] = [allFloorTiles[j], allFloorTiles[i]];
-  }
 
-  // Poner cofres en la cabaña: max 4 por edificio (no escalar con el mapa)
-  const chestCount = Math.min(4, allFloorTiles.length);
-  for (let i = 0; i < chestCount; i++) {
-    const tile = allFloorTiles[i];
-    const chestId = 'chest_' + nextChestId++;
-    state.chests[chestId] = {
-      id: chestId,
-      x: tile.c * TILE_SIZE + TILE_SIZE / 2,
-      y: tile.r * TILE_SIZE + TILE_SIZE / 2,
-      hp: 3,
-      lastHitBy: {}
-    };
-  }
 
   // --- 5. Generar Árboles en Tiles de Pasto ---
   // Escalamos al área del mapa: el mapa 8000x8000 tiene 4x la superficie del 4000x4000
@@ -887,39 +900,7 @@ function generateIsland() {
     cactusPlaced++;
   }
 
-  // --- 7. Generar Obstáculos de Piedra (walls, columns) ---
-  // Poner más paredes que columnas para que las columnas sean raras
-  const stoneObstacles = [
-    'wall1', 'wall1', 'wall1', 
-    'wall2', 'wall2', 'wall2', 
-    'wall3', 'wall3', 'wall3', 
-    'column1', 'column2', 'column3'
-  ];
-  const maxStoneObs = Math.floor(60 * mapAreaFactor);
-  let stoneObsPlaced = 0;
-  // Cofres en el dungeon: máximo 3
-  const chestCountLocal = Math.min(3, allFloorTiles.length);
-  // Usamos los tiles de piso (6) que sobraron después de ubicar los cofres
-  for (let i = Math.min(chestCountLocal, allFloorTiles.length); i < allFloorTiles.length; i++) {
-    if (stoneObsPlaced >= maxStoneObs) break;
-    const tile = allFloorTiles[i];
-    const tx = tile.c * TILE_SIZE + TILE_SIZE / 2;
-    const ty = tile.r * TILE_SIZE + TILE_SIZE / 2;
-    
-    // Distancia menor para interiores (40px de separación) para que quepan en las salas
-    if (!isFarFromOthers(tx, ty, 40)) continue;
-    // Extra safety: make sure it's not too close to a chest
-    let chestTooClose = false;
-    for (const c of Object.values(state.chests)) {
-      if (Math.abs(c.x - tx) < 40 && Math.abs(c.y - ty) < 40) { chestTooClose = true; break; }
-    }
-    if (chestTooClose) continue;
 
-    const variant = stoneObstacles[Math.floor(Math.random() * stoneObstacles.length)];
-    const oid = 'obs_' + nextObstacleId++;
-    state.obstacles[oid] = { id: oid, x: tx, y: ty, variant, isCactus: false, lastHitBy: {} };
-    stoneObsPlaced++;
-  }
 
   // --- Populate Static Hash Grid AND Chunk Entity Index with all static entities ---
   for (const tid in state.trees) {
