@@ -79,22 +79,35 @@ let nextObstacleId = 1;
 const respawnTimers = {};
 const mobRespawnTimers = {};
 
-let globalMobLevel = 1;
+let minPlayerLevel = 1;
+let maxPlayerLevel = 1;
 
 setInterval(() => {
   const playerIds = Object.keys(state.players);
-  let totalLevel = 0;
-  for (const id of playerIds) {
-    totalLevel += state.players[id].level || 1;
+  if (playerIds.length === 0) {
+    minPlayerLevel = 1;
+    maxPlayerLevel = 1;
+    return;
   }
-  const avgLevel = playerIds.length > 0 ? totalLevel / playerIds.length : 1;
-  globalMobLevel = Math.max(1, Math.floor(avgLevel));
+  let minL = Infinity;
+  let maxL = -Infinity;
+  for (const id of playerIds) {
+    const l = state.players[id].level || 1;
+    if (l < minL) minL = l;
+    if (l > maxL) maxL = l;
+  }
+  minPlayerLevel = minL;
+  maxPlayerLevel = maxL;
 }, 10000);
 
 function applyMobScaling(mob) {
-  const level = globalMobLevel;
+  // Rango de nivel dinámico por mob en el momento que spawnea
+  const minL = minPlayerLevel;
+  const maxL = maxPlayerLevel + 5;
+  const level = Math.floor(Math.random() * (maxL - minL + 1)) + minL;
+
   mob.level = level;
-  // Élites solo aparecen a partir del nivel global 5 (mobs suficientemente duros)
+  // Élites solo aparecen si el mob alcanzó nivel 5 o más
   mob.isElite = level >= 5 && Math.random() < 0.15;
   
   if (level > 1) {
