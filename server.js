@@ -1059,21 +1059,37 @@ function getValidSpawnPoint(forPlayer = false) {
 }
 
 function getLocalSpawnPoint(baseX, baseY, radius) {
+  // Primer intento: dentro del radio solicitado
   for (let attempts = 0; attempts < MAX_RESPAWN_POSITION_ATTEMPTS; attempts++) {
     const angle = Math.random() * Math.PI * 2;
     const dist = Math.random() * radius;
     const tx = baseX + Math.cos(angle) * dist;
     const ty = baseY + Math.sin(angle) * dist;
     
-    // Evitar salir del mapa
     if (tx < 100 || tx > WORLD_WIDTH - 100 || ty < 100 || ty > WORLD_HEIGHT - 100) continue;
     
     if (isWalkable(tx, ty, 15) && isMobClear(tx, ty)) {
       return { x: tx, y: ty };
     }
   }
-  // Fallback seguro si falla
-  return { x: baseX, y: baseY };
+
+  // Segundo intento: ampliar el radio ligeramente
+  const extendedRadius = radius * 1.5;
+  for (let attempts = 0; attempts < MAX_RESPAWN_POSITION_ATTEMPTS; attempts++) {
+    const angle = Math.random() * Math.PI * 2;
+    const dist = Math.random() * extendedRadius;
+    const tx = baseX + Math.cos(angle) * dist;
+    const ty = baseY + Math.sin(angle) * dist;
+    
+    if (tx < 100 || tx > WORLD_WIDTH - 100 || ty < 100 || ty > WORLD_HEIGHT - 100) continue;
+    
+    if (isWalkable(tx, ty, 15) && isMobClear(tx, ty)) {
+      return { x: tx, y: ty };
+    }
+  }
+
+  // Fallback seguro: buscar un punto válido en cualquier lado en lugar de estancarse en deathX, deathY
+  return getValidSpawnPoint();
 }
 
 function spawnSlime(id, killerLevel = null, spawnX = null, spawnY = null) {
@@ -2332,7 +2348,7 @@ setInterval(() => {
     if (respawnsProcessed >= MAX_RESPAWNS_PER_TICK) break;
     const req = respawnQueue[i];
     if (tickNow >= req.respawnTime) {
-      respawnQueue.splice(i, 1);
+      respawnQueue.pop(); // Remove from end (O(1))
       
       const aliveMobs = state.mobs.filter(m => m.alive).length;
       if (aliveMobs < MAX_MOBS) {
@@ -2356,6 +2372,10 @@ setInterval(() => {
         }
       }
       respawnsProcessed++;
+    } else {
+      // Como está ordenado de mayor a menor (los vencidos al final),
+      // si el del final no está vencido, ninguno de los anteriores lo estará.
+      break;
     }
   }
 
@@ -3369,6 +3389,8 @@ setInterval(() => {
             homeZone: mob.homeZone, // para golems
             respawnTime: Date.now() + respawnDelay
           });
+          // Mantener la cola ordenada descendentemente por tiempo (los más próximos al final para sacarlos con pop)
+          respawnQueue.sort((a, b) => b.respawnTime - a.respawnTime);
         }
 
         break; // Un slime solo choca con un jugador por tick
