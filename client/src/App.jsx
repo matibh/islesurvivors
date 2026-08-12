@@ -293,13 +293,13 @@ export default function App() {
         }
       }
       
-      // Cofres (hitbox idéntica a server.js: cuadrado 24x24 centrado en chest.x, chest.y)
+      // Cofres (hitbox idéntica a server.js inPushRange)
       if (clientStaticEntities.chests) {
         for (const id in clientStaticEntities.chests) {
           const chest = clientStaticEntities.chests[id];
           const CHEST_HB_HW = 12;
-          const CHEST_HB_HH = 12;
-          const ty = chest.y; // centrado en chest.y, sin offset
+          const CHEST_HB_HH = 6;
+          const ty = chest.y + 6; // base del cofre
           
           if (Math.abs(playerCX - chest.x) < CHEST_HB_HW + hw + MARGIN &&
               Math.abs(playerCY - ty) < CHEST_HB_HH + hh + MARGIN) {
@@ -356,8 +356,8 @@ export default function App() {
         for (const id in clientStaticEntities.chests) {
           const chest = clientStaticEntities.chests[id];
           const dx = playerCX - chest.x;
-          const dy = playerCY - chest.y;
-          if (Math.abs(dx) < 12 + half + MINE_MARGIN && Math.abs(dy) < 12 + half + MINE_MARGIN) {
+          const dy = playerCY - (chest.y + 6);
+          if (Math.abs(dx) < 12 + half + MINE_MARGIN && Math.abs(dy) < 6 + half + MINE_MARGIN) {
             touching.push({ id, category: 'chests', variant: 'chest' });
           }
         }
@@ -1033,29 +1033,6 @@ export default function App() {
             localPrediction.y = nextY;
           }
 
-          // AABB separation con cofres (igual que el servidor post-movimiento)
-          if (clientStaticEntities.chests) {
-            for (const cid in clientStaticEntities.chests) {
-              const chest = clientStaticEntities.chests[cid];
-              const CHEST_HW = 12;
-              const CHEST_HH = 12;
-              const PLAYER_HALF = 7;
-              const pcx = localPrediction.x + PLAYER_HALF;
-              const pcy = localPrediction.y + PLAYER_HALF;
-              const cdx = pcx - chest.x;
-              const cdy = pcy - chest.y;
-              const overlapX = (CHEST_HW + PLAYER_HALF) - Math.abs(cdx);
-              const overlapY = (CHEST_HH + PLAYER_HALF) - Math.abs(cdy);
-              if (overlapX > 0 && overlapY > 0) {
-                if (overlapX < overlapY) {
-                  localPrediction.x += (cdx > 0 ? overlapX : -overlapX);
-                } else {
-                  localPrediction.y += (cdy > 0 ? overlapY : -overlapY);
-                }
-              }
-            }
-          }
-
           // Detección de proximidad real (mismo modelo que servidor) para feedback visual
           // Se dispara en cualquier ángulo de contacto, no solo cuando bloquea eje
           if (inputs.x !== 0 || inputs.y !== 0) {
@@ -1365,11 +1342,11 @@ export default function App() {
             ctx.font = '24px Arial';
             ctx.fillText('🧰', chest.x + offsetX, chest.y + 8 + offsetY);
           }
-          // Hitbox (cuadrado 24x24 centrado en chest.x, chest.y)
+          // Hitbox visual para debug (24x12 en la base)
           ctx.beginPath();
           ctx.strokeStyle = 'red';
           ctx.lineWidth = 1;
-          ctx.rect(chest.x + offsetX - 12, chest.y + offsetY - 12, 24, 24);
+          ctx.rect(chest.x + offsetX - 12, chest.y + 6 + offsetY - 6, 24, 12);
           ctx.stroke();
 
         } else if (entity.type === 'tree') {

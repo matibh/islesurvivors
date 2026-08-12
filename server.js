@@ -2454,34 +2454,40 @@ setInterval(() => {
       player.hp = Math.min(player.statsTotal.maxHp, player.hp + regenRate * (50 / 1000));
     }
 
-    // --- Colisión con Cofres: AABB separation (igual que árboles/obstáculos) ---
+    // --- Colisión con Cofres (mismo patrón 2.5D que los árboles) ---
     for (const cid in state.chests) {
       const chest = state.chests[cid];
-      // Hitbox cofre: 24x24 centrado en chest.x, chest.y
-      const CHEST_HW = 12; // half-width
-      const CHEST_HH = 12; // half-height
+      // Hitbox 2.5D: solo la mitad inferior del sprite del cofre para permitir profundidad
+      const CHEST_HB_HW = 12;
+      const CHEST_HB_HH = 6;
+      const hbCX = chest.x;
+      const hbCY = chest.y + 6;
       
-      const pcx = player.x + PLAYER_SIZE / 2;
-      const pcy = player.y + PLAYER_SIZE / 2;
-      const dx = pcx - chest.x;
-      const dy = pcy - chest.y;
+      const playerCX = player.x + PLAYER_SIZE / 2;
+      const playerCY = player.y + PLAYER_SIZE / 2;
+      const dx = playerCX - hbCX;
+      const dy = playerCY - hbCY;
       
-      const overlapX = (CHEST_HW + PLAYER_SIZE/2) - Math.abs(dx);
-      const overlapY = (CHEST_HH + PLAYER_SIZE/2) - Math.abs(dy);
+      const inPushRange = Math.abs(dx) < CHEST_HB_HW + PLAYER_SIZE/2 &&
+                          Math.abs(dy) < CHEST_HB_HH + PLAYER_SIZE/2;
       
-      if (overlapX > 0 && overlapY > 0) {
-        // Separar por el eje de menor penetración
-        if (overlapX < overlapY) {
-          player.x += (dx > 0 ? overlapX : -overlapX);
+      if (inPushRange) {
+        const penX = (CHEST_HB_HW + PLAYER_SIZE/2) - Math.abs(dx);
+        const penY = (CHEST_HB_HH + PLAYER_SIZE/2) - Math.abs(dy);
+        
+        if (penX < penY) {
+          const pushX = player.x + (dx > 0 ? penX : -penX);
+          if (isWalkable(pushX, player.y, PLAYER_SIZE)) player.x = pushX;
         } else {
-          player.y += (dy > 0 ? overlapY : -overlapY);
+          const pushY = player.y + (dy > 0 ? penY : -penY);
+          if (isWalkable(player.x, pushY, PLAYER_SIZE)) player.y = pushY;
         }
       }
       
       // Zona de interacción (ligeramente mayor, para registrar golpes)
       const HIT_MARGIN = 6;
-      const inHitRange = Math.abs(dx) < CHEST_HW + PLAYER_SIZE/2 + HIT_MARGIN &&
-                         Math.abs(dy) < CHEST_HH + PLAYER_SIZE/2 + HIT_MARGIN;
+      const inHitRange = Math.abs(dx) < CHEST_HB_HW + PLAYER_SIZE/2 + HIT_MARGIN &&
+                         Math.abs(dy) < CHEST_HB_HH + PLAYER_SIZE/2 + HIT_MARGIN;
       
       if (inHitRange) {
         const tickNow = Date.now();
