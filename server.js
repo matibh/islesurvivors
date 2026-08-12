@@ -100,11 +100,12 @@ function updatePlayerLevelBounds() {
   maxPlayerLevel = maxL;
 }
 
-function applyMobScaling(mob) {
+function applyMobScaling(mob, killerLevel = null) {
   // Rango de nivel dinámico por mob en el momento que spawnea
-  const minL = minPlayerLevel;
+  // Si fue matado por alguien, el nivel base es el de su asesino. Sino, el nivel mínimo global.
+  const minL = killerLevel !== null ? killerLevel : minPlayerLevel;
   const maxL = maxPlayerLevel + 5;
-  const level = Math.floor(Math.random() * (maxL - minL + 1)) + minL;
+  const level = Math.floor(Math.random() * (Math.max(0, maxL - minL) + 1)) + minL;
 
   mob.level = level;
   // Élites solo aparecen si el mob alcanzó nivel 5 o más
@@ -1053,7 +1054,7 @@ function getValidSpawnPoint(forPlayer = false) {
   }
 }
 
-function spawnSlime(id) {
+function spawnSlime(id, killerLevel = null) {
   const spawn = getValidSpawnPoint();
   return applyMobScaling({
     id: id || ('slime_' + nextMobId++),
@@ -1080,7 +1081,7 @@ function spawnSlime(id) {
   });
 }
 
-function spawnGhost(id) {
+function spawnGhost(id, killerLevel = null) {
   const spawn = getValidSpawnPoint();
   return applyMobScaling({
     id: id || ('ghost_' + nextMobId++),
@@ -1107,7 +1108,7 @@ function spawnGhost(id) {
   });
 }
 
-function spawnSkeleton(id) {
+function spawnSkeleton(id, killerLevel = null) {
   const spawn = getValidSpawnPoint();
   return applyMobScaling({
     id: id || ('skeleton_' + nextMobId++),
@@ -1134,7 +1135,7 @@ function spawnSkeleton(id) {
   });
 }
 
-function spawnGolem(id) {
+function spawnGolem(id, killerLevel = null) {
   const spawn = getValidSpawnPoint();
   return applyMobScaling({
     id: id || ('golem_' + nextMobId++),
@@ -3295,7 +3296,9 @@ setInterval(() => {
           }
 
           // Recompensar al jugador con XP si sigue vivo
+          let killerLevel = null;
           if (state.players[pid]) {
+            killerLevel = state.players[pid].level || 1;
             io.to(pid).emit('floatingText', { x: mob.x, y: mob.y, text: `+${mob.expDrop} XP`, color: '#a855f7' });
             addExp(pid, mob.expDrop);
           }
@@ -3313,13 +3316,13 @@ setInterval(() => {
             const idx = state.mobs.findIndex(m => m.id === mobId);
             if (idx !== -1) {
               if (mobType === 'slime') {
-                state.mobs[idx] = spawnSlime(mobId);
+                state.mobs[idx] = spawnSlime(mobId, killerLevel);
               } else if (mobType === 'ghost') {
-                state.mobs[idx] = spawnGhost(mobId);
+                state.mobs[idx] = spawnGhost(mobId, killerLevel);
               } else if (mobType === 'skeleton') {
-                state.mobs[idx] = spawnSkeleton(mobId);
+                state.mobs[idx] = spawnSkeleton(mobId, killerLevel);
               } else if (mobType === 'golem') {
-                const newGolem = spawnGolem(mobId);
+                const newGolem = spawnGolem(mobId, killerLevel);
                 // Respawn at home zone if it had one
                 if (mob.homeZone) {
                   let spawnX = null;
