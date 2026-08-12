@@ -22,7 +22,9 @@ jobs:
           script: |
             cd ~/islesurvivors
 
-            git pull
+            git fetch --all
+            git reset --hard origin/main
+            git clean -fd
 
             cd client
 
