@@ -82,7 +82,7 @@ const mobRespawnTimers = {};
 let minPlayerLevel = 1;
 let maxPlayerLevel = 1;
 
-setInterval(() => {
+function updatePlayerLevelBounds() {
   const playerIds = Object.keys(state.players);
   if (playerIds.length === 0) {
     minPlayerLevel = 1;
@@ -98,7 +98,7 @@ setInterval(() => {
   }
   minPlayerLevel = minL;
   maxPlayerLevel = maxL;
-}, 10000);
+}
 
 function applyMobScaling(mob) {
   // Rango de nivel dinámico por mob en el momento que spawnea
@@ -1514,6 +1514,7 @@ function addExp(socketId, amount) {
     player.hp = player.statsTotal.maxHp; 
     io.to(socketId).emit('levelUp', { level: player.level, newStats: player.statsTotal });
     io.emit('notification', { message: `⬆️ ¡${player.name || socketId.substring(0,4)} subió al nivel ${player.level}!`, type: 'levelup' });
+    updatePlayerLevelBounds();
   }
 }
 
@@ -1570,6 +1571,7 @@ function spawnPlayer(socketId, initialScore = 0, keepRPG = null) {
   newPlayer.hp = newPlayer.statsTotal.maxHp;
 
   state.players[socketId] = newPlayer;
+  updatePlayerLevelBounds();
   syncInventory(socketId);
 }
 
@@ -2249,7 +2251,11 @@ io.on('connection', async (socket) => {
 
   socket.on('disconnect', async () => {
     await saveCharacter(socket.id); // Guardar al desconectar
-    delete state.players[socket.id];
+    if (state.players[socket.id]) {
+      io.emit('notification', { message: `👋 ${state.players[socket.id].name || socket.id.substring(0,4)} se ha desconectado.`, type: 'info' });
+      delete state.players[socket.id];
+      updatePlayerLevelBounds();
+    }
     if (respawnTimers[socket.id]) {
       clearTimeout(respawnTimers[socket.id]);
       delete respawnTimers[socket.id];
