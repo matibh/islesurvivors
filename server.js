@@ -2377,6 +2377,9 @@ setInterval(() => {
       if (aliveMobs < MAX_MOBS) {
         const idx = state.mobs.findIndex(m => m.id === req.mobId);
         if (idx !== -1) {
+          // Fix: if the mob was resurrected (e.g. slime puddle), don't overwrite it!
+          if (state.mobs[idx].alive) continue;
+
           let spawnPos = getLocalSpawnPoint(req.deathX, req.deathY, MOB_RESPAWN_RADIUS);
           if (req.homeZone) {
             spawnPos = getLocalSpawnPoint(req.homeZone.x, req.homeZone.y, 80);
