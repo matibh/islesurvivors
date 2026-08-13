@@ -1725,19 +1725,40 @@ export default function App() {
         ctx.restore();
       }
 
-      // --- ARCHER: Target Reticle ---
+      // --- ARCHER: Target Reticle & Range Indicator ---
       if (localTargetId && myId && serverWorld.players[myId] && serverWorld.players[myId].charClass === 'Arquero') {
+        const p = serverWorld.players[myId];
+        const pcx = p.x + 10; // Approx player center
+        const pcy = p.y + 10;
+        
+        // Draw Range Indicator Circle
+        ctx.save();
+        ctx.beginPath();
+        ctx.arc(pcx, pcy, 250, 0, Math.PI * 2);
+        ctx.strokeStyle = 'rgba(255, 255, 255, 0.15)';
+        ctx.setLineDash([5, 5]);
+        ctx.lineWidth = 1;
+        ctx.stroke();
+        ctx.restore();
+
         const targetMob = (serverWorld.mobs || []).find(m => m.id === localTargetId);
         if (targetMob && targetMob.alive) {
           const mcx = targetMob.x + 11;
           const mcy = targetMob.y + 7;
+          
+          // Check if in range
+          const dist = Math.sqrt(Math.pow(mcx - pcx, 2) + Math.pow(mcy - pcy, 2));
+          const inRange = dist <= 250;
+
           const t = Date.now();
           const pulse = Math.sin(t / 200) * 3;
           const rotAngle = (t / 800) % (Math.PI * 2);
+          
           ctx.save();
           ctx.translate(mcx, mcy);
           ctx.rotate(rotAngle);
-          ctx.strokeStyle = 'rgba(255, 80, 80, 0.95)';
+          // Green if in range, Red if out of range
+          ctx.strokeStyle = inRange ? 'rgba(34, 197, 94, 0.95)' : 'rgba(255, 80, 80, 0.95)';
           ctx.lineWidth = 2;
           ctx.beginPath();
           ctx.arc(0, 0, 14 + pulse, 0, Math.PI * 2);
