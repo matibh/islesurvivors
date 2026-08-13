@@ -3629,23 +3629,26 @@ setInterval(() => {
             if (coinIndex >= MAX_COINS) break;
           }
 
-          // EXP para el shooter
+          // EXP y Feedback para el shooter
           if (shooterPlayer) {
-            const expGain = mob.expDrop || (mob.level * 10);
-            shooterPlayer.exp += expGain;
-            while (shooterPlayer.exp >= shooterPlayer.expToNext && shooterPlayer.expToNext > 0) {
-              shooterPlayer.exp -= shooterPlayer.expToNext;
-              shooterPlayer.level++;
-              shooterPlayer.statsBase.attack += 1;
-              shooterPlayer.statsBase.defense += 1;
-              shooterPlayer.statsBase.maxHp += 5;
-              recalcStats(shooterPlayer);
-              shooterPlayer.hp = Math.min(shooterPlayer.hp + 20, shooterPlayer.statsTotal.maxHp);
-              shooterPlayer.expToNext = Math.floor(shooterPlayer.expToNext * 1.2);
-              io.to(proj.ownerId).emit('levelUp', { level: shooterPlayer.level });
-            }
+            io.to(proj.ownerId).emit('floatingText', { x: mob.x, y: mob.y, text: `+${mob.expDrop || (mob.level * 10)} XP`, color: '#a855f7' });
+            addExp(proj.ownerId, mob.expDrop || (mob.level * 10));
             shooterPlayer.score += mob.level * 10;
             shooterPlayer.kills++;
+          }
+
+          // Drop de loot si es Golem
+          if (mob.type === 'golem') {
+            const possibleLoot = ITEMS.chestplate.concat(ITEMS.helmet).concat(ITEMS.ring).concat(ITEMS.amulet);
+            const drop = possibleLoot[Math.floor(Math.random() * possibleLoot.length)];
+            const did = 'drop_' + nextDropId++;
+            state.droppedItems[did] = {
+              id: did, x: mob.x, y: mob.y,
+              item: { ...drop, rarity: 3, rarityName: 'rare' },
+              spawnTime: Date.now()
+            };
+            const shooterName = shooterPlayer ? (shooterPlayer.name || proj.ownerId.substring(0,4)) : 'Un Arquero';
+            io.emit('chat', { sender: 'Sistema', msg: `¡${shooterName} ha derrotado a un Gólem y obtenido ${drop.name}!` });
           }
 
           const mobName = mob.type === 'ghost' ? 'fantasma' : mob.type === 'golem' ? 'gólem' : mob.type === 'skeleton' ? 'esqueleto' : 'slime';
