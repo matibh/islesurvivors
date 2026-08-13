@@ -3623,7 +3623,7 @@ setInterval(() => {
             }
             const dropGold = coinIndex < MAX_COINS - 1 ? Math.floor(remainingGold / (MAX_COINS - coinIndex)) : remainingGold;
             const did = 'drop_' + nextDropId++;
-            state.droppedItems[did] = { id: did, x: goldX, y: goldY, type: 'gold', value: dropGold, spawnTime: Date.now() };
+            state.droppedItems[did] = { id: did, x: goldX, y: goldY, item: { slot: 'gold', amount: dropGold }, spawnTime: Date.now() };
             remainingGold -= dropGold;
             coinIndex++;
             if (coinIndex >= MAX_COINS) break;
