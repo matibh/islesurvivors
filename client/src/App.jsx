@@ -1731,15 +1731,21 @@ export default function App() {
         const pcx = p.x + 10; // Approx player center
         const pcy = p.y + 10;
         
-        // Draw Range Indicator Circle
         ctx.save();
         ctx.beginPath();
         ctx.arc(pcx, pcy, 250, 0, Math.PI * 2);
-        ctx.strokeStyle = 'rgba(255, 255, 255, 0.15)';
+        ctx.strokeStyle = 'rgba(255, 255, 255, 0.2)';
         ctx.setLineDash([5, 5]);
-        ctx.lineWidth = 1;
+        ctx.lineWidth = 1.5;
         ctx.stroke();
         ctx.restore();
+      }
+
+      // --- ARCHER: Target Reticle ---
+      if (localTargetId && myId && serverWorld.players[myId] && serverWorld.players[myId].charClass === 'Arquero') {
+        const p = serverWorld.players[myId];
+        const pcx = p.x + 10; 
+        const pcy = p.y + 10;
 
         const targetMob = (serverWorld.mobs || []).find(m => m.id === localTargetId);
         if (targetMob && targetMob.alive) {
