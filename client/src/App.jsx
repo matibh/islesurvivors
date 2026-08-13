@@ -1725,8 +1725,8 @@ export default function App() {
         ctx.restore();
       }
 
-      // --- ARCHER: Target Reticle & Range Indicator ---
-      if (localTargetId && myId && serverWorld.players[myId] && serverWorld.players[myId].charClass === 'Arquero') {
+      // --- ARCHER: Range Indicator ---
+      if (myId && serverWorld.players[myId] && serverWorld.players[myId].charClass === 'Arquero') {
         const p = serverWorld.players[myId];
         const pcx = p.x + 10; // Approx player center
         const pcy = p.y + 10;
@@ -1734,7 +1734,13 @@ export default function App() {
         ctx.save();
         ctx.beginPath();
         ctx.arc(pcx, pcy, 250, 0, Math.PI * 2);
-        ctx.strokeStyle = 'rgba(255, 255, 255, 0.2)';
+        
+        // Faint fill to make the zone obvious
+        ctx.fillStyle = 'rgba(255, 255, 255, 0.03)';
+        ctx.fill();
+        
+        // Dashed border
+        ctx.strokeStyle = 'rgba(255, 255, 255, 0.3)';
         ctx.setLineDash([5, 5]);
         ctx.lineWidth = 1.5;
         ctx.stroke();
