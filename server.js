@@ -2476,19 +2476,49 @@ setInterval(() => {
     }
 
     // --- Archer Auto-Fire ---
-    if (player.charClass === 'Arquero' && !moving) {
+    if (player.charClass === 'Arquero') {
+      const pcx = player.x + PLAYER_SIZE / 2;
+      const pcy = player.y + PLAYER_SIZE / 2;
+
+      // Auto-target: si no hay target válido (o está muerto/fuera de rango), buscar el mob más cercano dentro del rango
+      const currentTarget = player.targetId ? state.mobs.find(m => m.id === player.targetId) : null;
+      const currentTargetValid = currentTarget && currentTarget.alive && (() => {
+        const dx = (currentTarget.x + MOB_WIDTH / 2) - pcx;
+        const dy = (currentTarget.y + MOB_HEIGHT / 2) - pcy;
+        return Math.sqrt(dx * dx + dy * dy) <= ARCHER_RANGE;
+      })();
+
+      if (!currentTargetValid) {
+        // Buscar el mob vivo más cercano dentro del rango
+        let closestDist = ARCHER_RANGE;
+        let closestId = null;
+        for (const mob of state.mobs) {
+          if (!mob.alive) continue;
+          const dx = (mob.x + MOB_WIDTH / 2) - pcx;
+          const dy = (mob.y + MOB_HEIGHT / 2) - pcy;
+          const dist = Math.sqrt(dx * dx + dy * dy);
+          if (dist <= closestDist) {
+            closestDist = dist;
+            closestId = mob.id;
+          }
+        }
+        if (closestId !== null) {
+          player.targetId = closestId;
+        } else {
+          // Ningún mob en rango — limpiar target
+          player.targetId = null;
+        }
+      }
+
       if (player.targetId) {
-        // Buscar el mob en el state (podemos iterar, pero es mejor buscar por id, los mobs están en array)
         const targetMob = state.mobs.find(m => m.id === player.targetId);
         if (targetMob && targetMob.alive) {
-          const pcx = player.x + PLAYER_SIZE / 2;
-          const pcy = player.y + PLAYER_SIZE / 2;
           const mcx = targetMob.x + MOB_WIDTH / 2;
           const mcy = targetMob.y + MOB_HEIGHT / 2;
           const dx = mcx - pcx;
           const dy = mcy - pcy;
           const dist = Math.sqrt(dx * dx + dy * dy);
-          
+
           if (dist <= ARCHER_RANGE) {
             const now = Date.now();
             if (!player.lastShot || now - player.lastShot >= ARCHER_ATTACK_COOLDOWN) {

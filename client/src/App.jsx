@@ -657,6 +657,14 @@ export default function App() {
         }
       }
       
+      // Sync localTargetId with server-authoritative targetId (for auto-targeting)
+      if (myId && world.players[myId]) {
+        const serverTargetId = world.players[myId].targetId || null;
+        if (serverTargetId !== localTargetId) {
+          localTargetId = serverTargetId;
+        }
+      }
+
       if (myId && world.players[myId]) {
         const me = world.players[myId];
         setPlayerStats(prev => {
