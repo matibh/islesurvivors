@@ -1130,8 +1130,8 @@ function spawnSlime(id, killerLevel = null, spawnX = null, spawnY = null) {
     moveDirX: 0,
     moveDirY: 0,
     targetPlayerId: null,
-    hp: 30,
-    maxHp: 30,
+    hp: 60,
+    maxHp: 60,
     attack: 3,
     defense: 1,
     speed: 1.2,
@@ -1156,8 +1156,8 @@ function spawnGhost(id, killerLevel = null, spawnX = null, spawnY = null) {
     moveDirX: 0,
     moveDirY: 0,
     targetPlayerId: null,
-    hp: 20,
-    maxHp: 20,
+    hp: 40,
+    maxHp: 40,
     attack: 2,
     defense: 0,
     speed: 1.6,
@@ -1183,8 +1183,8 @@ function spawnSkeleton(id, killerLevel = null, spawnX = null, spawnY = null) {
     moveDirX: 0,
     moveDirY: 0,
     targetPlayerId: null,
-    hp: 35,
-    maxHp: 35,
+    hp: 70,
+    maxHp: 70,
     attack: 5,
     defense: 2,
     speed: 1.4,
@@ -1210,8 +1210,8 @@ function spawnGolem(id, killerLevel = null, spawnX = null, spawnY = null) {
     moveDirX: 0,
     moveDirY: 0,
     targetPlayerId: null,
-    hp: 300,
-    maxHp: 300,
+    hp: 600,
+    maxHp: 600,
     attack: 18,
     defense: 10,
     speed: 0.8,
@@ -1589,7 +1589,7 @@ function spawnPlayer(socketId, initialScore = 0, keepRPG = null) {
       expToNext: 100,
       gold: 10000,
       statsBase: {
-        maxHp: 100,
+        maxHp: 50,
         attack: 5,
         defense: 0,
         speed: 4.5,
@@ -1815,11 +1815,11 @@ io.on('connection', async (socket) => {
 
       if (charData) {
         const pClass = charData.char_class || 'Guerrero';
-        let defaultStats = { maxHp: 100, attack: 5, defense: 0, speed: 4.5, critChance: 0.05, critDamage: 1.5 };
+        let defaultStats = { maxHp: 50, attack: 5, defense: 0, speed: 4.5, critChance: 0.05, critDamage: 1.5 };
         if (pClass === 'Arquero') {
-          defaultStats = { maxHp: 80, attack: 6, defense: 0, speed: 4.8, critChance: 0.05, critDamage: 1.5 };
+          defaultStats = { maxHp: 40, attack: 6, defense: 0, speed: 4.8, critChance: 0.05, critDamage: 1.5 };
         } else if (pClass === 'Mago') {
-          defaultStats = { maxHp: 90, attack: 7, defense: 0, speed: 4.3, critChance: 0.05, critDamage: 1.5 };
+          defaultStats = { maxHp: 45, attack: 7, defense: 0, speed: 4.3, critChance: 0.05, critDamage: 1.5 };
         }
 
         const keepRPG = {
@@ -3386,7 +3386,13 @@ setInterval(() => {
         }
         
         const dmgToPlayer = Math.max(1, mob.attack - Math.floor(player.statsTotal.defense * 0.5));
-        const dmgToMob = Math.max(1, player.statsTotal.attack - Math.floor(mob.defense * 0.5));
+        
+        // Penalización de daño melee para clases de rango
+        let effectiveMeleeAttack = player.statsTotal.attack;
+        if (player.charClass === 'Arquero' || player.charClass === 'Mago') {
+          effectiveMeleeAttack = Math.max(1, Math.floor(effectiveMeleeAttack * 0.2));
+        }
+        const dmgToMob = Math.max(1, effectiveMeleeAttack - Math.floor(mob.defense * 0.5));
 
         player.hp -= dmgToPlayer;
         mob.hp -= dmgToMob;
