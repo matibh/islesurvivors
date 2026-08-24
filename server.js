@@ -71,6 +71,24 @@ const ORB_SPEED = 6;  // px per tick — más lento que la flecha, más pesado
 const ORB_HOMING_STRENGTH = 0.20; // busca mejor al objetivo
 const ORB_LIFETIME = 2500; // ms
 
+// --- FRUIT CONSTANTS ---
+const FRUIT_TYPES = [
+  { id: 'apple',      name: 'Manzana',   emoji: '🍎', heal: 8  },
+  { id: 'banana',     name: 'Banana',    emoji: '🍌', heal: 10 },
+  { id: 'strawberry', name: 'Frutilla',  emoji: '🍓', heal: 12 },
+  { id: 'orange',     name: 'Naranja',   emoji: '🍊', heal: 7  },
+  { id: 'grapes',     name: 'Uvas',      emoji: '🍇', heal: 15 },
+  { id: 'watermelon', name: 'Sandía',    emoji: '🍉', heal: 20 },
+  { id: 'peach',      name: 'Durazno',   emoji: '🍑', heal: 9  },
+  { id: 'cherry',     name: 'Cereza',    emoji: '🍒', heal: 6  }
+];
+const FRUIT_DROP_CHANCE = 0.25; // 25% chance per tree hit
+const INITIAL_FRUIT_COUNT = 40; // frutas esparcidas en el bosque al inicio
+
+function getRandomFruit() {
+  return FRUIT_TYPES[Math.floor(Math.random() * FRUIT_TYPES.length)];
+}
+
 // Config del mundo;
 const STATIC_KNOCKBACK_FORCE = 25; // Knockback más suave para objetos inanimados
 const RESPAWN_TIME = 3000;
@@ -936,6 +954,28 @@ function generateIsland() {
   }
 
 
+  // --- Spawn initial fruits near trees ---
+  const treeIds = Object.keys(state.trees);
+  let fruitsPlaced = 0;
+  for (let attempt = 0; attempt < INITIAL_FRUIT_COUNT * 3 && fruitsPlaced < INITIAL_FRUIT_COUNT; attempt++) {
+    const randomTree = state.trees[treeIds[Math.floor(Math.random() * treeIds.length)]];
+    if (!randomTree || (randomTree.variant && randomTree.variant === 'btree1')) continue;
+    const angle = Math.random() * Math.PI * 2;
+    const dist = 30 + Math.random() * 50;
+    const fx = randomTree.x + Math.cos(angle) * dist;
+    const fy = randomTree.y + Math.sin(angle) * dist;
+    if (!isWalkableRect(fx, fy, 5, 5)) continue;
+    const fruit = getRandomFruit();
+    const fid = 'drop_' + nextDropId++;
+    state.droppedItems[fid] = {
+      id: fid,
+      x: fx, y: fy,
+      item: { id: fruit.id, name: fruit.name, slot: 'fruit', heal: fruit.heal, emoji: fruit.emoji },
+      spawnTime: Date.now()
+    };
+    fruitsPlaced++;
+  }
+  console.log(`  Frutas iniciales: ${fruitsPlaced}`);
 
   // --- Populate Static Hash Grid AND Chunk Entity Index with all static entities ---
   for (const tid in state.trees) {
@@ -2801,6 +2841,24 @@ setInterval(() => {
         const now = Date.now();
         if (!tree.lastHitBy[player.id] || now - tree.lastHitBy[player.id] > 500) {
           tree.lastHitBy[player.id] = now;
+          
+          // Chance de soltar fruta al chocar con el árbol (no btree)
+          if (!(tree.variant && tree.variant === 'btree1') && Math.random() < FRUIT_DROP_CHANCE) {
+            const fruit = getRandomFruit();
+            const fruitAngle = Math.random() * Math.PI * 2;
+            const fruitDist = 20 + Math.random() * 25;
+            let fruitX = tree.x + Math.cos(fruitAngle) * fruitDist;
+            let fruitY = tree.y + Math.sin(fruitAngle) * fruitDist;
+            const fruitId = 'drop_' + nextDropId++;
+            state.droppedItems[fruitId] = {
+              id: fruitId,
+              x: fruitX, y: fruitY,
+              spawnX: tree.x, spawnY: tree.y - 20,
+              item: { id: fruit.id, name: fruit.name, slot: 'fruit', heal: fruit.heal, emoji: fruit.emoji },
+              spawnTime: Date.now()
+            };
+          }
+          
           tree.hp = (tree.hp || 3) - 1; // Árboles rompen en 3 golpes (antes 5)
           if (tree.hp <= 0) {
             const dropCount = 1 + Math.floor(Math.random() * 3);
@@ -2949,7 +3007,17 @@ setInterval(() => {
         // Recoger
         const slot = drop.item.slot;
         
-        if (slot === 'gold') {
+        if (slot === 'fruit') {
+          // Frutas curan vida
+          const healAmount = drop.item.heal || 10;
+          const oldHp = player.hp;
+          player.hp = Math.min(player.statsTotal.maxHp, player.hp + healAmount);
+          const actualHeal = Math.floor(player.hp - oldHp);
+          if (actualHeal > 0) {
+            io.to(id).emit('floatingText', { x: player.x, y: player.y - 20, text: `+${actualHeal} ❤️`, color: '#22c55e' });
+          }
+          delete state.droppedItems[did];
+        } else if (slot === 'gold') {
           player.gold += drop.item.amount;
           io.to(id).emit('floatingText', { x: player.x, y: player.y - 20, text: `+${drop.item.amount} 🪙`, color: '#fbbf24' });
           io.to(id).emit('inventoryUpdate', { equipment: player.equipment, gold: player.gold });

@@ -1231,7 +1231,9 @@ export default function App() {
           const drop = serverWorld.droppedItems[did];
           let emoji;
           const slot = drop.item.slot;
-          if (slot === 'gold') {
+          if (slot === 'fruit') {
+            emoji = drop.item.emoji || '🍎';
+          } else if (slot === 'gold') {
             emoji = '🪙';
           } else if (slot === 'resource') {
             if (drop.item.id === 'superior_essence') emoji = '💎';
