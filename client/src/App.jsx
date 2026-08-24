@@ -847,7 +847,6 @@ export default function App() {
 
       isPointerDown = e.type === 'pointerdown' || e.type === 'pointermove';
       pointerScreenPos = { x: e.clientX, y: e.clientY };
-
       // Compute world coords using the same formula as movement (proven to work)
       let cx = 0, cy = 0;
       if (myId && serverWorld.players[myId]) {
@@ -857,14 +856,16 @@ export default function App() {
       const worldX = e.clientX + cx;
       const worldY = e.clientY + cy;
 
-      // Ranged Target Lock: always targets closest alive mob to click point, no distance limit
+      // Ranged Target Lock: tap within MOB_TAP_RADIUS px of a mob to target it
+      // If click is not near any mob — falls through to movement as normal
       if (e.type === 'pointerdown' && myId && serverWorld.players[myId]) {
         const myPlayer = serverWorld.players[myId];
         const isRanged = myPlayer.charClass === 'Arquero' || myPlayer.charClass === 'Mago';
         const mobs = serverWorld.mobs || [];
         if (isRanged && mobs.length > 0) {
+          const MOB_TAP_RADIUS = 50; // generous hitbox per mob
           let foundTarget = null;
-          let closestDist = Infinity;
+          let closestDist = MOB_TAP_RADIUS;
           for (const mob of mobs) {
             if (!mob.alive) continue;
             const mobCX = mob.x + 11;
@@ -878,15 +879,17 @@ export default function App() {
             }
           }
           if (foundTarget !== null) {
+            // Clicked near a mob — target it, do NOT move
             localTargetId = foundTarget;
             socket.emit('setTarget', foundTarget);
             isPointerDown = false;
-            return; // Never move — always target
+            return;
           }
+          // Clicked on empty space — fall through to move
         }
       }
 
-      // Fallback: movement (only for non-ranged classes or if no mobs alive)
+      // Movement
       targetPos = { x: worldX, y: worldY };
       updateTargetInput();
     };
@@ -1512,6 +1515,29 @@ export default function App() {
         } else if (entity.type === 'mob') {
           const { mob } = entity;
           const scale = mob.isElite ? 1.25 : 1.0;
+
+          // ===== TAP HITBOX INDICATOR (visible target zone) =====
+          const myClassForHitbox = myId && serverWorld.players[myId] ? serverWorld.players[myId].charClass : null;
+          if (myClassForHitbox === 'Arquero' || myClassForHitbox === 'Mago') {
+            const mobCX = mob.x + 11;
+            const mobCY = mob.y + 7;
+            const isCurrentTarget = mob.id === localTargetId;
+            ctx.save();
+            ctx.beginPath();
+            ctx.arc(mobCX, mobCY, 50, 0, Math.PI * 2);
+            ctx.fillStyle = isCurrentTarget
+              ? 'rgba(255, 80, 80, 0.07)'
+              : 'rgba(255, 255, 255, 0.04)';
+            ctx.fill();
+            ctx.strokeStyle = isCurrentTarget
+              ? 'rgba(255, 80, 80, 0.25)'
+              : 'rgba(255, 255, 255, 0.12)';
+            ctx.lineWidth = 1;
+            ctx.setLineDash([4, 5]);
+            ctx.stroke();
+            ctx.setLineDash([]);
+            ctx.restore();
+          }
 
           // ===== SPRITE (scaled for elite) =====
           ctx.save();
