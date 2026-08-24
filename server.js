@@ -65,9 +65,9 @@ const ARROW_HOMING_STRENGTH = 0.15; // lerp factor for velocity turning per tick
 const ARROW_LIFETIME = 2000; // ms
 
 // --- MAGO CONSTANTS ---
-const MAGO_RANGE = 280;
+const MAGO_RANGE = 180;
 const MAGO_ATTACK_COOLDOWN = 700; // ms — algo más lento que el arquero
-const ORB_SPEED = 9;  // px per tick — más lento que la flecha, más pesado
+const ORB_SPEED = 6;  // px per tick — más lento que la flecha, más pesado
 const ORB_HOMING_STRENGTH = 0.20; // busca mejor al objetivo
 const ORB_LIFETIME = 2500; // ms
 
@@ -2602,7 +2602,7 @@ setInterval(() => {
                 vy: Math.sin(angle) * ORB_SPEED,
                 ownerId: id,
                 targetId: player.targetId,
-                damage: player.statsTotal.attack,
+                damage: Math.floor(player.statsTotal.attack * 1.5), // Pega un 50% más fuerte
                 distanceTraveled: 0
               };
             }

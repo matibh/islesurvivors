@@ -1682,7 +1682,7 @@ export default function App() {
       // --- RANGED CLASS: Range Indicator & Target Reticle ---
       const myClass = myId && serverWorld.players[myId] ? serverWorld.players[myId].charClass : null;
       const isRangedClass = myClass === 'Arquero' || myClass === 'Mago';
-      const classRange = myClass === 'Mago' ? 280 : 250;
+      const classRange = myClass === 'Mago' ? 180 : 250;
 
       if (isRangedClass && myId && serverWorld.players[myId]) {
         const p = serverWorld.players[myId];
