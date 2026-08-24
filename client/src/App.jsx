@@ -1753,84 +1753,164 @@ export default function App() {
         ctx.lineWidth = 1.5;
         ctx.stroke();
         ctx.restore();
-      }
 
-      // --- ARCHER: Target Reticle ---
-      if (localTargetId && myId && serverWorld.players[myId] && serverWorld.players[myId].charClass === 'Arquero') {
-        const p = serverWorld.players[myId];
-        const pcx = p.x + 10; 
-        const pcy = p.y + 10;
+        // Target reticle
+        if (localTargetId) {
+          const targetMob = (serverWorld.mobs || []).find(m => m.id === localTargetId);
+          if (targetMob && targetMob.alive) {
+            const mcx = targetMob.x + 11;
+            const mcy = targetMob.y + 7;
+            const dist = Math.sqrt(Math.pow(mcx - pcx, 2) + Math.pow(mcy - pcy, 2));
+            const inRange = dist <= classRange;
+            const t = Date.now();
+            const pulse = Math.sin(t / 200) * 3;
+            const rotAngle = (t / 800) % (Math.PI * 2);
 
-        const targetMob = (serverWorld.mobs || []).find(m => m.id === localTargetId);
-        if (targetMob && targetMob.alive) {
-          const mcx = targetMob.x + 11;
-          const mcy = targetMob.y + 7;
-          
-          // Check if in range
-          const dist = Math.sqrt(Math.pow(mcx - pcx, 2) + Math.pow(mcy - pcy, 2));
-          const inRange = dist <= 250;
+            ctx.save();
+            ctx.translate(mcx, mcy);
+            ctx.rotate(rotAngle);
 
-          const t = Date.now();
-          const pulse = Math.sin(t / 200) * 3;
-          const rotAngle = (t / 800) % (Math.PI * 2);
-          
-          ctx.save();
-          ctx.translate(mcx, mcy);
-          ctx.rotate(rotAngle);
-          // Green if in range, Red if out of range
-          ctx.strokeStyle = inRange ? 'rgba(34, 197, 94, 0.95)' : 'rgba(255, 80, 80, 0.95)';
-          ctx.lineWidth = 2;
-          ctx.beginPath();
-          ctx.arc(0, 0, 14 + pulse, 0, Math.PI * 2);
-          ctx.stroke();
-          // Corner ticks
-          const r = 14 + pulse;
-          const tick = 5;
-          for (let i = 0; i < 4; i++) {
-            const a = (Math.PI / 2) * i;
-            ctx.beginPath();
-            ctx.moveTo(Math.cos(a) * (r - tick), Math.sin(a) * (r - tick));
-            ctx.lineTo(Math.cos(a) * (r + tick), Math.sin(a) * (r + tick));
-            ctx.stroke();
+            if (myClass === 'Mago') {
+              // Reticle violeta para el Mago
+              ctx.strokeStyle = inRange ? 'rgba(200, 80, 255, 0.95)' : 'rgba(255, 80, 80, 0.95)';
+              ctx.lineWidth = 2;
+              ctx.beginPath();
+              ctx.arc(0, 0, 14 + pulse, 0, Math.PI * 2);
+              ctx.stroke();
+              // Glow interior
+              ctx.fillStyle = inRange ? 'rgba(180, 60, 255, 0.12)' : 'rgba(255, 80, 80, 0.08)';
+              ctx.fill();
+            } else {
+              // Reticle verde/rojo para el Arquero
+              ctx.strokeStyle = inRange ? 'rgba(34, 197, 94, 0.95)' : 'rgba(255, 80, 80, 0.95)';
+              ctx.lineWidth = 2;
+              ctx.beginPath();
+              ctx.arc(0, 0, 14 + pulse, 0, Math.PI * 2);
+              ctx.stroke();
+            }
+
+            // Corner ticks (ambas clases)
+            const r = 14 + pulse;
+            const tick = 5;
+            for (let i = 0; i < 4; i++) {
+              const a = (Math.PI / 2) * i;
+              ctx.beginPath();
+              ctx.moveTo(Math.cos(a) * (r - tick), Math.sin(a) * (r - tick));
+              ctx.lineTo(Math.cos(a) * (r + tick), Math.sin(a) * (r + tick));
+              ctx.stroke();
+            }
+            ctx.restore();
           }
-          ctx.restore();
         }
       }
 
-      // --- ARCHER: Projectile Rendering ---
+      // --- PROJECTILE RENDERING (Archer arrows + Mage orbs) ---
       if (serverWorld.projectiles) {
         for (const projId in serverWorld.projectiles) {
           const proj = serverWorld.projectiles[projId];
           if (!proj) continue;
-          const angle = Math.atan2(proj.vy, proj.vx);
-          ctx.save();
-          ctx.translate(proj.x, proj.y);
-          ctx.rotate(angle);
-          // Arrow body
-          ctx.strokeStyle = '#c8a050';
-          ctx.lineWidth = 2;
-          ctx.beginPath();
-          ctx.moveTo(-8, 0);
-          ctx.lineTo(6, 0);
-          ctx.stroke();
-          // Arrowhead
-          ctx.fillStyle = '#e0b060';
-          ctx.beginPath();
-          ctx.moveTo(9, 0);
-          ctx.lineTo(4, -3);
-          ctx.lineTo(4, 3);
-          ctx.closePath();
-          ctx.fill();
-          // Feather
-          ctx.strokeStyle = 'rgba(200,220,255,0.7)';
-          ctx.lineWidth = 1;
-          ctx.beginPath();
-          ctx.moveTo(-8, 0);
-          ctx.lineTo(-12, -3);
-          ctx.moveTo(-8, 0);
-          ctx.lineTo(-12, 3);
-          ctx.stroke();
-          ctx.restore();
+
+          if (proj.type === 'orb') {
+            // === MAGE ORB: bola mágica violeta con glow ===
+            const t = Date.now();
+            const pulse = Math.sin(t / 120) * 1.5;
+            const orbR = 6 + pulse;
+
+            ctx.save();
+            ctx.translate(proj.x, proj.y);
+
+            // Outer glow
+            const glow = ctx.createRadialGradient(0, 0, 0, 0, 0, orbR * 2.8);
+            glow.addColorStop(0, 'rgba(180, 60, 255, 0.55)');
+            glow.addColorStop(0.5, 'rgba(120, 20, 200, 0.25)');
+            glow.addColorStop(1, 'rgba(80, 0, 160, 0)');
+            ctx.beginPath();
+            ctx.arc(0, 0, orbR * 2.8, 0, Math.PI * 2);
+            ctx.fillStyle = glow;
+            ctx.fill();
+
+            // Core orb
+            const core = ctx.createRadialGradient(-orbR * 0.3, -orbR * 0.3, 0, 0, 0, orbR);
+            core.addColorStop(0, '#f0aaff');
+            core.addColorStop(0.4, '#c050ff');
+            core.addColorStop(1, '#6a00cc');
+            ctx.beginPath();
+            ctx.arc(0, 0, orbR, 0, Math.PI * 2);
+            ctx.fillStyle = core;
+            ctx.fill();
+
+            // Highlight shine
+            ctx.beginPath();
+            ctx.arc(-orbR * 0.3, -orbR * 0.35, orbR * 0.28, 0, Math.PI * 2);
+            ctx.fillStyle = 'rgba(255,255,255,0.55)';
+            ctx.fill();
+
+            // Sparkle particles orbiting
+            const numSparks = 4;
+            const sparkAngle = (t / 300) % (Math.PI * 2);
+            for (let s = 0; s < numSparks; s++) {
+              const sa = sparkAngle + (Math.PI * 2 / numSparks) * s;
+              const sr = orbR * 1.6;
+              const sx = Math.cos(sa) * sr;
+              const sy = Math.sin(sa) * sr;
+              ctx.beginPath();
+              ctx.arc(sx, sy, 1.5, 0, Math.PI * 2);
+              ctx.fillStyle = 'rgba(220, 140, 255, 0.9)';
+              ctx.fill();
+            }
+
+            ctx.restore();
+
+          } else {
+            // === ARCHER ARROW: flecha más gruesa y definida ===
+            const angle = Math.atan2(proj.vy, proj.vx);
+            ctx.save();
+            ctx.translate(proj.x, proj.y);
+            ctx.rotate(angle);
+
+            // Shaft (cuerpo) — grueso y dorado
+            ctx.strokeStyle = '#a0720a';
+            ctx.lineWidth = 3.5;
+            ctx.lineCap = 'round';
+            ctx.beginPath();
+            ctx.moveTo(-10, 0);
+            ctx.lineTo(5, 0);
+            ctx.stroke();
+
+            // Arrowhead — triángulo grande y puntiagudo
+            ctx.fillStyle = '#d4a017';
+            ctx.strokeStyle = '#7a4e00';
+            ctx.lineWidth = 1;
+            ctx.beginPath();
+            ctx.moveTo(14, 0);       // punta
+            ctx.lineTo(4, -4.5);     // ala izquierda
+            ctx.lineTo(6, 0);        // muesca central
+            ctx.lineTo(4, 4.5);      // ala derecha
+            ctx.closePath();
+            ctx.fill();
+            ctx.stroke();
+
+            // Fletching (plumas) — dos plumas separadas
+            ctx.strokeStyle = 'rgba(220, 235, 255, 0.9)';
+            ctx.lineWidth = 2;
+            ctx.lineCap = 'round';
+            ctx.beginPath();
+            ctx.moveTo(-10, 0);
+            ctx.lineTo(-16, -5);
+            ctx.stroke();
+            ctx.beginPath();
+            ctx.moveTo(-10, 0);
+            ctx.lineTo(-16, 5);
+            ctx.stroke();
+            // Nock (encastre)
+            ctx.beginPath();
+            ctx.moveTo(-14, -2.5);
+            ctx.lineTo(-10, 0);
+            ctx.lineTo(-14, 2.5);
+            ctx.stroke();
+
+            ctx.restore();
+          }
         }
       }
 

@@ -64,6 +64,13 @@ const ARROW_SPEED = 12; // px per tick (50ms) -> 240px per second
 const ARROW_HOMING_STRENGTH = 0.15; // lerp factor for velocity turning per tick
 const ARROW_LIFETIME = 2000; // ms
 
+// --- MAGO CONSTANTS ---
+const MAGO_RANGE = 280;
+const MAGO_ATTACK_COOLDOWN = 700; // ms — algo más lento que el arquero
+const ORB_SPEED = 9;  // px per tick — más lento que la flecha, más pesado
+const ORB_HOMING_STRENGTH = 0.20; // busca mejor al objetivo
+const ORB_LIFETIME = 2500; // ms
+
 // Config del mundo;
 const STATIC_KNOCKBACK_FORCE = 25; // Knockback más suave para objetos inanimados
 const RESPAWN_TIME = 3000;
@@ -2542,6 +2549,68 @@ setInterval(() => {
       }
     }
 
+    // --- Mago Auto-Fire ---
+    if (player.charClass === 'Mago') {
+      const pcx = player.x + PLAYER_SIZE / 2;
+      const pcy = player.y + PLAYER_SIZE / 2;
+
+      // Auto-target: si no hay target válido, buscar el más cercano
+      const currentTargetM = player.targetId ? state.mobs.find(m => m.id === player.targetId) : null;
+      const currentTargetMValid = currentTargetM && currentTargetM.alive && (() => {
+        const dx = (currentTargetM.x + MOB_WIDTH / 2) - pcx;
+        const dy = (currentTargetM.y + MOB_HEIGHT / 2) - pcy;
+        return Math.sqrt(dx * dx + dy * dy) <= MAGO_RANGE;
+      })();
+
+      if (!currentTargetMValid) {
+        let closestDist = MAGO_RANGE;
+        let closestId = null;
+        for (const mob of state.mobs) {
+          if (!mob.alive) continue;
+          const dx = (mob.x + MOB_WIDTH / 2) - pcx;
+          const dy = (mob.y + MOB_HEIGHT / 2) - pcy;
+          const dist = Math.sqrt(dx * dx + dy * dy);
+          if (dist <= closestDist) {
+            closestDist = dist;
+            closestId = mob.id;
+          }
+        }
+        player.targetId = closestId;
+      }
+
+      if (player.targetId) {
+        const targetMob = state.mobs.find(m => m.id === player.targetId);
+        if (targetMob && targetMob.alive) {
+          const mcx = targetMob.x + MOB_WIDTH / 2;
+          const mcy = targetMob.y + MOB_HEIGHT / 2;
+          const dx = mcx - pcx;
+          const dy = mcy - pcy;
+          const dist = Math.sqrt(dx * dx + dy * dy);
+
+          if (dist <= MAGO_RANGE) {
+            const now = Date.now();
+            if (!player.lastShot || now - player.lastShot >= MAGO_ATTACK_COOLDOWN) {
+              player.lastShot = now;
+              const angle = Math.atan2(dy, dx);
+              const projId = 'proj_' + nextProjectileId++;
+              state.projectiles[projId] = {
+                id: projId,
+                type: 'orb',
+                x: pcx,
+                y: pcy,
+                vx: Math.cos(angle) * ORB_SPEED,
+                vy: Math.sin(angle) * ORB_SPEED,
+                ownerId: id,
+                targetId: player.targetId,
+                damage: player.statsTotal.attack,
+                distanceTraveled: 0
+              };
+            }
+          }
+        }
+      }
+    }
+
     // --- Colisión con Cofres (mismo patrón 2.5D que los árboles) ---
     for (const cid in state.chests) {
       const chest = state.chests[cid];
@@ -3568,6 +3637,11 @@ setInterval(() => {
   for (const projId in state.projectiles) {
     const proj = state.projectiles[projId];
 
+    // Per-type physics constants
+    const projSpeed    = proj.type === 'orb' ? ORB_SPEED    : ARROW_SPEED;
+    const projHoming   = proj.type === 'orb' ? ORB_HOMING_STRENGTH : ARROW_HOMING_STRENGTH;
+    const projLifetime = proj.type === 'orb' ? ORB_LIFETIME : ARROW_LIFETIME;
+
     // Homing: si el target sigue vivo, corregir dirección suavemente
     const targetMob = state.mobs.find(m => m.id === proj.targetId);
     if (targetMob && targetMob.alive) {
@@ -3577,15 +3651,15 @@ setInterval(() => {
       const dy = mcy - proj.y;
       const dist = Math.sqrt(dx * dx + dy * dy);
       if (dist > 0) {
-        const desiredVx = (dx / dist) * ARROW_SPEED;
-        const desiredVy = (dy / dist) * ARROW_SPEED;
-        proj.vx += (desiredVx - proj.vx) * ARROW_HOMING_STRENGTH;
-        proj.vy += (desiredVy - proj.vy) * ARROW_HOMING_STRENGTH;
+        const desiredVx = (dx / dist) * projSpeed;
+        const desiredVy = (dy / dist) * projSpeed;
+        proj.vx += (desiredVx - proj.vx) * projHoming;
+        proj.vy += (desiredVy - proj.vy) * projHoming;
         // Renormalizar para mantener velocidad constante
         const curSpeed = Math.sqrt(proj.vx * proj.vx + proj.vy * proj.vy);
         if (curSpeed > 0) {
-          proj.vx = (proj.vx / curSpeed) * ARROW_SPEED;
-          proj.vy = (proj.vy / curSpeed) * ARROW_SPEED;
+          proj.vx = (proj.vx / curSpeed) * projSpeed;
+          proj.vy = (proj.vy / curSpeed) * projSpeed;
         }
       }
     }
@@ -3593,11 +3667,11 @@ setInterval(() => {
     // Mover proyectil
     proj.x += proj.vx;
     proj.y += proj.vy;
-    proj.distanceTraveled += ARROW_SPEED;
+    proj.distanceTraveled += projSpeed;
 
-    // Lifetime check (destroy after ARROW_LIFETIME ms)
+    // Lifetime check
     if (!proj.spawnTime) proj.spawnTime = nowMs;
-    if (nowMs - proj.spawnTime > ARROW_LIFETIME) {
+    if (nowMs - proj.spawnTime > projLifetime) {
       delete state.projectiles[projId];
       continue;
     }
