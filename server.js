@@ -3744,18 +3744,71 @@ setInterval(() => {
             shooterPlayer.kills++;
           }
 
-          // Drop de loot si es Golem
-          if (mob.type === 'golem') {
-            const possibleLoot = ITEMS.chestplate.concat(ITEMS.helmet).concat(ITEMS.ring).concat(ITEMS.amulet);
-            const drop = possibleLoot[Math.floor(Math.random() * possibleLoot.length)];
-            const did = 'drop_' + nextDropId++;
-            state.droppedItems[did] = {
-              id: did, x: mob.x, y: mob.y,
-              item: { ...drop, rarity: 3, rarityName: 'rare' },
-              spawnTime: Date.now()
+          // === DROP DE ESENCIAS ===
+          const essenceDropChance = Math.min(0.7, 0.05 + (mob.level - 1) * 0.06);
+          if (Math.random() < essenceDropChance) {
+            let essX = mob.x;
+            let essY = mob.y;
+            for (let tries = 0; tries < 10; tries++) {
+              const angle = Math.random() * Math.PI * 2;
+              const dist = 15 + Math.random() * 25;
+              const tx = mob.x + Math.cos(angle) * dist;
+              const ty = mob.y + Math.sin(angle) * dist;
+              if (isWalkable(tx, ty, 10)) {
+                essX = tx; essY = ty;
+                break;
+              }
+            }
+            const essDropId = 'drop_' + nextDropId++;
+            let essenceItem = mob.type === 'golem'
+              ? { id: 'superior_essence', name: 'Esencia Mágica Superior', slot: 'resource', amount: 1 }
+              : { id: 'essence', name: 'Esencia', slot: 'resource', amount: 1 };
+            state.droppedItems[essDropId] = {
+              id: essDropId,
+              item: essenceItem,
+              x: essX, y: essY,
+              spawnX: mob.x, spawnY: mob.y,
+              spawnTime: Date.now() + (coinIndex * 100)
             };
-            const shooterName = shooterPlayer ? (shooterPlayer.name || proj.ownerId.substring(0,4)) : 'Un Arquero';
-            io.emit('chat', { sender: 'Sistema', msg: `¡${shooterName} ha derrotado a un Gólem y obtenido ${drop.name}!` });
+            coinIndex++;
+          }
+
+          // === LOOT PROCEDURAL ===
+          let shouldDropItem = false;
+          let eliteRarity = null;
+          if (mob.isElite) {
+            shouldDropItem = true;
+            const eliteRoll = Math.random();
+            if (eliteRoll < 0.50) eliteRarity = 'magic';
+            else if (eliteRoll < 0.85) eliteRarity = 'rare';
+            else eliteRarity = 'legendary';
+          } else {
+            const dropChance = Math.min(0.80, 0.10 + (mob.level - 1) * 0.07);
+            shouldDropItem = Math.random() < dropChance;
+          }
+
+          if (shouldDropItem) {
+            const proceduralItem = generateProceduralItem(mob.type, null, eliteRarity);
+            let lootX = mob.x;
+            let lootY = mob.y;
+            for (let tries = 0; tries < 10; tries++) {
+              const angle = Math.random() * Math.PI * 2;
+              const dist = 15 + Math.random() * 25;
+              const tx = mob.x + Math.cos(angle) * dist;
+              const ty = mob.y + Math.sin(angle) * dist;
+              if (isWalkable(tx, ty, 10)) {
+                lootX = tx; lootY = ty;
+                break;
+              }
+            }
+            const lootDropId = 'drop_' + nextDropId++;
+            state.droppedItems[lootDropId] = {
+              id: lootDropId,
+              item: proceduralItem,
+              x: lootX, y: lootY,
+              spawnX: mob.x, spawnY: mob.y,
+              spawnTime: Date.now() + (coinIndex * 100)
+            };
           }
 
           const mobName = mob.type === 'ghost' ? 'fantasma' : mob.type === 'golem' ? 'gólem' : mob.type === 'skeleton' ? 'esqueleto' : 'slime';
