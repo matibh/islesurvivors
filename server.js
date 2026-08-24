@@ -1815,19 +1815,30 @@ io.on('connection', async (socket) => {
 
       if (charData) {
         const pClass = charData.char_class || 'Guerrero';
-        let defaultStats = { maxHp: 50, attack: 5, defense: 0, speed: 4.5, critChance: 0.05, critDamage: 1.5 };
+        const lvl = charData.level || 1;
+        
+        let baseHp = 50, baseAttack = 5, baseDefense = 0, baseSpeed = 4.5;
         if (pClass === 'Arquero') {
-          defaultStats = { maxHp: 40, attack: 6, defense: 0, speed: 4.8, critChance: 0.05, critDamage: 1.5 };
+          baseHp = 40; baseAttack = 6; baseSpeed = 4.8;
         } else if (pClass === 'Mago') {
-          defaultStats = { maxHp: 45, attack: 7, defense: 0, speed: 4.3, critChance: 0.05, critDamage: 1.5 };
+          baseHp = 45; baseAttack = 7; baseSpeed = 4.3;
         }
+
+        const calculatedStats = {
+          maxHp: baseHp + (lvl - 1) * 10,
+          attack: baseAttack + (lvl - 1) * 2,
+          defense: baseDefense + (lvl - 1) * 1,
+          speed: baseSpeed,
+          critChance: 0.05,
+          critDamage: 1.5
+        };
 
         const keepRPG = {
           level:     charData.level,
           exp:       charData.exp,
           expToNext: charData.exp_to_next,
           gold:      (charData.gold && !isNaN(charData.gold)) ? charData.gold : 0,
-          statsBase: charData.stats_base || defaultStats,
+          statsBase: calculatedStats,
           equipment: {
             weapon: null, helmet: null, chestplate: null, amulet: null, ring1: null, ring2: null,
             ...Object.fromEntries(Array.from({ length: 20 }, (_, i) => [`inv${i}`, null])),
