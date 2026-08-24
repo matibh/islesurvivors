@@ -860,10 +860,8 @@ export default function App() {
       // Archer Target Lock: only on pointerdown (tap/click), not drag
       if (e.type === 'pointerdown' && myId && serverWorld.players[myId]) {
         const myPlayer = serverWorld.players[myId];
-        window.debugClickPos = { x: worldX, y: worldY }; // Add visual debug point
         const isArcher = myPlayer.charClass === 'Arquero';
         const mobs = serverWorld.mobs || [];
-        console.log('[Archer] pointerdown charClass=', myPlayer.charClass, 'mobs=', mobs.length, 'worldXY=', worldX.toFixed(0), worldY.toFixed(0));
         if (isArcher && mobs.length > 0) {
           let foundTarget = null;
           let closestDist = 50; // px — generous for mobile taps
@@ -877,18 +875,15 @@ export default function App() {
             if (dist < closestDist) {
               closestDist = dist;
               foundTarget = mob.id;
-              console.log('[Archer] Candidate mob id=', mob.id, 'dist=', dist.toFixed(1), 'mobPos=', mob.x, mob.y);
             }
           }
           if (foundTarget !== null) {
-            console.log('[Archer] TARGET LOCKED:', foundTarget);
             localTargetId = foundTarget;
             socket.emit('setTarget', foundTarget);
             // Critical: clear isPointerDown so the render loop won't override targetPos
             isPointerDown = false;
             return; // Do NOT move when tapping a mob
           }
-          console.log('[Archer] No mob found within 50px — falling through to movement');
         }
       }
 
@@ -1005,12 +1000,6 @@ export default function App() {
         lastFpsTime = currentPerformanceNow;
         const fpsEl = document.getElementById('fps-counter');
         if (fpsEl) fpsEl.innerText = `${currentFps} FPS`;
-      }
-
-      // Frame time real = tiempo entre frames consecutivos (debe ser ~16.6ms a 60FPS)
-      const debugHudFrame = document.getElementById('debug-hud-frame');
-      if (debugHudFrame) {
-        debugHudFrame.innerText = `Frame Delta: ${frameDelta.toFixed(1)} ms`;
       }
 
       const canvas = canvasRef.current;
@@ -1326,7 +1315,7 @@ export default function App() {
       // Only update targetPos from pointer while dragging AND no archer target lock is active
       if (isPointerDown && !localTargetId && canvasRef.current && myId && serverWorld.players[myId]) {
         let cx = serverWorld.players[myId].x - canvasRef.current.width / 2;
-        let cy = serverWorld.players[myId].y - canvasRef.current.height / 2;
+        cy = serverWorld.players[myId].y - canvasRef.current.height / 2;
         targetPos = { x: pointerScreenPos.x + cx, y: pointerScreenPos.y + cy };
       }
       if (targetPos) updateTargetInput();
@@ -1405,12 +1394,6 @@ export default function App() {
             ctx.font = '24px Arial';
             ctx.fillText('🧰', chest.x + offsetX, chest.y + 8 + offsetY);
           }
-          // Hitbox visual para debug (24x12 en la base)
-          ctx.beginPath();
-          ctx.strokeStyle = 'red';
-          ctx.lineWidth = 1;
-          ctx.rect(chest.x + offsetX - 12, chest.y + 6 + offsetY - 6, 24, 12);
-          ctx.stroke();
 
         } else if (entity.type === 'tree') {
           const { id, tree } = entity;
@@ -1475,17 +1458,6 @@ export default function App() {
             ctx.restore();
           }
 
-          // Hitbox tronco (centro en y + 22, acorde al servidor)
-          const hbCY = tree.y + 22 + offsetY;
-          const isWallVar = tree.variant && tree.variant.startsWith('wall');
-          const HB_HW = isWallVar ? 18 : TREE_HB_HW;
-          const HB_HH = isWallVar ? 6 : TREE_HB_HH;
-          ctx.beginPath();
-          ctx.strokeStyle = 'rgba(255,0,0,0.7)';
-          ctx.lineWidth = 1;
-          ctx.rect(tree.x + offsetX - HB_HW, hbCY - HB_HH, HB_HW * 2, HB_HH * 2);
-          ctx.stroke();
-
         } else if (entity.type === 'player') {
           const { id, sPlayer, rPlayer } = entity;
 
@@ -1500,10 +1472,6 @@ export default function App() {
               col * FRAME_SIZE, row * FRAME_SIZE, FRAME_SIZE, FRAME_SIZE,
               rPlayer.x - 9, rPlayer.y - 18, 32, 32
             );
-            // Debug: hitbox de colisión (14x14 en los pies)
-            ctx.strokeStyle = 'rgba(255, 80, 80, 0.85)';
-            ctx.lineWidth = 1.5;
-            ctx.strokeRect(rPlayer.x, rPlayer.y, 14, 14);
           } else {
             ctx.fillStyle = sPlayer.color;
             ctx.beginPath();
@@ -1517,15 +1485,6 @@ export default function App() {
           ctx.textAlign = 'center';
           const displayName = sPlayer.name || (id === myId ? 'Tú' : id.substring(0, 4));
           ctx.fillText(displayName, rPlayer.x + 7, rPlayer.y - 32);
-
-          // Radio de recolección (solo para mi)
-          if (id === myId) {
-            ctx.beginPath();
-            ctx.strokeStyle = 'rgba(138, 43, 226, 0.6)';
-            ctx.lineWidth = 1;
-            ctx.arc(rPlayer.x + 7, rPlayer.y - 4, 16, 0, Math.PI * 2);
-            ctx.stroke();
-          }
 
           // Level badge
           const lvl = sPlayer.level || 1;
@@ -1622,16 +1581,6 @@ export default function App() {
           }
           ctx.restore();
 
-          // ===== HITBOX DEBUG =====
-          const w = 22 * scale;
-          const h = 14 * scale;
-          const offsetW = (w - 22) / 2;
-          const offsetH = (h - 14) / 2;
-          
-          ctx.strokeStyle = 'rgba(255, 0, 0, 0.6)';
-          ctx.lineWidth = 1;
-          ctx.strokeRect(mob.x - offsetW, mob.y - offsetH, w, h);
-
           // ===== ELITE NAME in RED above everything =====
           if (mob.isElite) {
             const eliteNames = { slime: 'ELITE SLIME', ghost: 'ELITE GHOST', skeleton: 'ELITE SKELETON', golem: 'ELITE GOLEM' };
@@ -1643,15 +1592,12 @@ export default function App() {
             // Red background pill
             ctx.fillStyle = 'rgba(180, 0, 0, 0.8)';
             ctx.beginPath();
-            ctx.roundRect(mob.x + 11 - nameW / 2, mob.y - 58 - offsetH, nameW, 14, 4);
+            ctx.roundRect(mob.x + 11 - nameW / 2, mob.y - 58, nameW, 14, 4);
             ctx.fill();
-            ctx.strokeStyle = '#ff0000';
-            ctx.lineWidth = 1;
-            ctx.strokeRect(mob.x + 11 - nameW / 2, mob.y - 58 - offsetH, nameW, 14);
             
             // Name text
             ctx.fillStyle = '#ffffff';
-            ctx.fillText(eName, mob.x + 11, mob.y - 47 - offsetH);
+            ctx.fillText(eName, mob.x + 11, mob.y - 47);
           }
 
           // ===== LEVEL BADGE =====
@@ -1672,23 +1618,23 @@ export default function App() {
           
           ctx.fillStyle = mob.isElite ? 'rgba(100,0,0,0.75)' : 'rgba(0,0,0,0.65)';
           ctx.beginPath();
-          ctx.roundRect(mob.x + 11 - txtWidth/2, mob.y - 46 - offsetH, txtWidth, 12, 3);
+          ctx.roundRect(mob.x + 11 - txtWidth/2, mob.y - 46, txtWidth, 12, 3);
           ctx.fill();
           
           ctx.fillStyle = lvlColor;
           ctx.textAlign = 'center';
-          ctx.fillText(txt, mob.x + 11, mob.y - 36 - offsetH);
+          ctx.fillText(txt, mob.x + 11, mob.y - 36);
 
           // ===== HP BAR =====
           const mobHpPct = Math.max(0, mob.hp / mob.maxHp);
           const barW = 24 * scale;
           ctx.fillStyle = '#550000';
-          ctx.fillRect(mob.x + 11 - barW/2, mob.y - 32 - offsetH, barW, 4);
+          ctx.fillRect(mob.x + 11 - barW/2, mob.y - 32, barW, 4);
           ctx.fillStyle = mobHpPct > 0.5 ? '#00dd00' : mobHpPct > 0.25 ? '#ffaa00' : '#ff2200';
-          ctx.fillRect(mob.x + 11 - barW/2, mob.y - 32 - offsetH, barW * mobHpPct, 4);
+          ctx.fillRect(mob.x + 11 - barW/2, mob.y - 32, barW * mobHpPct, 4);
           ctx.strokeStyle = '#000';
           ctx.lineWidth = 1;
-          ctx.strokeRect(mob.x + 11 - barW/2, mob.y - 32 - offsetH, barW, 4);
+          ctx.strokeRect(mob.x + 11 - barW/2, mob.y - 32, barW, 4);
         }
       }
 
@@ -1859,51 +1805,45 @@ export default function App() {
             ctx.restore();
 
           } else {
-            // === ARCHER ARROW: flecha más gruesa y definida ===
+            // === ARCHER ARROW: flecha compacta y rápida ===
             const angle = Math.atan2(proj.vy, proj.vx);
             ctx.save();
             ctx.translate(proj.x, proj.y);
             ctx.rotate(angle);
 
-            // Shaft (cuerpo) — grueso y dorado
+            // Shaft
             ctx.strokeStyle = '#a0720a';
-            ctx.lineWidth = 3.5;
+            ctx.lineWidth = 2.5;
             ctx.lineCap = 'round';
             ctx.beginPath();
-            ctx.moveTo(-10, 0);
-            ctx.lineTo(5, 0);
+            ctx.moveTo(-7, 0);
+            ctx.lineTo(3, 0);
             ctx.stroke();
 
-            // Arrowhead — triángulo grande y puntiagudo
+            // Arrowhead
             ctx.fillStyle = '#d4a017';
             ctx.strokeStyle = '#7a4e00';
-            ctx.lineWidth = 1;
+            ctx.lineWidth = 0.8;
             ctx.beginPath();
-            ctx.moveTo(14, 0);       // punta
-            ctx.lineTo(4, -4.5);     // ala izquierda
-            ctx.lineTo(6, 0);        // muesca central
-            ctx.lineTo(4, 4.5);      // ala derecha
+            ctx.moveTo(9, 0);       // punta
+            ctx.lineTo(3, -3);      // ala izquierda
+            ctx.lineTo(4, 0);       // muesca central
+            ctx.lineTo(3, 3);       // ala derecha
             ctx.closePath();
             ctx.fill();
             ctx.stroke();
 
-            // Fletching (plumas) — dos plumas separadas
-            ctx.strokeStyle = 'rgba(220, 235, 255, 0.9)';
-            ctx.lineWidth = 2;
+            // Fletching
+            ctx.strokeStyle = 'rgba(220, 235, 255, 0.85)';
+            ctx.lineWidth = 1.5;
             ctx.lineCap = 'round';
             ctx.beginPath();
-            ctx.moveTo(-10, 0);
-            ctx.lineTo(-16, -5);
+            ctx.moveTo(-7, 0);
+            ctx.lineTo(-11, -3.5);
             ctx.stroke();
             ctx.beginPath();
-            ctx.moveTo(-10, 0);
-            ctx.lineTo(-16, 5);
-            ctx.stroke();
-            // Nock (encastre)
-            ctx.beginPath();
-            ctx.moveTo(-14, -2.5);
-            ctx.lineTo(-10, 0);
-            ctx.lineTo(-14, 2.5);
+            ctx.moveTo(-7, 0);
+            ctx.lineTo(-11, 3.5);
             ctx.stroke();
 
             ctx.restore();
@@ -1911,46 +1851,7 @@ export default function App() {
         }
       }
 
-      // --- DEBUG ARCHER TARGET LOCK ---
-      if (window.debugClickPos) {
-        ctx.save();
-        ctx.strokeStyle = 'cyan';
-        ctx.lineWidth = 2;
-        ctx.beginPath();
-        ctx.moveTo(window.debugClickPos.x - 10, window.debugClickPos.y);
-        ctx.lineTo(window.debugClickPos.x + 10, window.debugClickPos.y);
-        ctx.moveTo(window.debugClickPos.x, window.debugClickPos.y - 10);
-        ctx.lineTo(window.debugClickPos.x, window.debugClickPos.y + 10);
-        ctx.stroke();
-        ctx.restore();
-      }
-      
-      // Draw mob hitboxes
-      if (myId && serverWorld.players[myId] && serverWorld.players[myId].charClass === 'Arquero') {
-        ctx.save();
-        ctx.strokeStyle = 'rgba(255,0,0,0.3)';
-        ctx.lineWidth = 1;
-        for (const mob of (serverWorld.mobs || [])) {
-          if (!mob.alive) continue;
-          ctx.beginPath();
-          ctx.arc(mob.x + 11, mob.y + 7, 50, 0, Math.PI * 2);
-          ctx.stroke();
-        }
-        ctx.restore();
-      }
-
       ctx.restore(); // Restaurar translate de cámara
-
-      // Draw debug HUD
-      ctx.save();
-      ctx.fillStyle = 'yellow';
-      ctx.font = '16px Arial';
-      ctx.textAlign = 'left';
-      ctx.fillText(`Target: ${localTargetId || 'None'} | Class: ${myId ? serverWorld.players[myId]?.charClass : '?'} | Mobs: ${(serverWorld.mobs || []).length}`, 20, 60);
-      if (window.debugClickPos) {
-        ctx.fillText(`Last Click: ${Math.floor(window.debugClickPos.x)}, ${Math.floor(window.debugClickPos.y)}`, 20, 80);
-      }
-      ctx.restore();
 
       // ─────────── MAPA (ZOOM Y COMPLETO) ───────────
       if (minimapDataRef.current && minimapCanvasRef.current) {

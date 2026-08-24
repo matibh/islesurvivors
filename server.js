@@ -60,7 +60,7 @@ const KNOCKBACK_FORCE = 33;
 // --- ARCHER CONSTANTS ---
 const ARCHER_RANGE = 250;
 const ARCHER_ATTACK_COOLDOWN = 500; // ms
-const ARROW_SPEED = 12; // px per tick (50ms) -> 240px per second
+const ARROW_SPEED = 18; // px per tick (50ms) -> 360px per second
 const ARROW_HOMING_STRENGTH = 0.15; // lerp factor for velocity turning per tick
 const ARROW_LIFETIME = 2000; // ms
 
