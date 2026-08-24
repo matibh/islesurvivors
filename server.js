@@ -1817,11 +1817,11 @@ io.on('connection', async (socket) => {
         const pClass = charData.char_class || 'Guerrero';
         const lvl = charData.level || 1;
         
-        let baseHp = 50, baseAttack = 5, baseDefense = 0, baseSpeed = 4.5;
+        let baseHp = 80, baseAttack = 10, baseDefense = 2, baseSpeed = 4.5;
         if (pClass === 'Arquero') {
-          baseHp = 40; baseAttack = 6; baseSpeed = 4.8;
+          baseHp = 35; baseAttack = 6; baseDefense = 0; baseSpeed = 4.8;
         } else if (pClass === 'Mago') {
-          baseHp = 45; baseAttack = 7; baseSpeed = 4.3;
+          baseHp = 40; baseAttack = 7; baseDefense = 0; baseSpeed = 4.3;
         }
 
         const calculatedStats = {
