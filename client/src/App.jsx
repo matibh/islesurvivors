@@ -1733,22 +1733,23 @@ export default function App() {
         ctx.restore();
       }
 
-      // --- ARCHER: Range Indicator ---
-      if (myId && serverWorld.players[myId] && serverWorld.players[myId].charClass === 'Arquero') {
+      // --- RANGED CLASS: Range Indicator & Target Reticle ---
+      const myClass = myId && serverWorld.players[myId] ? serverWorld.players[myId].charClass : null;
+      const isRangedClass = myClass === 'Arquero' || myClass === 'Mago';
+      const classRange = myClass === 'Mago' ? 280 : 250;
+
+      if (isRangedClass && myId && serverWorld.players[myId]) {
         const p = serverWorld.players[myId];
-        const pcx = p.x + 10; // Approx player center
+        const pcx = p.x + 10;
         const pcy = p.y + 10;
-        
+
+        // Range circle
         ctx.save();
         ctx.beginPath();
-        ctx.arc(pcx, pcy, 250, 0, Math.PI * 2);
-        
-        // Faint fill to make the zone obvious
-        ctx.fillStyle = 'rgba(255, 255, 255, 0.03)';
+        ctx.arc(pcx, pcy, classRange, 0, Math.PI * 2);
+        ctx.fillStyle = myClass === 'Mago' ? 'rgba(160, 40, 255, 0.04)' : 'rgba(255, 255, 255, 0.03)';
         ctx.fill();
-        
-        // Dashed border
-        ctx.strokeStyle = 'rgba(255, 255, 255, 0.3)';
+        ctx.strokeStyle = myClass === 'Mago' ? 'rgba(180, 60, 255, 0.35)' : 'rgba(255, 255, 255, 0.3)';
         ctx.setLineDash([5, 5]);
         ctx.lineWidth = 1.5;
         ctx.stroke();
@@ -1771,17 +1772,14 @@ export default function App() {
             ctx.rotate(rotAngle);
 
             if (myClass === 'Mago') {
-              // Reticle violeta para el Mago
               ctx.strokeStyle = inRange ? 'rgba(200, 80, 255, 0.95)' : 'rgba(255, 80, 80, 0.95)';
               ctx.lineWidth = 2;
               ctx.beginPath();
               ctx.arc(0, 0, 14 + pulse, 0, Math.PI * 2);
               ctx.stroke();
-              // Glow interior
               ctx.fillStyle = inRange ? 'rgba(180, 60, 255, 0.12)' : 'rgba(255, 80, 80, 0.08)';
               ctx.fill();
             } else {
-              // Reticle verde/rojo para el Arquero
               ctx.strokeStyle = inRange ? 'rgba(34, 197, 94, 0.95)' : 'rgba(255, 80, 80, 0.95)';
               ctx.lineWidth = 2;
               ctx.beginPath();
@@ -1789,7 +1787,6 @@ export default function App() {
               ctx.stroke();
             }
 
-            // Corner ticks (ambas clases)
             const r = 14 + pulse;
             const tick = 5;
             for (let i = 0; i < 4; i++) {
