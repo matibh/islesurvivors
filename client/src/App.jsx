@@ -857,14 +857,14 @@ export default function App() {
       const worldX = e.clientX + cx;
       const worldY = e.clientY + cy;
 
-      // Archer Target Lock: only on pointerdown (tap/click), not drag
+      // Ranged Target Lock: always targets closest alive mob to click point, no distance limit
       if (e.type === 'pointerdown' && myId && serverWorld.players[myId]) {
         const myPlayer = serverWorld.players[myId];
-        const isArcher = myPlayer.charClass === 'Arquero';
+        const isRanged = myPlayer.charClass === 'Arquero' || myPlayer.charClass === 'Mago';
         const mobs = serverWorld.mobs || [];
-        if (isArcher && mobs.length > 0) {
+        if (isRanged && mobs.length > 0) {
           let foundTarget = null;
-          let closestDist = 50; // px — generous for mobile taps
+          let closestDist = Infinity;
           for (const mob of mobs) {
             if (!mob.alive) continue;
             const mobCX = mob.x + 11;
@@ -880,14 +880,13 @@ export default function App() {
           if (foundTarget !== null) {
             localTargetId = foundTarget;
             socket.emit('setTarget', foundTarget);
-            // Critical: clear isPointerDown so the render loop won't override targetPos
             isPointerDown = false;
-            return; // Do NOT move when tapping a mob
+            return; // Never move — always target
           }
         }
       }
 
-      // Fallback: movement
+      // Fallback: movement (only for non-ranged classes or if no mobs alive)
       targetPos = { x: worldX, y: worldY };
       updateTargetInput();
     };
@@ -2022,9 +2021,7 @@ export default function App() {
           continue;
         }
         
-        const sx = ft.x - cameraX;
-        const sy = ft.y - cameraY;
-        
+        // ft.x and ft.y are in world coords; canvas is already translated
         ctx.fillStyle = ft.color || '#ffffff';
         ctx.globalAlpha = Math.max(0, ft.life);
         ctx.font = 'bold 14px Arial';
