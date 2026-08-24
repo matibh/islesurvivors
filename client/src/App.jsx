@@ -1232,6 +1232,8 @@ export default function App() {
         ctx.font = '18px Arial';
         for (const did in serverWorld.droppedItems) {
           const drop = serverWorld.droppedItems[did];
+          if (!drop || !drop.item) continue;
+          
           let emoji;
           const slot = drop.item.slot;
           if (slot === 'fruit') {
@@ -1672,7 +1674,7 @@ export default function App() {
         const hit = hits[i];
         const age = now - hit.time;
         if (age > 350) { hits.splice(i, 1); }
-        else {
+        else if (typeof hit.px === 'number' && typeof hit.py === 'number' && !isNaN(hit.px) && !isNaN(hit.py)) {
           const alpha = 1 - age / 350;
           const radius = 8 + (age / 350) * 20;
           ctx.beginPath();
@@ -1683,6 +1685,8 @@ export default function App() {
           ctx.fillStyle = 'rgba(255,255,0,' + alpha + ')';
           ctx.textAlign = 'center';
           ctx.fillText('💥', hit.px, hit.py - age / 9);
+        } else {
+          hits.splice(i, 1); // Remove invalid hits to prevent memory leaks
         }
       }
 
@@ -2055,8 +2059,8 @@ export default function App() {
         ctx.textAlign = 'center';
         ctx.strokeStyle = '#000';
         ctx.lineWidth = 1.5;
-        ctx.strokeText(ft.text, sx, sy);
-        ctx.fillText(ft.text, sx, sy);
+        ctx.strokeText(ft.text, ft.x, ft.y);
+        ctx.fillText(ft.text, ft.x, ft.y);
       }
       ctx.globalAlpha = 1.0;
       profileBlock('renderParticles', tPart);
