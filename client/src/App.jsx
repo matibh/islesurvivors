@@ -1314,8 +1314,8 @@ export default function App() {
 
       // Only update targetPos from pointer while dragging AND no archer target lock is active
       if (isPointerDown && !localTargetId && canvasRef.current && myId && serverWorld.players[myId]) {
-        let cx = serverWorld.players[myId].x - canvasRef.current.width / 2;
-        cy = serverWorld.players[myId].y - canvasRef.current.height / 2;
+        const cx = serverWorld.players[myId].x - canvasRef.current.width / 2;
+        const cy = serverWorld.players[myId].y - canvasRef.current.height / 2;
         targetPos = { x: pointerScreenPos.x + cx, y: pointerScreenPos.y + cy };
       }
       if (targetPos) updateTargetInput();
