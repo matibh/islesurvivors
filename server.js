@@ -1451,7 +1451,7 @@ function generateProceduralItem(mobType = null, forcedType = null, forcedRarity 
     const pool = LEGENDARY_POOL[type];
     const unique = pool[Math.floor(Math.random() * pool.length)];
     return {
-      id: type + '_' + crypto.randomUUID().substring(0,8),
+      id: type + '_' + Math.random().toString(36).substring(2, 10),
       name: unique.name,
       type: type,
       slot: type,
@@ -1549,7 +1549,7 @@ function generateProceduralItem(mobType = null, forcedType = null, forcedRarity 
   const adj = adjs[Math.floor(Math.random() * adjs.length)];
   
   return {
-    id: type + '_' + crypto.randomUUID().substring(0,8),
+    id: type + '_' + Math.random().toString(36).substring(2, 10),
     name: `${baseName} ${adj}`,
     type: type,
     slot: type,
