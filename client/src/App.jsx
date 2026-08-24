@@ -65,6 +65,7 @@ export default function App() {
   const [showNewChar, setShowNewChar] = useState(false);
   const [isLoadingChars, setIsLoadingChars] = useState(false);
   const [isCreatingChar, setIsCreatingChar] = useState(false);
+  const [showDebugHud, setShowDebugHud] = useState(false);
 
   const CLASS_EMOJIS = { Guerrero: '⚔️', Mago: '🧙', Arquero: '🏹' };
 
@@ -2652,20 +2653,35 @@ export default function App() {
       {/* ── TOP HUD ── */}
       <div className="hud-top">
         <div className="hud-left">
-          <div id="debug-hud" style={{ background: 'rgba(0,0,0,0.8)', padding: '6px 10px', borderRadius: '6px', color: '#4ade80', fontWeight: 'bold', fontSize: '12px', fontFamily: 'monospace', border: '1px solid #4ade80', marginRight: '12px', boxShadow: '0 0 8px rgba(74,222,128,0.4)', lineHeight: '1.4' }}>
-            <div id="fps-counter">60 FPS</div>
-            <div style={{ color: getPingColor() }}>RTT: {ping} ms</div>
-            <div id="debug-hud-frame" style={{ color: '#facc15' }}>Frame Delta: 0.0 ms</div>
-            <div id="debug-hud-stats">Pkt: 0.00 KB | Tick: 0.00 ms</div>
-            <div id="debug-hud-mobs" style={{ color: '#f97316', fontWeight: 'bold' }}>👾 Mobs: 0 visibles / 0 total</div>
-            <div id="debug-hud-objects" style={{ color: '#60a5fa' }}>Render: 0ms | Obj: P0 M0 D0 C0</div>
+          <div style={{ display: 'flex', alignItems: 'center', marginBottom: '8px' }}>
+            <button 
+              onClick={() => setShowDebugHud(!showDebugHud)}
+              style={{
+                background: 'rgba(0,0,0,0.6)', color: '#4ade80', border: '1px solid #4ade80',
+                borderRadius: '4px', padding: '4px 8px', fontSize: '12px', fontWeight: 'bold',
+                cursor: 'pointer', marginRight: '10px'
+              }}
+            >
+              {showDebugHud ? '[-]' : '[+]'} FPS/Ping
+            </button>
+            <div style={{ display: 'flex', flexDirection: 'column' }}>
+              <span className="hud-title">⚔️ IsleSurvivors</span>
+              <span className="hud-status" style={{ color: isConnected ? '#4ade80' : '#ef4444' }}>
+                {isConnected ? '🟢 Online' : '🔴 Offline'}
+              </span>
+            </div>
           </div>
-          <div style={{ display: 'flex', flexDirection: 'column' }}>
-            <span className="hud-title">⚔️ IsleSurvivors</span>
-            <span className="hud-status" style={{ color: isConnected ? '#4ade80' : '#ef4444' }}>
-              {isConnected ? '🟢 Online' : '🔴 Offline'}
-            </span>
-          </div>
+          
+          {showDebugHud && (
+            <div id="debug-hud" style={{ background: 'rgba(0,0,0,0.8)', padding: '6px 10px', borderRadius: '6px', color: '#4ade80', fontWeight: 'bold', fontSize: '12px', fontFamily: 'monospace', border: '1px solid #4ade80', boxShadow: '0 0 8px rgba(74,222,128,0.4)', lineHeight: '1.4' }}>
+              <div id="fps-counter">60 FPS</div>
+              <div style={{ color: getPingColor() }}>RTT: {ping} ms</div>
+              <div id="debug-hud-frame" style={{ color: '#facc15' }}>Frame Delta: 0.0 ms</div>
+              <div id="debug-hud-stats">Pkt: 0.00 KB | Tick: 0.00 ms</div>
+              <div id="debug-hud-mobs" style={{ color: '#f97316', fontWeight: 'bold' }}>👾 Mobs: 0 visibles / 0 total</div>
+              <div id="debug-hud-objects" style={{ color: '#60a5fa' }}>Render: 0ms | Obj: P0 M0 D0 C0</div>
+            </div>
+          )}
         </div>
 
         <div className="hud-center">
