@@ -2584,6 +2584,9 @@ setInterval(() => {
       const isMobTarget = currentTarget && currentTarget.id && currentTarget.type;
       
       const currentTargetValid = currentTarget && (() => {
+        // Must be alive
+        const isMobAlive = isMobTarget ? currentTarget.alive : currentTarget.hp > 0;
+        if (!isMobAlive) return false;
         const targetX = currentTarget.x + (isMobTarget ? MOB_WIDTH / 2 : PLAYER_SIZE / 2);
         const targetY = currentTarget.y + (isMobTarget ? MOB_HEIGHT / 2 : PLAYER_SIZE / 2);
         const dx = targetX - pcx;
@@ -2676,6 +2679,9 @@ setInterval(() => {
       const isMobTarget = currentTargetM && currentTargetM.id && currentTargetM.type;
       
       const currentTargetMValid = currentTargetM && (() => {
+        // Must be alive
+        const isMobAlive = isMobTarget ? currentTargetM.alive : currentTargetM.hp > 0;
+        if (!isMobAlive) return false;
         const targetX = currentTargetM.x + (isMobTarget ? MOB_WIDTH / 2 : PLAYER_SIZE / 2);
         const targetY = currentTargetM.y + (isMobTarget ? MOB_HEIGHT / 2 : PLAYER_SIZE / 2);
         const dx = targetX - pcx;

@@ -649,19 +649,24 @@ export default function App() {
       serverWorld.projectiles = world.projectiles || {};
       serverWorld.floatingTexts = world.floatingTexts || [];
 
-      // Sync localTargetId with server-authoritative targetId.
-      // NOTE: Do NOT emit setTarget(null) here when a mob dies — the server already
-      // handles auto-targeting the next enemy. Emitting null would create a ~50ms gap
-      // where the server clears the target, causing reconciliation glitches / micro-freezes.
+      // Invalidate target lock if mob is dead/gone
+      if (localTargetId) {
+        const targetMob = (serverWorld.mobs || []).find(m => m.id === localTargetId);
+        if (!targetMob || !targetMob.alive) {
+          localTargetId = null;
+          socket.emit('setTarget', null);
+        }
+      }
+      
+      // Sync localTargetId with server-authoritative targetId (for auto-targeting)
+      // When the server assigns a new target (e.g. auto-retarget after kill), re-emit
+      // the current inputs immediately so there's no 1-tick movement gap (stutter fix).
       if (myId && world.players[myId]) {
         const serverTargetId = world.players[myId].targetId || null;
         if (serverTargetId !== localTargetId) {
           localTargetId = serverTargetId;
-          // If a new target was auto-assigned by the server and we're using click-to-move,
-          // clear the stale targetPos so it doesn't fight with the new target context.
-          if (serverTargetId === null) {
-            targetPos = null;
-          }
+          // Re-emit current inputs immediately to avoid the server seeing a gap
+          socket.emit('input', inputs);
         }
       }
 
