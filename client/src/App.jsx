@@ -1610,7 +1610,7 @@ export default function App() {
               const FRAME_SIZE = 32;
               ctx.drawImage(ghostImg,
                 col * FRAME_SIZE, row * FRAME_SIZE, FRAME_SIZE, FRAME_SIZE,
-                mob.x - 5, mob.y - 18, 32, 32
+                mob.x - 1, mob.y - 12, 24, 24
               );
             } else {
               ctx.fillStyle = '#9333ea';
