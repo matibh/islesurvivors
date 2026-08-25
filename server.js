@@ -1591,6 +1591,47 @@ function calculateTotalStats(player) {
   return total;
 }
 
+function killPlayerByPlayer(victimId, killerId) {
+  const victim = state.players[victimId];
+  const killer = state.players[killerId];
+  
+  if (!victim || !killer) return;
+
+  killer.score += 1;
+  killer.kills += 1;
+  
+  const expGained = 20 + (victim.level * 5);
+  const goldGained = 10 + (victim.level * 3);
+  
+  killer.gold += goldGained;
+  io.to(killer.id).emit('notification', { message: `⚔️ ¡Mataste a ${victim.name || victim.id.substring(0,4)}!`, type: 'success' });
+  io.to(killer.id).emit('floatingText', { x: victim.x, y: victim.y, text: `+${expGained} XP`, color: '#a855f7' });
+  io.to(killer.id).emit('floatingText', { x: victim.x, y: victim.y + 15, text: `+${goldGained} 🪙`, color: '#fbbf24' });
+  syncInventory(killer.id);
+  addExp(killer.id, expGained);
+
+  io.emit('notification', { message: `💀 ${killer.name || killer.id.substring(0,4)} mató a ${victim.name || victim.id.substring(0,4)}`, type: 'error' });
+
+  const keepRPG = {
+    level: victim.level, exp: victim.exp, expToNext: victim.expToNext, gold: 0, statsBase: { ...victim.statsBase },
+    characterId: victim.characterId, name: victim.name, charClass: victim.charClass, color: victim.color
+  };
+  const s = victim.score;
+  delete state.players[victimId];
+  io.to(victimId).emit('playerDied', { respawnTime: RESPAWN_TIME });
+  if (respawnTimers[victimId]) clearTimeout(respawnTimers[victimId]);
+  respawnTimers[victimId] = setTimeout(() => spawnPlayer(victimId, s, keepRPG), RESPAWN_TIME);
+}
+
+function getTargetEntity(targetId) {
+  if (!targetId) return null;
+  const mob = state.mobs.find(m => m.id === targetId);
+  if (mob) return mob;
+  const player = state.players[targetId];
+  if (player && player.hp > 0) return player;
+  return null;
+}
+
 function addExp(socketId, amount) {
   const player = state.players[socketId];
   if (!player) return;
@@ -2538,18 +2579,23 @@ setInterval(() => {
       const pcx = player.x + PLAYER_SIZE / 2;
       const pcy = player.y + PLAYER_SIZE / 2;
 
-      // Auto-target: si no hay target válido (o está muerto/fuera de rango), buscar el mob más cercano dentro del rango
-      const currentTarget = player.targetId ? state.mobs.find(m => m.id === player.targetId) : null;
-      const currentTargetValid = currentTarget && currentTarget.alive && (() => {
-        const dx = (currentTarget.x + MOB_WIDTH / 2) - pcx;
-        const dy = (currentTarget.y + MOB_HEIGHT / 2) - pcy;
+      // Auto-target: buscar mob O jugador válido
+      const currentTarget = getTargetEntity(player.targetId);
+      const isMobTarget = currentTarget && currentTarget.id && currentTarget.type;
+      
+      const currentTargetValid = currentTarget && (() => {
+        const targetX = currentTarget.x + (isMobTarget ? MOB_WIDTH / 2 : PLAYER_SIZE / 2);
+        const targetY = currentTarget.y + (isMobTarget ? MOB_HEIGHT / 2 : PLAYER_SIZE / 2);
+        const dx = targetX - pcx;
+        const dy = targetY - pcy;
         return Math.sqrt(dx * dx + dy * dy) <= ARCHER_RANGE;
       })();
 
       if (!currentTargetValid) {
-        // Buscar el mob vivo más cercano dentro del rango
+        // Buscar el enemigo más cercano dentro del rango
         let closestDist = ARCHER_RANGE;
         let closestId = null;
+        
         for (const mob of state.mobs) {
           if (!mob.alive) continue;
           const dx = (mob.x + MOB_WIDTH / 2) - pcx;
@@ -2560,6 +2606,21 @@ setInterval(() => {
             closestId = mob.id;
           }
         }
+        
+        // También buscar jugadores cercanos
+        for (const pid of playerIds) {
+          if (pid === id) continue; // no atacarse a si mismo
+          const p = state.players[pid];
+          if (!p || p.hp <= 0) continue;
+          const dx = (p.x + PLAYER_SIZE / 2) - pcx;
+          const dy = (p.y + PLAYER_SIZE / 2) - pcy;
+          const dist = Math.sqrt(dx * dx + dy * dy);
+          if (dist <= closestDist) {
+            closestDist = dist;
+            closestId = pid;
+          }
+        }
+        
         if (closestId !== null) {
           player.targetId = closestId;
         } else {
@@ -2569,31 +2630,36 @@ setInterval(() => {
       }
 
       if (player.targetId) {
-        const targetMob = state.mobs.find(m => m.id === player.targetId);
-        if (targetMob && targetMob.alive) {
-          const mcx = targetMob.x + MOB_WIDTH / 2;
-          const mcy = targetMob.y + MOB_HEIGHT / 2;
-          const dx = mcx - pcx;
-          const dy = mcy - pcy;
-          const dist = Math.sqrt(dx * dx + dy * dy);
+        const targetEntity = getTargetEntity(player.targetId);
+        if (targetEntity) {
+          const isMob = targetEntity.type !== undefined;
+          const isValidAlive = isMob ? targetEntity.alive : targetEntity.hp > 0;
+          
+          if (isValidAlive) {
+            const tx = targetEntity.x + (isMob ? MOB_WIDTH / 2 : PLAYER_SIZE / 2);
+            const ty = targetEntity.y + (isMob ? MOB_HEIGHT / 2 : PLAYER_SIZE / 2);
+            const dx = tx - pcx;
+            const dy = ty - pcy;
+            const dist = Math.sqrt(dx * dx + dy * dy);
 
-          if (dist <= ARCHER_RANGE) {
-            const now = Date.now();
-            if (!player.lastShot || now - player.lastShot >= ARCHER_ATTACK_COOLDOWN) {
-              player.lastShot = now;
-              const angle = Math.atan2(dy, dx);
-              const projId = 'proj_' + nextProjectileId++;
-              state.projectiles[projId] = {
-                id: projId,
-                x: pcx,
-                y: pcy,
-                vx: Math.cos(angle) * ARROW_SPEED,
-                vy: Math.sin(angle) * ARROW_SPEED,
-                ownerId: id,
-                targetId: player.targetId,
-                damage: player.statsTotal.attack,
-                distanceTraveled: 0
-              };
+            if (dist <= ARCHER_RANGE) {
+              const now = Date.now();
+              if (!player.lastShot || now - player.lastShot >= ARCHER_ATTACK_COOLDOWN) {
+                player.lastShot = now;
+                const angle = Math.atan2(dy, dx);
+                const projId = 'proj_' + nextProjectileId++;
+                state.projectiles[projId] = {
+                  id: projId,
+                  x: pcx,
+                  y: pcy,
+                  vx: Math.cos(angle) * ARROW_SPEED,
+                  vy: Math.sin(angle) * ARROW_SPEED,
+                  ownerId: id,
+                  targetId: player.targetId,
+                  damage: player.statsTotal.attack,
+                  distanceTraveled: 0
+                };
+              }
             }
           }
         }
@@ -2605,17 +2671,23 @@ setInterval(() => {
       const pcx = player.x + PLAYER_SIZE / 2;
       const pcy = player.y + PLAYER_SIZE / 2;
 
-      // Auto-target: si no hay target válido, buscar el más cercano
-      const currentTargetM = player.targetId ? state.mobs.find(m => m.id === player.targetId) : null;
-      const currentTargetMValid = currentTargetM && currentTargetM.alive && (() => {
-        const dx = (currentTargetM.x + MOB_WIDTH / 2) - pcx;
-        const dy = (currentTargetM.y + MOB_HEIGHT / 2) - pcy;
+      // Auto-target: buscar mob O jugador válido
+      const currentTargetM = getTargetEntity(player.targetId);
+      const isMobTarget = currentTargetM && currentTargetM.id && currentTargetM.type;
+      
+      const currentTargetMValid = currentTargetM && (() => {
+        const targetX = currentTargetM.x + (isMobTarget ? MOB_WIDTH / 2 : PLAYER_SIZE / 2);
+        const targetY = currentTargetM.y + (isMobTarget ? MOB_HEIGHT / 2 : PLAYER_SIZE / 2);
+        const dx = targetX - pcx;
+        const dy = targetY - pcy;
         return Math.sqrt(dx * dx + dy * dy) <= MAGO_RANGE;
       })();
 
       if (!currentTargetMValid) {
         let closestDist = MAGO_RANGE;
         let closestId = null;
+        
+        // Buscar el mob vivo más cercano
         for (const mob of state.mobs) {
           if (!mob.alive) continue;
           const dx = (mob.x + MOB_WIDTH / 2) - pcx;
@@ -2626,36 +2698,56 @@ setInterval(() => {
             closestId = mob.id;
           }
         }
+        
+        // También buscar jugadores cercanos
+        for (const pid of playerIds) {
+          if (pid === id) continue; // no atacarse a si mismo
+          const p = state.players[pid];
+          if (!p || p.hp <= 0) continue;
+          const dx = (p.x + PLAYER_SIZE / 2) - pcx;
+          const dy = (p.y + PLAYER_SIZE / 2) - pcy;
+          const dist = Math.sqrt(dx * dx + dy * dy);
+          if (dist <= closestDist) {
+            closestDist = dist;
+            closestId = pid;
+          }
+        }
+        
         player.targetId = closestId;
       }
 
       if (player.targetId) {
-        const targetMob = state.mobs.find(m => m.id === player.targetId);
-        if (targetMob && targetMob.alive) {
-          const mcx = targetMob.x + MOB_WIDTH / 2;
-          const mcy = targetMob.y + MOB_HEIGHT / 2;
-          const dx = mcx - pcx;
-          const dy = mcy - pcy;
-          const dist = Math.sqrt(dx * dx + dy * dy);
+        const targetEntity = getTargetEntity(player.targetId);
+        if (targetEntity) {
+          const isMob = targetEntity.type !== undefined;
+          const isValidAlive = isMob ? targetEntity.alive : targetEntity.hp > 0;
+          
+          if (isValidAlive) {
+            const tx = targetEntity.x + (isMob ? MOB_WIDTH / 2 : PLAYER_SIZE / 2);
+            const ty = targetEntity.y + (isMob ? MOB_HEIGHT / 2 : PLAYER_SIZE / 2);
+            const dx = tx - pcx;
+            const dy = ty - pcy;
+            const dist = Math.sqrt(dx * dx + dy * dy);
 
-          if (dist <= MAGO_RANGE) {
-            const now = Date.now();
-            if (!player.lastShot || now - player.lastShot >= MAGO_ATTACK_COOLDOWN) {
-              player.lastShot = now;
-              const angle = Math.atan2(dy, dx);
-              const projId = 'proj_' + nextProjectileId++;
-              state.projectiles[projId] = {
-                id: projId,
-                type: 'orb',
-                x: pcx,
-                y: pcy,
-                vx: Math.cos(angle) * ORB_SPEED,
-                vy: Math.sin(angle) * ORB_SPEED,
-                ownerId: id,
-                targetId: player.targetId,
-                damage: Math.floor(player.statsTotal.attack * 1.5), // Pega un 50% más fuerte
-                distanceTraveled: 0
-              };
+            if (dist <= MAGO_RANGE) {
+              const now = Date.now();
+              if (!player.lastShot || now - player.lastShot >= MAGO_ATTACK_COOLDOWN) {
+                player.lastShot = now;
+                const angle = Math.atan2(dy, dx);
+                const projId = 'proj_' + nextProjectileId++;
+                state.projectiles[projId] = {
+                  id: projId,
+                  type: 'orb',
+                  x: pcx,
+                  y: pcy,
+                  vx: Math.cos(angle) * ORB_SPEED,
+                  vy: Math.sin(angle) * ORB_SPEED,
+                  ownerId: id,
+                  targetId: player.targetId,
+                  damage: Math.floor(player.statsTotal.attack * 1.5), // Pega un 50% más fuerte
+                  distanceTraveled: 0
+                };
+              }
             }
           }
         }
@@ -3141,54 +3233,15 @@ setInterval(() => {
         p2.hp -= dmg1;
         p1.hp -= dmg2;
 
-        const handleDeath = (victim, killer) => {
-          if (!state.players[killer.id]) return; 
-          
-          killer.score += 1;
-          killer.kills += 1;
-          
-          const expGained = 20 + (victim.level * 5);
-          const goldGained = 10 + (victim.level * 3);
-          
-          killer.gold += goldGained;
-          io.to(killer.id).emit('notification', { message: `⚔️ ¡Mataste a ${victim.name || victim.id.substring(0,4)}!`, type: 'success' });
-          io.to(killer.id).emit('floatingText', { x: victim.x, y: victim.y, text: `+${expGained} XP`, color: '#a855f7' });
-          io.to(killer.id).emit('floatingText', { x: victim.x, y: victim.y + 15, text: `+${goldGained} 🪙`, color: '#fbbf24' });
-          syncInventory(killer.id);
-          addExp(killer.id, expGained);
-
-          io.emit('notification', { message: `💀 ${killer.name || killer.id.substring(0,4)} mató a ${victim.name || victim.id.substring(0,4)}`, type: 'error' });
-        };
-
         const p1Dead = p1.hp <= 0;
         const p2Dead = p2.hp <= 0;
 
         if (p1Dead && state.players[p1.id]) {
-          handleDeath(p1, p2);
-          
-          const keepRPG = {
-            level: p1.level, exp: p1.exp, expToNext: p1.expToNext, gold: 0, statsBase: { ...p1.statsBase },
-            characterId: p1.characterId, name: p1.name, charClass: p1.charClass, color: p1.color
-          };
-          const s = p1.score;
-          delete state.players[p1.id];
-          io.to(p1.id).emit('playerDied', { respawnTime: RESPAWN_TIME });
-          if (respawnTimers[p1.id]) clearTimeout(respawnTimers[p1.id]);
-          respawnTimers[p1.id] = setTimeout(() => spawnPlayer(p1.id, s, keepRPG), RESPAWN_TIME);
+          killPlayerByPlayer(p1.id, p2.id);
         }
 
         if (p2Dead && state.players[p2.id]) {
-          handleDeath(p2, p1);
-          
-          const keepRPG = {
-            level: p2.level, exp: p2.exp, expToNext: p2.expToNext, gold: 0, statsBase: { ...p2.statsBase },
-            characterId: p2.characterId, name: p2.name, charClass: p2.charClass, color: p2.color
-          };
-          const s = p2.score;
-          delete state.players[p2.id];
-          io.to(p2.id).emit('playerDied', { respawnTime: RESPAWN_TIME });
-          if (respawnTimers[p2.id]) clearTimeout(respawnTimers[p2.id]);
-          respawnTimers[p2.id] = setTimeout(() => spawnPlayer(p2.id, s, keepRPG), RESPAWN_TIME);
+          killPlayerByPlayer(p2.id, p1.id);
         }
 
         playerHitCounter++;
@@ -3728,12 +3781,15 @@ setInterval(() => {
     const projLifetime = proj.type === 'orb' ? ORB_LIFETIME : ARROW_LIFETIME;
 
     // Homing: si el target sigue vivo, corregir dirección suavemente
-    const targetMob = state.mobs.find(m => m.id === proj.targetId);
-    if (targetMob && targetMob.alive) {
-      const mcx = targetMob.x + MOB_WIDTH / 2;
-      const mcy = targetMob.y + MOB_HEIGHT / 2;
-      const dx = mcx - proj.x;
-      const dy = mcy - proj.y;
+    const targetEntity = getTargetEntity(proj.targetId);
+    const isMob = targetEntity && targetEntity.type !== undefined;
+    const isValidAlive = targetEntity && (isMob ? targetEntity.alive : targetEntity.hp > 0);
+
+    if (isValidAlive) {
+      const tx = targetEntity.x + (isMob ? MOB_WIDTH / 2 : PLAYER_SIZE / 2);
+      const ty = targetEntity.y + (isMob ? MOB_HEIGHT / 2 : PLAYER_SIZE / 2);
+      const dx = tx - proj.x;
+      const dy = ty - proj.y;
       const dist = Math.sqrt(dx * dx + dy * dy);
       if (dist > 0) {
         const desiredVx = (dx / dist) * projSpeed;
@@ -3920,6 +3976,35 @@ setInterval(() => {
     }
     if (hit) continue;
 
+    // Colisión con jugadores (PvP)
+    for (const pid of playerIds) {
+      if (pid === proj.ownerId) continue;
+      const p = state.players[pid];
+      if (!p || p.hp <= 0) continue;
+      
+      const pcx = p.x + PLAYER_SIZE / 2;
+      const pcy = p.y + PLAYER_SIZE / 2;
+      const dx = proj.x - pcx;
+      const dy = proj.y - pcy;
+      const collisionRadius = PLAYER_SIZE / 2 + 4;
+      
+      if (Math.sqrt(dx * dx + dy * dy) < collisionRadius) {
+        const dmg = Math.max(1, proj.damage - Math.floor(p.statsTotal.defense * 0.5));
+        p.hp -= dmg;
+        
+        io.to(proj.ownerId).emit('playerHit', { px: proj.x, py: proj.y });
+        
+        if (p.hp <= 0) {
+          killPlayerByPlayer(p.id, proj.ownerId);
+        }
+        
+        delete state.projectiles[projId];
+        hit = true;
+        break;
+      }
+    }
+    if (hit) continue;
+
     // Colisión con paredes (tiles no caminables)
     const tileCol = Math.floor(proj.x / TILE_SIZE);
     const tileRow = Math.floor(proj.y / TILE_SIZE);
@@ -3974,7 +4059,8 @@ setInterval(() => {
 
   // --- FOV (Field of View) Culling Espacial ---
   // Tamaño máximo de la pantalla + margen. 1200px es suficiente para resoluciones anchas.
-  const VIEW_DIST = 1200; 
+  const VIEW_DIST = 1200;
+
   const VIEW_DIST_SQ = VIEW_DIST * VIEW_DIST;
 
   for (const pid of playerIds) {

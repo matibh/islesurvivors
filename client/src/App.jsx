@@ -863,10 +863,12 @@ export default function App() {
         const myPlayer = serverWorld.players[myId];
         const isRanged = myPlayer.charClass === 'Arquero' || myPlayer.charClass === 'Mago';
         const mobs = serverWorld.mobs || [];
-        if (isRanged && mobs.length > 0) {
-          const MOB_TAP_RADIUS = 50; // generous hitbox per mob
+        if (isRanged) {
+          const MOB_TAP_RADIUS = 50; // generous hitbox per mob/player
           let foundTarget = null;
           let closestDist = MOB_TAP_RADIUS;
+          
+          // Check Mobs
           for (const mob of mobs) {
             if (!mob.alive) continue;
             const mobCX = mob.x + 11;
@@ -879,8 +881,26 @@ export default function App() {
               foundTarget = mob.id;
             }
           }
+          
+          // Check Players
+          if (serverWorld.players) {
+            for (const pid in serverWorld.players) {
+              if (pid === myId) continue;
+              const p = serverWorld.players[pid];
+              const pCX = p.x + 7; // PLAYER_SIZE/2
+              const pCY = p.y + 7;
+              const dx = worldX - pCX;
+              const dy = worldY - pCY;
+              const dist = Math.sqrt(dx * dx + dy * dy);
+              if (dist < closestDist) {
+                closestDist = dist;
+                foundTarget = pid;
+              }
+            }
+          }
+          
           if (foundTarget !== null) {
-            // Clicked near a mob — target it, do NOT move
+            // Clicked near a mob or player — target it, do NOT move
             localTargetId = foundTarget;
             socket.emit('setTarget', foundTarget);
             isPointerDown = false;
@@ -1467,6 +1487,29 @@ export default function App() {
 
         } else if (entity.type === 'player') {
           const { id, sPlayer, rPlayer } = entity;
+
+          // ===== TAP HITBOX INDICATOR (visible target zone) =====
+          const myClassForHitbox = myId && serverWorld.players[myId] ? serverWorld.players[myId].charClass : null;
+          if (id !== myId && (myClassForHitbox === 'Arquero' || myClassForHitbox === 'Mago')) {
+            const pCX = rPlayer.x + 7;
+            const pCY = rPlayer.y + 7;
+            const isCurrentTarget = id === localTargetId;
+            ctx.save();
+            ctx.beginPath();
+            ctx.arc(pCX, pCY, 50, 0, Math.PI * 2);
+            ctx.fillStyle = isCurrentTarget
+              ? 'rgba(255, 80, 80, 0.07)'
+              : 'rgba(255, 255, 255, 0.04)';
+            ctx.fill();
+            ctx.strokeStyle = isCurrentTarget
+              ? 'rgba(255, 80, 80, 0.25)'
+              : 'rgba(255, 255, 255, 0.12)';
+            ctx.lineWidth = 1;
+            ctx.setLineDash([4, 5]);
+            ctx.stroke();
+            ctx.setLineDash([]);
+            ctx.restore();
+          }
 
           // Sprite del jugador
           if (playerImgReady && playerImg.complete && playerImg.naturalWidth > 0) {
