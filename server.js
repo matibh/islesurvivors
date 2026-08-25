@@ -2535,16 +2535,29 @@ setInterval(() => {
     player.proximitySlowMult = 1.0;
     
     const spd = baseSpd * slowMult;
+    
+    // Slow por disparar (para clases de rango)
+    const SHOT_SLOW_MULT = 0.4;    // velocidad al 40% mientras dispara
+    const SHOT_SLOW_DURATION = 300; // ms que dura el slow
+    let shotSlowMult = 1.0;
+    if ((player.charClass === 'Arquero' || player.charClass === 'Mago') && player.lastShotTime) {
+      const msSinceShot = Date.now() - player.lastShotTime;
+      if (msSinceShot < SHOT_SLOW_DURATION) {
+        shotSlowMult = SHOT_SLOW_MULT;
+      }
+    }
+    
+    const finalSpd = spd * shotSlowMult;
     const moving = player.inputs.x !== 0 || player.inputs.y !== 0;
 
     // Movimiento X con detección de choque con pared
-    let nextX = player.x + player.inputs.x * spd;
+    let nextX = player.x + player.inputs.x * finalSpd;
     if (isWalkable(nextX, player.y, PLAYER_SIZE)) {
       player.x = nextX;
     }
     
     // Movimiento Y con detección de choque con pared
-    let nextY = player.y + player.inputs.y * spd;
+    let nextY = player.y + player.inputs.y * finalSpd;
     if (isWalkable(player.x, nextY, PLAYER_SIZE)) {
       player.y = nextY;
     }
@@ -2646,6 +2659,7 @@ setInterval(() => {
               const now = Date.now();
               if (!player.lastShot || now - player.lastShot >= ARCHER_ATTACK_COOLDOWN) {
                 player.lastShot = now;
+                player.lastShotTime = now;
                 const angle = Math.atan2(dy, dx);
                 const projId = 'proj_' + nextProjectileId++;
                 state.projectiles[projId] = {
@@ -2733,6 +2747,7 @@ setInterval(() => {
               const now = Date.now();
               if (!player.lastShot || now - player.lastShot >= MAGO_ATTACK_COOLDOWN) {
                 player.lastShot = now;
+                player.lastShotTime = now;
                 const angle = Math.atan2(dy, dx);
                 const projId = 'proj_' + nextProjectileId++;
                 state.projectiles[projId] = {
