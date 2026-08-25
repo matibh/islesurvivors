@@ -431,11 +431,10 @@ export default function App() {
     let puddleImgReady   = true;
 
     // Load terrain sprites
-    const grassImg = getAsset('grass');
+    const grassImgs = [1, 2, 3, 4, 5, 6, 7, 8, 9].map(n => getAsset(`grass${n}`));
     const sandImg  = getAsset('sand');
     const piso1Img = getAsset('piso1');
     const dustImg  = getAsset('dust');
-    let grassImgReady = true;
     let sandImgReady  = true;
     let piso1ImgReady = true;
     let dustImgReady  = true;
@@ -445,6 +444,9 @@ export default function App() {
       lastPlayerChunk = { cx: -1, cy: -1 };
     };
     if (!dustImg.complete) dustImg.onload = onTerrainLoad;
+    grassImgs.forEach(img => {
+      if (img && !img.complete) img.onload = onTerrainLoad;
+    });
 
     const resourceImgs = {
       pisogold:   getAsset('pisogold'),
@@ -556,10 +558,19 @@ export default function App() {
           const tx = c * TILE_SIZE;
           const ty = r * TILE_SIZE;
           switch(tile) {
-            case 1: // Pasto
-              if (grassImgReady) { chunkCtx.drawImage(grassImg, tx, ty, TILE_SIZE, TILE_SIZE); }
-              else { chunkCtx.fillStyle = (c + r) % 2 === 0 ? '#22c55e' : '#20b55a'; chunkCtx.fillRect(tx, ty, TILE_SIZE, TILE_SIZE); }
+            case 1: { // Pasto (usar aleatoriamente grass1..grass9 de forma determinística por coordenadas)
+              const tileX = (startCol !== undefined ? startCol : cx * 25) + c;
+              const tileY = (startRow !== undefined ? startRow : cy * 25) + r;
+              const gIdx = Math.abs((tileX * 73856093) ^ (tileY * 19349663)) % grassImgs.length;
+              const gImg = grassImgs[gIdx];
+              if (gImg && (gImg.complete ? gImg.naturalWidth > 0 : true)) {
+                chunkCtx.drawImage(gImg, tx, ty, TILE_SIZE, TILE_SIZE);
+              } else {
+                chunkCtx.fillStyle = (c + r) % 2 === 0 ? '#22c55e' : '#20b55a';
+                chunkCtx.fillRect(tx, ty, TILE_SIZE, TILE_SIZE);
+              }
               break;
+            }
             case 2: // Arena
               if (sandImgReady) { chunkCtx.drawImage(sandImg, tx, ty, TILE_SIZE, TILE_SIZE); }
               else { chunkCtx.fillStyle = '#fde047'; chunkCtx.fillRect(tx, ty, TILE_SIZE, TILE_SIZE); }
@@ -2228,7 +2239,8 @@ export default function App() {
     // 1. Pre-cargar todos los sprites del mundo
     const SPRITE_NAMES = [
       'slime', 'ghost', 'golem', 'skeleton', 'ch002', 'chest', 'puddle_green',
-      'grass', 'sand', 'piso1', 'pisogold', 'pisohierro',
+      'grass1', 'grass2', 'grass3', 'grass4', 'grass5', 'grass6', 'grass7', 'grass8', 'grass9',
+      'sand', 'piso1', 'pisogold', 'pisohierro',
       'tree1', 'tree2', 'tree3', 'vetaoro', 'vetahierro',
       'btree1', 'cactus1', 'wall1', 'wall2', 'wall3',
       'column1', 'column2', 'column3'
