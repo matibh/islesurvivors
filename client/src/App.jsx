@@ -920,7 +920,15 @@ export default function App() {
     };
     const handlePointerUp = () => { 
       isPointerDown = false;
-      if (!targetPos) { inputs.x = 0; inputs.y = 0; socket.emit('input', inputs); } 
+      // Only stop if no WASD keys are held — otherwise clicking to target a mob
+      // while walking would send 0,0 and freeze the player for a tick.
+      const anyWasdHeld = keys.w || keys.a || keys.s || keys.d || keys.ArrowUp || keys.ArrowDown || keys.ArrowLeft || keys.ArrowRight;
+      if (anyWasdHeld) {
+        // WASD is still active — re-emit movement so the server doesn't see a gap
+        updateInputsFromKeys();
+      } else if (!targetPos) {
+        inputs.x = 0; inputs.y = 0; socket.emit('input', inputs);
+      }
     };
     const handlePointerMove = (e) => { 
       if (isPointerDown) {
