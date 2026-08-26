@@ -212,7 +212,7 @@ export default function App() {
       const r = await fetch(`${API}/api/characters`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${authSession.token}` },
-        body: JSON.stringify({ name: newCharName.trim(), char_class: newCharClass }),
+        body: JSON.stringify({ name: newCharName.trim(), char_class: 'Guerrero' }),
       });
       const data = await r.json();
       if (!r.ok) { alert(data.error); return; }
@@ -2718,17 +2718,10 @@ export default function App() {
                     background:'rgba(0,0,0,0.4)', color:'#fff', fontSize:13 }}
                   autoFocus maxLength={16} required disabled={isCreatingChar}
                 />
-                <select
-                  value={newCharClass}
-                  onChange={e => setNewCharClass(e.target.value)}
-                  disabled={isCreatingChar}
-                  style={{ padding:'6px 8px', borderRadius:6, border:'1px solid #4f46e5',
-                    background:'rgba(0,0,0,0.4)', color:'#fff', fontSize:13 }}
-                >
-                  <option value="Guerrero">⚔️ Guerrero</option>
-                  <option value="Mago">🧙 Mago</option>
-                  <option value="Arquero">🏹 Arquero</option>
-                </select>
+                <div style={{ padding:'6px 8px', borderRadius:6, border:'1px solid rgba(79,70,229,0.5)',
+                  background:'rgba(79,70,229,0.15)', color:'#a5b4fc', fontSize:13, fontWeight:'bold', textAlign:'center' }}>
+                  ⚔️ Guerrero
+                </div>
                 <button type="submit" disabled={isCreatingChar} style={{
                   padding:'7px', borderRadius:6, border:'none', background: isCreatingChar ? '#374151' : '#4f46e5',
                   color:'#fff', cursor: isCreatingChar ? 'wait' : 'pointer', fontWeight:'bold' }}>

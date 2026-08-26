@@ -1562,6 +1562,20 @@ function generateProceduralItem(mobType = null, forcedType = null, forcedRarity 
 }
 // ===================================================================
 
+function getEffectiveClass(player) {
+  if (!player || !player.equipment || !player.equipment.orb) {
+    return 'Guerrero';
+  }
+  const orb = player.equipment.orb;
+  if (orb.id === 'orb_violet' || orb.color === '#a855f7' || (orb.name && orb.name.toLowerCase().includes('violeta'))) {
+    return 'Mago';
+  }
+  if (orb.id === 'orb_green' || orb.color === '#22c55e' || (orb.name && orb.name.toLowerCase().includes('verde'))) {
+    return 'Arquero';
+  }
+  return 'Guerrero';
+}
+
 function calculateTotalStats(player) {
   let total = {
     maxHp: player.statsBase.maxHp,
@@ -1843,8 +1857,7 @@ app.post('/api/characters', requireAuth, async (req, res) => {
   if (!name || name.trim().length < 2)
     return res.status(400).json({ error: 'Nombre de al menos 2 caracteres' });
 
-  const validClasses = ['Guerrero', 'Mago', 'Arquero'];
-  const finalClass = validClasses.includes(char_class) ? char_class : 'Guerrero';
+  const finalClass = 'Guerrero';
 
   // Máximo 3 personajes
   const { count } = await supabase
@@ -2579,6 +2592,9 @@ setInterval(() => {
       player.frame = 0;
     }
     
+    // Actualizar clase dinámica según la orbe equipada (Violeta -> Mago, Verde -> Arquero, Sin orbe/otra -> Guerrero)
+    player.charClass = getEffectiveClass(player);
+
     // HP Regen (applied every tick, rate is HP/second, game loop is 50ms)
     const regenRate = player.statsTotal.regen || 0;
     if (regenRate > 0 && player.hp < player.statsTotal.maxHp) {
