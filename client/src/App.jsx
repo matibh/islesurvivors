@@ -34,6 +34,82 @@ const ITEM_EMOJIS = {
 
 const RESOURCE_SELL_PRICES = { superior_essence: 300, essence: 50, ore1: 20, ore2: 15, wood: 5 };
 
+function FloatingItemTooltip({ activeTooltip, inventory }) {
+  if (!activeTooltip) return null;
+  const item = activeTooltip.slot ? inventory[activeTooltip.slot] : activeTooltip.item;
+  if (!item) return null;
+  const { rect } = activeTooltip;
+  if (!rect) return null;
+
+  const tooltipWidth = 220;
+  const padding = 10;
+  const viewportWidth = window.innerWidth;
+  const viewportHeight = window.innerHeight;
+
+  let left = rect.left + rect.width / 2 - tooltipWidth / 2;
+  if (left < padding) left = padding;
+  if (left + tooltipWidth > viewportWidth - padding) {
+    left = viewportWidth - padding - tooltipWidth;
+  }
+
+  const estimatedHeight = 150;
+  let top = rect.top - estimatedHeight - 8;
+
+  // Flip below slot if too close to top of screen
+  if (top < padding) {
+    top = rect.bottom + 8;
+  }
+
+  if (top + estimatedHeight > viewportHeight - padding) {
+    top = Math.max(padding, viewportHeight - padding - estimatedHeight);
+  }
+
+  const basePrice = item.price ?? RESOURCE_SELL_PRICES[item.id] ?? 0;
+  const amount = item.amount || 1;
+  const totalSell = Math.floor(basePrice * 0.5) * amount;
+
+  return (
+    <div
+      className="inv-item-tooltip-floating"
+      style={{
+        left: `${left}px`,
+        top: `${top}px`,
+        width: `${tooltipWidth}px`,
+      }}
+    >
+      <div className={`inv-item-name rarity-${item.rarityName || 'normal'}`}>{item.name}</div>
+      
+      {item.rarityName && (
+        <div style={{fontSize: '10px', color: '#94a3b8', marginBottom: '6px', textTransform: 'uppercase', textAlign: 'center'}}>
+          Rareza: {item.rarityName === 'normal' ? 'Normal' : item.rarityName === 'magic' ? 'Mágico' : item.rarityName === 'rare' ? 'Raro' : 'Legendario'}
+        </div>
+      )}
+      
+      {item.stats && (
+        <div className="inv-item-stats">
+          {Object.entries(item.stats).map(([k, v]) => (
+            <span key={k} className="stat-badge">
+              +{typeof v === 'number' && v < 1 ? (v * 100).toFixed(0) + '%' : v} {k}
+            </span>
+          ))}
+        </div>
+      )}
+      
+      {item.description && (
+        <div className="item-desc" style={item.rarityName === 'legendary' ? { color: '#fbbf24', fontStyle: 'italic', textShadow: '0 0 6px rgba(251,191,36,0.4)' } : {}}>
+          "{item.description}"
+        </div>
+      )}
+      
+      {totalSell > 0 && (
+        <div style={{ marginTop: '6px', fontSize: '10px', color: '#fbbf24', borderTop: '1px solid rgba(255,255,255,0.15)', paddingTop: '4px', textAlign: 'center' }}>
+          🪙 Vender: <strong>{totalSell}g</strong>{amount > 1 ? ` (${amount}×${Math.floor(basePrice * 0.5)}g)` : ''}
+        </div>
+      )}
+    </div>
+  );
+}
+
 
 export default function App() {
   const canvasRef = useRef(null);
@@ -177,6 +253,7 @@ export default function App() {
   const [showShop, setShowShop] = useState(false);
   const [showInventory, setShowInventory] = useState(false);
   const [selectedSlot, setSelectedSlot] = useState(null);
+  const [activeTooltip, setActiveTooltip] = useState(null);
   const [notifications, setNotifications] = useState([]);
   const [chatMessages, setChatMessages] = useState([]);
   const [chatInput, setChatInput] = useState('');
@@ -2421,44 +2498,50 @@ export default function App() {
   const buyItem = (itemId, slot) => { socketRef.current?.emit('buyItem', { itemId, slot }); };
   const sellItem = (slot) => { socketRef.current?.emit('sellItem', { slot }); };
 
-  const expPercent = Math.min(100, (playerStats.exp / playerStats.expToNext) * 100);
-  const weapons = shopItems.filter(i => i.type === 'weapon');
-  const armors = shopItems.filter(i => i.type === 'chestplate');
-  const helmets = shopItems.filter(i => i.type === 'helmet');
-  const rings = shopItems.filter(i => i.type === 'ring');
-
-  const shopSections = [
-    ['⚔️ Armas', weapons, 'weapon'],
-    ['🛡️ Armaduras', armors, 'chestplate'],
-    ['⛑️ Cascos', helmets, 'helmet'],
-    ['💍 Anillos (Slot 1)', rings, 'ring1'],
-    ['💍 Anillos (Slot 2)', rings, 'ring2'],
-  ];
-
   const renderSlot = (slot, label, slotClass = '') => {
     const item = inventory[slot];
     const isSelected = selectedSlot === slot;
+
+    const handleMouseEnter = (e) => {
+      if (item) {
+        const rect = e.currentTarget.getBoundingClientRect();
+        setActiveTooltip({ item, slot, rect });
+      }
+    };
+
+    const handleMouseLeave = () => {
+      if (!selectedSlot || selectedSlot !== slot) {
+        setActiveTooltip(null);
+      }
+    };
 
     return (
       <div 
         key={slot} 
         className={`inv-slot-wrapper ${slotClass} ${isSelected ? 'is-selected' : ''}`}
         style={{ position: 'relative' }}
+        onMouseEnter={handleMouseEnter}
+        onMouseLeave={handleMouseLeave}
       >
         <div 
           className={`inv-slot ${item ? `has-item rarity-${item.rarityName || 'normal'}` : 'empty'} ${isSelected ? 'selected-slot' : ''}`}
           onClick={(e) => {
             e.stopPropagation();
+            const rect = e.currentTarget.getBoundingClientRect();
             if (selectedSlot === slot) {
               setSelectedSlot(null);
+              setActiveTooltip(null);
             } else if (item) {
               setSelectedSlot(slot);
+              setActiveTooltip({ item, slot, rect });
             } else {
               setSelectedSlot(null);
+              setActiveTooltip(null);
             }
           }}
           draggable={!!item}
           onDragStart={(e) => {
+            setActiveTooltip(null);
             e.dataTransfer.setData('text/plain', slot);
             document.body.classList.add('is-dragging-global');
           }}
@@ -2481,7 +2564,7 @@ export default function App() {
               <div className="inv-item-icon">
                   {item.slot === 'resource' ? (
                     item.id === 'superior_essence' ? <span className="essence-glow" style={{color: '#a855f7', textShadow: '0 0 8px #a855f7'}}>💎</span> :
-                  item.id === 'essence' ? <span className="essence-glow">✨</span> : 
+                    item.id === 'essence' ? <span className="essence-glow">✨</span> : 
                     item.id === 'ore1' ? <img src="/sprites/pisogold.png" style={{width: '32px', height: '32px', imageRendering: 'pixelated'}} /> : 
                     item.id === 'ore2' ? <img src="/sprites/pisohierro.png" style={{width: '32px', height: '32px', imageRendering: 'pixelated'}} /> :
                     item.id === 'wood' ? '🪵' : '📦'
@@ -2491,46 +2574,6 @@ export default function App() {
             </>
           ) : null}
         </div>
-
-        {item && (
-          <div className="inv-item-tooltip">
-            <div className={`inv-item-name rarity-${item.rarityName || 'normal'}`}>{item.name}</div>
-            
-            {item.rarityName && (
-              <div style={{fontSize: '10px', color: '#94a3b8', marginBottom: '6px', textTransform: 'uppercase'}}>
-                Rareza: {item.rarityName === 'normal' ? 'Normal' : item.rarityName === 'magic' ? 'Mágico' : item.rarityName === 'rare' ? 'Raro' : 'Legendario'}
-              </div>
-            )}
-            
-            {item.stats && (
-              <div className="inv-item-stats">
-                {Object.entries(item.stats).map(([k, v]) => (
-                  <span key={k} className="stat-badge">
-                    +{typeof v === 'number' && v < 1 ? (v * 100).toFixed(0) + '%' : v} {k}
-                  </span>
-                ))}
-              </div>
-            )}
-            
-            {item.description && (
-              <div className="item-desc" style={item.rarityName === 'legendary' ? { color: '#fbbf24', fontStyle: 'italic', textShadow: '0 0 6px rgba(251,191,36,0.4)' } : {}}>
-                "{item.description}"
-              </div>
-            )}
-            
-          {(() => {
-            const basePrice = item.price ?? RESOURCE_SELL_PRICES[item.id] ?? 0;
-            const amount = item.amount || 1;
-            const totalSell = Math.floor(basePrice * 0.5) * amount;
-            if (totalSell <= 0) return null;
-            return (
-              <div style={{ marginTop: '4px', fontSize: '10px', color: '#fbbf24', borderTop: '1px solid rgba(255,255,255,0.1)', paddingTop: '4px' }}>
-                🪙 Vender: <strong>{totalSell}g</strong>{amount > 1 ? ` (${amount}×${Math.floor(basePrice * 0.5)}g)` : ''}
-              </div>
-            );
-          })()}
-        </div>
-        )}
       </div>
     );
   };
@@ -2945,8 +2988,8 @@ export default function App() {
 
       {/* ── INVENTORY MODAL ── */}
       {showInventory && (
-        <div className="modal-overlay" onClick={() => setShowInventory(false)}>
-          <div className="modal-box" onClick={(e) => { e.stopPropagation(); setSelectedSlot(null); }}>
+        <div className="modal-overlay" onClick={() => { setShowInventory(false); setSelectedSlot(null); setActiveTooltip(null); }}>
+          <div className="modal-box" onClick={(e) => { e.stopPropagation(); setSelectedSlot(null); setActiveTooltip(null); }}>
             <div className="modal-header">
               <h2>🎒 Equipo Actual</h2>
               <span className="gold-display">
@@ -3177,6 +3220,9 @@ export default function App() {
       </div>
 
       {/* ── CHAT GLOBAL ── */}
+      {showInventory && (
+        <FloatingItemTooltip activeTooltip={activeTooltip} inventory={inventory} />
+      )}
     </div> // end game-wrapper playing
       )}
     </div>
