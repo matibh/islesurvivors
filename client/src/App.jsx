@@ -26,10 +26,12 @@ const SLOT_LABELS = {
   chestplate: '🛡️ Pecho',
   ring1: '💍 Anillo 1',
   ring2: '💍 Anillo 2',
+  amulet: '🧿 Amuleto',
+  orb: '🔮 Orbe',
 };
 
 const ITEM_EMOJIS = {
-  weapon: '⚔️', chestplate: '🛡️', helmet: '🪖', ring: '💍', amulet: '📿'
+  weapon: '⚔️', chestplate: '🛡️', helmet: '🪖', ring: '💍', amulet: '🧿', orb: '🔮'
 };
 
 const RESOURCE_SELL_PRICES = { superior_essence: 300, essence: 50, ore1: 20, ore2: 15, wood: 5 };
@@ -248,7 +250,7 @@ export default function App() {
     level: 1, exp: 0, expToNext: 100, gold: 0, hp: 100, maxHp: 100,
     attack: 5, defense: 0, speed: 4.5, critChance: 0.05, critDamage: 1.5
   });
-  const [inventory, setInventory] = useState({ weapon: null, helmet: null, chestplate: null, ring1: null, ring2: null, amulet: null });
+  const [inventory, setInventory] = useState({ weapon: null, helmet: null, chestplate: null, ring1: null, ring2: null, amulet: null, orb: null });
   const [shopItems, setShopItems] = useState([]);
   const [showShop, setShowShop] = useState(false);
   const [showInventory, setShowInventory] = useState(false);
@@ -1372,6 +1374,7 @@ export default function App() {
           else if (slot === 'helmet') emoji = '🪖';
           else if (slot === 'ring') emoji = '💍';
           else if (slot === 'amulet') emoji = '📿';
+          else if (slot === 'orb') emoji = '🔮';
           else emoji = '📦';
           
           // Usar timestamp LOCAL del cliente para evitar clock drift con el VPS.
@@ -2568,6 +2571,14 @@ export default function App() {
                     item.id === 'ore1' ? <img src="/sprites/pisogold.png" style={{width: '32px', height: '32px', imageRendering: 'pixelated'}} /> : 
                     item.id === 'ore2' ? <img src="/sprites/pisohierro.png" style={{width: '32px', height: '32px', imageRendering: 'pixelated'}} /> :
                     item.id === 'wood' ? '🪵' : '📦'
+                  ) : item.slot === 'orb' ? (
+                    <span className="orb-icon-glow" style={{
+                      display: 'inline-block',
+                      filter: `drop-shadow(0 0 6px ${item.color || '#a855f7'})`,
+                      textShadow: `0 0 10px ${item.color || '#a855f7'}`
+                    }}>
+                      🔮
+                    </span>
                   ) : ITEM_EMOJIS[item.slot] || '📦'}
               </div>
               {item.amount > 1 && <div className="item-amount-badge">{item.amount}</div>}
@@ -3060,6 +3071,7 @@ export default function App() {
                     {renderSlot('chestplate', '🛡️ Pecho', 'eq-chestplate')}
                     {renderSlot('ring1', '💍 Anillo 1', 'eq-ring1')}
                     {renderSlot('ring2', '💍 Anillo 2', 'eq-ring2')}
+                    {renderSlot('orb', '🔮 Orbe', 'eq-orb')}
                   </div>
                 </div>
 

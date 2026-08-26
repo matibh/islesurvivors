@@ -1574,7 +1574,7 @@ function calculateTotalStats(player) {
     penetration: player.statsBase.penetration || 0,
   };
 
-  const equipSlots = ['helmet', 'chestplate', 'weapon', 'ring1', 'ring2', 'amulet'];
+  const equipSlots = ['helmet', 'chestplate', 'weapon', 'ring1', 'ring2', 'amulet', 'orb'];
   for (const slot of equipSlots) {
     const item = player.equipment[slot];
     if (item && item.stats) {
@@ -1702,7 +1702,7 @@ function spawnPlayer(socketId, initialScore = 0, keepRPG = null) {
     gold:      rpgData.gold,
     statsBase: rpgData.statsBase,
     equipment: {
-      weapon: null, helmet: null, chestplate: null, amulet: null, ring1: null, ring2: null,
+      weapon: null, helmet: null, chestplate: null, amulet: null, ring1: null, ring2: null, orb: null,
       ...Object.fromEntries(Array.from({ length: 20 }, (_, i) => [`inv${i}`, null])),
       ...Object.fromEntries(Array.from({ length: 4 }, (_, i) => [`craft${i}`, null])),
       ...(keepRPG?.equipment || {})
@@ -1854,9 +1854,20 @@ app.post('/api/characters', requireAuth, async (req, res) => {
   if (count >= 3)
     return res.status(400).json({ error: 'Máximo 3 personajes por cuenta' });
 
+  const initialEquipment = {
+    weapon: null, helmet: null, chestplate: null, amulet: null, ring1: null, ring2: null, orb: null,
+    inv0: { id: 'orb_red', name: 'Orbe Roja', slot: 'orb', type: 'orb', color: '#ef4444', rarity: 1, rarityName: 'normal', description: 'Una resplandeciente orbe de fuego.' },
+    inv1: { id: 'orb_blue', name: 'Orbe Azul', slot: 'orb', type: 'orb', color: '#3b82f6', rarity: 1, rarityName: 'normal', description: 'Una resplandeciente orbe de agua.' },
+    inv2: { id: 'orb_green', name: 'Orbe Verde', slot: 'orb', type: 'orb', color: '#22c55e', rarity: 1, rarityName: 'normal', description: 'Una resplandeciente orbe de naturaleza.' },
+    inv3: { id: 'orb_yellow', name: 'Orbe Amarilla', slot: 'orb', type: 'orb', color: '#eab308', rarity: 1, rarityName: 'normal', description: 'Una resplandeciente orbe de luz.' },
+    inv4: { id: 'orb_violet', name: 'Orbe Violeta', slot: 'orb', type: 'orb', color: '#a855f7', rarity: 1, rarityName: 'normal', description: 'Una resplandeciente orbe arcana.' },
+    ...Object.fromEntries(Array.from({ length: 15 }, (_, i) => [`inv${i + 5}`, null])),
+    ...Object.fromEntries(Array.from({ length: 4 }, (_, i) => [`craft${i}`, null]))
+  };
+
   const { data, error } = await supabase
     .from('characters')
-    .insert({ user_id: req.user.id, name: name.trim().substring(0, 16), char_class: finalClass })
+    .insert({ user_id: req.user.id, name: name.trim().substring(0, 16), char_class: finalClass, equipment: initialEquipment })
     .select()
     .single();
   if (error) return res.status(500).json({ error: error.message });
@@ -1921,7 +1932,7 @@ io.on('connection', async (socket) => {
           gold:      (charData.gold && !isNaN(charData.gold)) ? charData.gold : 0,
           statsBase: calculatedStats,
           equipment: {
-            weapon: null, helmet: null, chestplate: null, amulet: null, ring1: null, ring2: null,
+            weapon: null, helmet: null, chestplate: null, amulet: null, ring1: null, ring2: null, orb: null,
             ...Object.fromEntries(Array.from({ length: 20 }, (_, i) => [`inv${i}`, null])),
             ...Object.fromEntries(Array.from({ length: 4 }, (_, i) => [`craft${i}`, null])),
             ...(charData.equipment || {})
@@ -2075,7 +2086,7 @@ io.on('connection', async (socket) => {
         }
       }
     } else {
-      const equipSlots = ['weapon', 'helmet', 'chestplate', 'amulet', 'ring1', 'ring2'];
+      const equipSlots = ['weapon', 'helmet', 'chestplate', 'amulet', 'ring1', 'ring2', 'orb'];
       
       const isTargetEquip = equipSlots.includes(targetSlot);
       if (isTargetEquip && sourceItem.slot !== (targetSlot.startsWith('ring') ? 'ring' : targetSlot)) {
