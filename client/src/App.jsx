@@ -2802,7 +2802,7 @@ export default function App() {
           <div className="hud-level">
             <span className="level-badge">⭐ Nv. {playerStats.level}</span>
             <div className="exp-bar-container">
-              <div className="exp-bar-fill" style={{ width: expPercent + '%' }}></div>
+              <div className="exp-bar-fill" style={{ width: Math.min(100, (playerStats.exp / (playerStats.expToNext || 1)) * 100) + '%' }}></div>
             </div>
             <span className="exp-text">{playerStats.exp}/{playerStats.expToNext} EXP</span>
           </div>
