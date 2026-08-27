@@ -4398,13 +4398,8 @@ setInterval(() => {
               if (cmob.hp <= 0) killMob(cmob, proj.ownerId);
               chained++;
               
-              const chainProjId = 'proj_' + nextProjectileId++;
-              state.projectiles[chainProjId] = {
-                id: chainProjId, type: 'chain_lightning', ownerId: proj.ownerId, targetId: cmob.id,
-                startX: mob.x + MOB_WIDTH / 2, startY: mob.y + MOB_HEIGHT / 2,
-                targetX: cmob.x + MOB_WIDTH / 2, targetY: cmob.y + MOB_HEIGHT / 2,
-                spawnTime: Date.now(), duration: LIGHTNING_DURATION
-              };
+              cmob.chainLightningFrom = { x: mob.x + MOB_WIDTH / 2, y: mob.y + MOB_HEIGHT / 2 };
+              cmob.chainLightningUntil = Date.now() + LIGHTNING_DURATION;
             }
           }
         }

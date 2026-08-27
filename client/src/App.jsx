@@ -1819,6 +1819,58 @@ export default function App() {
             ctx.restore();
           }
 
+          // ===== CHAIN LIGHTNING VISUAL =====
+          if (mob.chainLightningUntil && Date.now() < mob.chainLightningUntil && mob.chainLightningFrom) {
+            const fx = mob.chainLightningFrom.x;
+            const fy = mob.chainLightningFrom.y;
+            const tx = mob.x + 11;
+            const ty = mob.y + 7;
+            const elapsed = Date.now() - (mob.chainLightningUntil - LIGHTNING_DURATION_CLIENT);
+            const duration = LIGHTNING_DURATION_CLIENT;
+            const alpha = Math.max(0, Math.min(1.0, (mob.chainLightningUntil - Date.now()) / 150));
+            const dx = tx - fx;
+            const dy = ty - fy;
+            const dist = Math.sqrt(dx * dx + dy * dy);
+            if (dist > 2) {
+              ctx.save();
+              ctx.globalAlpha = alpha;
+              const segments = Math.max(4, Math.floor(dist / 14));
+              const nx = -dy / dist;
+              const ny = dx / dist;
+              ctx.beginPath();
+              ctx.moveTo(fx, fy);
+              for (let i = 1; i < segments; i++) {
+                const t2 = i / segments;
+                const bx = fx + dx * t2;
+                const by = fy + dy * t2;
+                const jitter = Math.sin(t2 * Math.PI) * (6 + Math.random() * 8);
+                const off = (Math.random() - 0.5) * jitter;
+                ctx.lineTo(bx + nx * off, by + ny * off);
+              }
+              ctx.lineTo(tx, ty);
+              ctx.strokeStyle = 'rgba(74, 222, 128, 0.9)';
+              ctx.lineWidth = 6;
+              ctx.shadowColor = '#22c55e';
+              ctx.shadowBlur = 20;
+              ctx.stroke();
+              ctx.strokeStyle = '#bbf7d0';
+              ctx.lineWidth = 3;
+              ctx.shadowBlur = 6;
+              ctx.stroke();
+              ctx.strokeStyle = '#ffffff';
+              ctx.lineWidth = 1.5;
+              ctx.shadowBlur = 0;
+              ctx.stroke();
+              ctx.beginPath();
+              ctx.arc(tx, ty, 8 + Math.random() * 4, 0, Math.PI * 2);
+              ctx.fillStyle = 'rgba(134, 239, 172, 0.7)';
+              ctx.shadowColor = '#22c55e';
+              ctx.shadowBlur = 16;
+              ctx.fill();
+              ctx.restore();
+            }
+          }
+
           // ===== ICE SLOW AURA =====
           if (mob.slowedUntil && Date.now() < mob.slowedUntil) {
             const mcx = mob.x + 11;
@@ -2065,6 +2117,8 @@ export default function App() {
           }
         }
       }
+      const LIGHTNING_DURATION_CLIENT = 400;
+
 
       // --- PROJECTILE RENDERING (Archer arrows + Mage orbs) ---
       if (serverWorld.projectiles) {
