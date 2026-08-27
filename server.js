@@ -74,7 +74,7 @@ const ORB_LIFETIME = 2500; // ms
 // --- LIGHTNING (ORBE AMARILLA) CONSTANTS ---
 const LIGHTNING_RANGE = 220;
 const LIGHTNING_ATTACK_COOLDOWN = 600; // ms
-const LIGHTNING_DURATION = 250; // ms (vida total del haz)
+const LIGHTNING_DURATION = 400; // ms (vida total del haz)
 
 // --- ICE (ORBE AZUL) CONSTANTS ---
 const ICE_RANGE = 220;
