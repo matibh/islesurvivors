@@ -2102,6 +2102,173 @@ export default function App() {
             continue;
           }
 
+          if (proj.type === 'chain_lightning') {
+            // === CHAIN LIGHTNING: rayo verde-amarillo que salta de mob a mob ===
+            const now = Date.now();
+            const elapsed = now - (proj.spawnTime || now);
+            const duration = proj.duration || 250;
+            if (elapsed > duration) continue;
+
+            const progress = Math.min(1.0, elapsed / 80);
+            const alpha = Math.max(0, Math.min(1.0, (duration - elapsed) / 100));
+
+            const sx = proj.startX;
+            const sy = proj.startY;
+            const tx = proj.targetX;
+            const ty = proj.targetY;
+            if (sx === undefined || tx === undefined) continue;
+
+            const curTx = sx + (tx - sx) * progress;
+            const curTy = sy + (ty - sy) * progress;
+            const dx = curTx - sx;
+            const dy = curTy - sy;
+            const dist = Math.sqrt(dx * dx + dy * dy);
+
+            if (dist > 2) {
+              ctx.save();
+              ctx.globalAlpha = alpha;
+
+              const segments = Math.max(4, Math.floor(dist / 14));
+              const nx = -dy / dist;
+              const ny = dx / dist;
+
+              ctx.beginPath();
+              ctx.moveTo(sx, sy);
+              for (let i = 1; i < segments; i++) {
+                const t2 = i / segments;
+                const basePx = sx + dx * t2;
+                const basePy = sy + dy * t2;
+                const jitter = Math.sin(t2 * Math.PI) * (8 + Math.random() * 10);
+                const offset = (Math.random() - 0.5) * jitter;
+                ctx.lineTo(basePx + nx * offset, basePy + ny * offset);
+              }
+              ctx.lineTo(curTx, curTy);
+
+              // Glow exterior verde
+              ctx.strokeStyle = 'rgba(74, 222, 128, 0.7)';
+              ctx.lineWidth = 5;
+              ctx.shadowColor = '#22c55e';
+              ctx.shadowBlur = 14;
+              ctx.stroke();
+
+              // Línea interior amarillo-verde
+              ctx.strokeStyle = '#bbf7d0';
+              ctx.lineWidth = 2.5;
+              ctx.stroke();
+
+              // Núcleo blanco
+              ctx.strokeStyle = '#ffffff';
+              ctx.lineWidth = 1;
+              ctx.stroke();
+
+              if (progress >= 0.9) {
+                ctx.beginPath();
+                ctx.arc(curTx, curTy, 8 + Math.random() * 5, 0, Math.PI * 2);
+                ctx.fillStyle = 'rgba(134, 239, 172, 0.6)';
+                ctx.shadowColor = '#22c55e';
+                ctx.shadowBlur = 14;
+                ctx.fill();
+              }
+
+              ctx.restore();
+            }
+            continue;
+          }
+
+          if (proj.type === 'net') {
+            // === NET: red verde que vuela y se expande al impactar ===
+            const now = Date.now();
+            const elapsed = now - (proj.spawnTime || now);
+            const duration = proj.duration || 500;
+            if (elapsed > duration) continue;
+
+            const sx = proj.startX;
+            const sy = proj.startY;
+            const tx = proj.targetX;
+            const ty = proj.targetY;
+            if (sx === undefined || tx === undefined) continue;
+
+            const flyDuration = duration * 0.5; // primera mitad: vuela
+            const expandDuration = duration * 0.5; // segunda mitad: se expande
+
+            if (elapsed < flyDuration) {
+              // FASE 1: red viajando como proyectil
+              const t2 = elapsed / flyDuration;
+              const cx = sx + (tx - sx) * t2;
+              const cy = sy + (ty - sy) * t2;
+              const alpha = 0.9;
+
+              ctx.save();
+              ctx.globalAlpha = alpha;
+              ctx.translate(cx, cy);
+
+              // Nodo central
+              ctx.beginPath();
+              ctx.arc(0, 0, 3, 0, Math.PI * 2);
+              ctx.fillStyle = '#22c55e';
+              ctx.shadowColor = '#4ade80';
+              ctx.shadowBlur = 8;
+              ctx.fill();
+
+              // Hilos de la red
+              const lines = 6;
+              const lineLen = 9;
+              ctx.strokeStyle = 'rgba(74, 222, 128, 0.9)';
+              ctx.lineWidth = 1.5;
+              for (let li = 0; li < lines; li++) {
+                const angle = (Math.PI * 2 / lines) * li;
+                ctx.beginPath();
+                ctx.moveTo(0, 0);
+                ctx.lineTo(Math.cos(angle) * lineLen, Math.sin(angle) * lineLen);
+                ctx.stroke();
+              }
+              // Círculos concéntricos
+              for (let ci = 1; ci <= 2; ci++) {
+                ctx.beginPath();
+                ctx.arc(0, 0, lineLen * (ci / 2), 0, Math.PI * 2);
+                ctx.strokeStyle = `rgba(74, 222, 128, ${0.6 / ci})`;
+                ctx.lineWidth = 1;
+                ctx.stroke();
+              }
+
+              ctx.restore();
+            } else {
+              // FASE 2: red expandiéndose en el objetivo
+              const t2 = (elapsed - flyDuration) / expandDuration;
+              const expandR = 4 + t2 * 20;
+              const alpha = Math.max(0, 1 - t2);
+
+              ctx.save();
+              ctx.globalAlpha = alpha;
+              ctx.translate(tx, ty);
+
+              // Red expandida: líneas radiales
+              const lines = 8;
+              ctx.strokeStyle = 'rgba(74, 222, 128, 0.85)';
+              ctx.lineWidth = 1.5;
+              ctx.shadowColor = '#22c55e';
+              ctx.shadowBlur = 6;
+              for (let li = 0; li < lines; li++) {
+                const angle = (Math.PI * 2 / lines) * li;
+                ctx.beginPath();
+                ctx.moveTo(0, 0);
+                ctx.lineTo(Math.cos(angle) * expandR, Math.sin(angle) * expandR);
+                ctx.stroke();
+              }
+              // Círculos de la red
+              for (let ci = 1; ci <= 3; ci++) {
+                ctx.beginPath();
+                ctx.arc(0, 0, expandR * (ci / 3), 0, Math.PI * 2);
+                ctx.strokeStyle = `rgba(74, 222, 128, ${alpha * 0.7})`;
+                ctx.lineWidth = 1;
+                ctx.stroke();
+              }
+
+              ctx.restore();
+            }
+            continue;
+          }
+
           if (proj.type === 'orb') {
             // === MAGE ORB: bola mágica violeta con glow ===
             const t = Date.now();

@@ -4274,9 +4274,13 @@ setInterval(() => {
                   
                   const chainProjId = 'proj_' + nextProjectileId++;
                   state.projectiles[chainProjId] = {
-                    id: chainProjId, type: 'lightning', ownerId: proj.ownerId, targetId: mob.id,
-                    damage: 0, hitApplied: true, startX: targetEntity.x + MOB_WIDTH / 2,
-                    startY: targetEntity.y + MOB_HEIGHT / 2, spawnTime: Date.now(), duration: LIGHTNING_DURATION
+                    id: chainProjId, type: 'chain_lightning', ownerId: proj.ownerId, targetId: mob.id,
+                    damage: 0, hitApplied: true,
+                    startX: targetEntity.x + MOB_WIDTH / 2,
+                    startY: targetEntity.y + MOB_HEIGHT / 2,
+                    targetX: mob.x + MOB_WIDTH / 2,
+                    targetY: mob.y + MOB_HEIGHT / 2,
+                    spawnTime: Date.now(), duration: LIGHTNING_DURATION
                   };
                 }
               }
@@ -4379,8 +4383,15 @@ setInterval(() => {
           if (shooterPlayer.archerHitCount % 3 === 0) {
             mob.rootedUntil = Date.now() + ORB_NET_ROOT_DURATION;
             io.to(proj.ownerId).emit('floatingText', { x: mob.x, y: mob.y, text: '🕸️ ROOTED', color: '#22c55e' });
+            const netProjId = 'proj_' + nextProjectileId++;
+            state.projectiles[netProjId] = {
+              id: netProjId, type: 'net', ownerId: proj.ownerId,
+              startX: proj.x, startY: proj.y,
+              targetX: mob.x + MOB_WIDTH / 2,
+              targetY: mob.y + MOB_HEIGHT / 2,
+              spawnTime: Date.now(), duration: 500
+            };
           }
-
         }
 
         // Actualizar target lock del mob hacia el shooter (igual que el melee)
