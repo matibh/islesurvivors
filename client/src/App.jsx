@@ -268,6 +268,7 @@ export default function App() {
   const [isCrafting, setIsCrafting] = useState(false);
   const [craftResultItem, setCraftResultItem] = useState(null);
   const [showFullMap, setShowFullMap] = useState(false);
+  const [orbLevelUpData, setOrbLevelUpData] = useState(null);
   const chatHideTimer = useRef(null);
   const chatEndRef = useRef(null);
   const floatingTextsRef = useRef([]);
@@ -805,6 +806,9 @@ export default function App() {
     socket.on('notification', ({ message, type }) => { addNotification(message, type); });
     socket.on('levelUp', ({ level }) => {
       addNotification('⬆️ ¡NIVEL UP! Ahora eres nivel ' + level, 'levelup');
+    });
+    socket.on('orbLevelUpChoices', (data) => {
+      setOrbLevelUpData(data);
     });
     socket.on('playerDied', (data) => { deadUntil = Date.now() + data.respawnTime; });
 
@@ -3086,6 +3090,26 @@ export default function App() {
               <div className="exp-bar-fill" style={{ width: Math.min(100, (playerStats.exp / (playerStats.expToNext || 1)) * 100) + '%' }}></div>
             </div>
             <span className="exp-text">{playerStats.exp}/{playerStats.expToNext} EXP</span>
+
+            {inventory.orb && (
+              <div style={{ marginTop: '6px', width: '200px', margin: '6px auto 0' }}>
+                <span style={{ color: inventory.orb.color || '#a855f7', fontWeight: 'bold', fontSize: '12px' }}>
+                  {inventory.orb.name} (Nv. {inventory.orb.orbLevel || 1})
+                </span>
+                <div className="exp-bar-container" style={{ height: '6px', background: 'rgba(0,0,0,0.5)', marginTop: '2px' }}>
+                  <div 
+                    className="exp-bar-fill" 
+                    style={{ 
+                      background: inventory.orb.color || '#a855f7',
+                      width: Math.min(100, ((inventory.orb.orbXP || 0) / (inventory.orb.orbXPToNext || 150)) * 100) + '%' 
+                    }}
+                  ></div>
+                </div>
+                <span className="exp-text" style={{ fontSize: '10px', marginTop: '1px' }}>
+                  {Math.floor(inventory.orb.orbXP || 0)}/{inventory.orb.orbXPToNext || 150} EXP
+                </span>
+              </div>
+            )}
           </div>
           <div className="hud-hp">
             ❤️ {Math.ceil(playerStats.hp)}/{playerStats.maxHp}
@@ -3504,6 +3528,79 @@ export default function App() {
       {/* ── CHAT GLOBAL ── */}
       {showInventory && (
         <FloatingItemTooltip activeTooltip={activeTooltip} inventory={inventory} />
+      )}
+
+      {/* ── ORB LEVEL UP MODAL ── */}
+      {orbLevelUpData && (
+        <div style={{
+          position: 'fixed', top: 0, left: 0, right: 0, bottom: 0,
+          background: 'rgba(0,0,0,0.85)', backdropFilter: 'blur(10px)',
+          display: 'flex', alignItems: 'center', justifyContent: 'center',
+          zIndex: 100000,
+          animation: 'fadeIn 0.3s ease-out'
+        }}>
+          <div style={{
+            background: 'linear-gradient(135deg, #1e293b, #0f172a)',
+            padding: '30px', borderRadius: '16px',
+            border: `2px solid ${orbLevelUpData.orbColor || '#a855f7'}`,
+            width: '90%', maxWidth: '600px',
+            boxShadow: `0 0 40px ${orbLevelUpData.orbColor || '#a855f7'}40`,
+            textAlign: 'center', color: '#fff'
+          }}>
+            <h2 style={{ fontSize: '28px', marginBottom: '10px', textShadow: `0 0 10px ${orbLevelUpData.orbColor || '#a855f7'}` }}>
+              ¡{orbLevelUpData.orbName || 'Tu Orbe'} subió de nivel!
+            </h2>
+            <p style={{ color: '#cbd5e1', marginBottom: '30px', fontSize: '16px' }}>
+              Elige una mejora para tu orbe. Esta decisión es permanente.
+            </p>
+            
+            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(180px, 1fr))', gap: '15px' }}>
+              {orbLevelUpData.choices && orbLevelUpData.choices.map((choice, idx) => (
+                <div 
+                  key={idx}
+                  onClick={() => {
+                    socketRef.current?.emit('orbUpgradeChoice', { choiceId: choice.id });
+                    setOrbLevelUpData(null);
+                  }}
+                  style={{
+                    background: 'rgba(255,255,255,0.05)',
+                    border: '1px solid rgba(255,255,255,0.1)',
+                    borderRadius: '12px',
+                    padding: '20px 15px',
+                    cursor: 'pointer',
+                    transition: 'all 0.2s ease',
+                    display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center'
+                  }}
+                  onMouseEnter={(e) => {
+                    e.currentTarget.style.background = 'rgba(255,255,255,0.1)';
+                    e.currentTarget.style.transform = 'translateY(-3px)';
+                    e.currentTarget.style.borderColor = orbLevelUpData.orbColor || '#a855f7';
+                    e.currentTarget.style.boxShadow = `0 5px 15px ${orbLevelUpData.orbColor || '#a855f7'}40`;
+                  }}
+                  onMouseLeave={(e) => {
+                    e.currentTarget.style.background = 'rgba(255,255,255,0.05)';
+                    e.currentTarget.style.transform = 'translateY(0)';
+                    e.currentTarget.style.borderColor = 'rgba(255,255,255,0.1)';
+                    e.currentTarget.style.boxShadow = 'none';
+                  }}
+                >
+                  <div style={{ 
+                    fontSize: '32px', marginBottom: '10px',
+                    textShadow: choice.id.startsWith('skill_') ? `0 0 15px ${orbLevelUpData.orbColor}` : 'none'
+                  }}>
+                    {choice.id.startsWith('skill_') ? '🌟' : '📈'}
+                  </div>
+                  <h3 style={{ fontSize: '18px', marginBottom: '8px', color: choice.id.startsWith('skill_') ? orbLevelUpData.orbColor : '#fff' }}>
+                    {choice.label}
+                  </h3>
+                  <p style={{ fontSize: '13px', color: '#94a3b8', margin: 0, lineHeight: 1.4 }}>
+                    {choice.description}
+                  </p>
+                </div>
+              ))}
+            </div>
+          </div>
+        </div>
       )}
     </div> // end game-wrapper playing
       )}

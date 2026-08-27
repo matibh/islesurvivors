@@ -90,6 +90,15 @@ const FIRE_ORB_LIFETIME = 2000; // ms
 const FIRE_BURN_DURATION = 3500; // ms que dura el fuego sobre el enemigo
 const FIRE_BURN_DPS = 0.8; // factor daño por tick (se multiplica por attack del jugador)
 
+// --- ORB LEVELING CONSTANTS ---
+const ORB_XP_BASE = 150;
+const ORB_STAT_RANGE_BONUS    = 25;
+const ORB_STAT_COOLDOWN_BONUS = 75;
+const ORB_STAT_SPEED_BONUS    = 2;
+const ORB_STAT_DAMAGE_BONUS   = 0.15;
+const ORB_CHAIN_RADIUS        = 120;
+const ORB_NET_ROOT_DURATION   = 800;
+
 // --- FRUIT CONSTANTS ---
 const FRUIT_TYPES = [
   { id: 'apple',      name: 'Manzana',   emoji: '🍎', heal: 8  },
@@ -1707,6 +1716,19 @@ function getEffectiveClass(player) {
   return 'Guerrero';
 }
 
+function getOrbStats(player) {
+  const base = { rangeBonus: 0, cooldownBonus: 0, speedBonus: 0, damageBonus: 0 };
+  if (!player || !player.equipment || !player.equipment.orb) return base;
+  const orb = player.equipment.orb;
+  if (!orb.orbStats) return base;
+  return {
+    rangeBonus: orb.orbStats.rangeBonus || 0,
+    cooldownBonus: orb.orbStats.cooldownBonus || 0,
+    speedBonus: orb.orbStats.speedBonus || 0,
+    damageBonus: orb.orbStats.damageBonus || 0
+  };
+}
+
 function calculateTotalStats(player) {
   let total = {
     maxHp: player.statsBase.maxHp,
@@ -1804,6 +1826,65 @@ function addExp(socketId, amount) {
     io.emit('notification', { message: `⬆️ ¡${player.name || socketId.substring(0,4)} subió al nivel ${player.level}!`, type: 'levelup' });
     updatePlayerLevelBounds();
   }
+}
+
+function addOrbExp(socketId, amount) {
+  const player = state.players[socketId];
+  if (!player || !player.equipment || !player.equipment.orb) return;
+  const orb = player.equipment.orb;
+  
+  if (orb.orbLevel === undefined) orb.orbLevel = 1;
+  if (orb.orbXP === undefined) orb.orbXP = 0;
+  if (orb.orbXPToNext === undefined) orb.orbXPToNext = ORB_XP_BASE;
+  if (!orb.orbUpgrades) orb.orbUpgrades = [];
+  if (!orb.orbStats) orb.orbStats = { rangeBonus: 0, cooldownBonus: 0, speedBonus: 0, damageBonus: 0 };
+
+  if (orb.orbLevel >= 2) return;
+
+  orb.orbXP += amount;
+  if (orb.orbXP >= orb.orbXPToNext) {
+    orb.orbXP -= orb.orbXPToNext;
+    orbLevelUp(socketId, orb);
+  }
+  
+  io.to(socketId).emit('inventoryUpdate', { equipment: player.equipment, gold: player.gold });
+}
+
+function orbLevelUp(socketId, orb) {
+  orb.orbLevel++;
+  
+  const allStats = [
+    { id: 'stat_range', label: '+ Rango', description: `+${ORB_STAT_RANGE_BONUS}px de rango.` },
+    { id: 'stat_cooldown', label: '+ Velocidad de Ataque', description: `-${ORB_STAT_COOLDOWN_BONUS}ms de cooldown.` },
+    { id: 'stat_speed', label: '+ Velocidad de Proyectil', description: `+${ORB_STAT_SPEED_BONUS}px/tick.` },
+    { id: 'stat_damage', label: '+ Daño de Impacto', description: `+${ORB_STAT_DAMAGE_BONUS * 100}% de daño.` }
+  ];
+  
+  const shuffledStats = allStats.sort(() => 0.5 - Math.random());
+  const stat1 = shuffledStats[0];
+  const stat2 = shuffledStats[1];
+  
+  let skillChoice = null;
+  if (orb.id === 'orb_green' || orb.color === '#22c55e' || (orb.name && orb.name.toLowerCase().includes('verde'))) {
+    skillChoice = { id: 'skill_net', label: 'Red Enraizadora', description: 'Cada 3 impactos rootea al enemigo.' };
+  } else if (orb.id === 'orb_violet' || orb.color === '#a855f7' || (orb.name && orb.name.toLowerCase().includes('violeta'))) {
+    skillChoice = { id: 'skill_deathray', label: 'Rayo Mortal', description: '3% de chance de matar instantáneamente.' };
+  } else if (orb.id === 'orb_yellow' || orb.color === '#eab308' || (orb.name && orb.name.toLowerCase().includes('amarill'))) {
+    skillChoice = { id: 'skill_chain', label: 'Rayo en Cadena', description: 'El rayo salta a 2 enemigos cercanos.' };
+  } else if (orb.id === 'orb_blue' || orb.color === '#3b82f6' || (orb.name && orb.name.toLowerCase().includes('azul'))) {
+    skillChoice = { id: 'skill_slow', label: 'Escarcha', description: 'Ralentiza un 50% al objetivo por 2s.' };
+  } else if (orb.id === 'orb_red' || orb.color === '#ef4444' || (orb.name && orb.name.toLowerCase().includes('rojo'))) {
+    skillChoice = { id: 'skill_burn', label: 'Quemadura', description: 'Deja quemando al objetivo por 3.5s.' };
+  }
+
+  const choices = [stat1, stat2];
+  if (skillChoice) choices.push(skillChoice);
+
+  io.to(socketId).emit('orbLevelUpChoices', {
+    orbName: orb.name,
+    orbColor: orb.color,
+    choices: choices
+  });
 }
 
 function spawnPlayer(socketId, initialScore = 0, keepRPG = null) {
@@ -2565,6 +2646,25 @@ io.on('connection', async (socket) => {
     }
   });
 
+  socket.on('orbUpgradeChoice', ({ choiceId }) => {
+    const p = state.players[socket.id];
+    if (!p || !p.equipment || !p.equipment.orb) return;
+    const orb = p.equipment.orb;
+    if (!orb.orbStats) orb.orbStats = { rangeBonus: 0, cooldownBonus: 0, speedBonus: 0, damageBonus: 0 };
+    if (!orb.orbUpgrades) orb.orbUpgrades = [];
+    
+    if (choiceId === 'stat_range') orb.orbStats.rangeBonus += ORB_STAT_RANGE_BONUS;
+    else if (choiceId === 'stat_cooldown') orb.orbStats.cooldownBonus -= ORB_STAT_COOLDOWN_BONUS;
+    else if (choiceId === 'stat_speed') orb.orbStats.speedBonus += ORB_STAT_SPEED_BONUS;
+    else if (choiceId === 'stat_damage') orb.orbStats.damageBonus += ORB_STAT_DAMAGE_BONUS;
+    else if (choiceId.startsWith('skill_')) {
+      if (!orb.orbUpgrades.includes(choiceId)) {
+        orb.orbUpgrades.push(choiceId);
+      }
+    }
+    io.to(socket.id).emit('inventoryUpdate', { equipment: p.equipment, gold: p.gold });
+  });
+
   socket.on('disconnect', async () => {
     await saveCharacter(socket.id); // Guardar al desconectar
     if (state.players[socket.id]) {
@@ -2732,8 +2832,14 @@ setInterval(() => {
       player.hp = Math.min(player.statsTotal.maxHp, player.hp + regenRate * (50 / 1000));
     }
 
+    const orbStats = getOrbStats(player);
+
     // --- Archer Auto-Fire ---
     if (player.charClass === 'Arquero') {
+      const effRange = effRange + orbStats.rangeBonus;
+      const effCooldown = Math.max(100, effCooldown - orbStats.cooldownBonus);
+      const effSpeed = effSpeed + orbStats.speedBonus;
+      const effDamage = Math.floor(player.statsTotal.attack * (1.0 + orbStats.damageBonus));
       const pcx = player.x + PLAYER_SIZE / 2;
       const pcy = player.y + PLAYER_SIZE / 2;
 
@@ -2749,12 +2855,12 @@ setInterval(() => {
         const targetY = currentTarget.y + (isMobTarget ? MOB_HEIGHT / 2 : PLAYER_SIZE / 2);
         const dx = targetX - pcx;
         const dy = targetY - pcy;
-        return Math.sqrt(dx * dx + dy * dy) <= ARCHER_RANGE;
+        return Math.sqrt(dx * dx + dy * dy) <= effRange;
       })();
 
       if (!currentTargetValid) {
         // Buscar el enemigo más cercano dentro del rango
-        let closestDist = ARCHER_RANGE;
+        let closestDist = effRange;
         let closestId = null;
         
         for (const mob of state.mobs) {
@@ -2803,9 +2909,9 @@ setInterval(() => {
             const dy = ty - pcy;
             const dist = Math.sqrt(dx * dx + dy * dy);
 
-            if (dist <= ARCHER_RANGE) {
+            if (dist <= effRange) {
               const now = Date.now();
-              if (!player.lastShot || now - player.lastShot >= ARCHER_ATTACK_COOLDOWN) {
+              if (!player.lastShot || now - player.lastShot >= effCooldown) {
                 player.lastShot = now;
                 const angle = Math.atan2(dy, dx);
                 const projId = 'proj_' + nextProjectileId++;
@@ -2813,12 +2919,13 @@ setInterval(() => {
                   id: projId,
                   x: pcx,
                   y: pcy,
-                  vx: Math.cos(angle) * ARROW_SPEED,
-                  vy: Math.sin(angle) * ARROW_SPEED,
+                  vx: Math.cos(angle) * effSpeed,
+                  vy: Math.sin(angle) * effSpeed,
                   ownerId: id,
                   targetId: player.targetId,
-                  damage: player.statsTotal.attack,
-                  distanceTraveled: 0
+                  damage: effDamage,
+                  distanceTraveled: 0,
+                  type: 'arrow'
                 };
               }
             }
@@ -2829,6 +2936,10 @@ setInterval(() => {
 
     // --- Mago Auto-Fire ---
     if (player.charClass === 'Mago') {
+      const effRange = effRange + orbStats.rangeBonus;
+      const effCooldown = Math.max(100, effCooldown - orbStats.cooldownBonus);
+      const effSpeed = effSpeed + orbStats.speedBonus;
+      const effDamage = Math.floor(player.statsTotal.attack * (1.5 + orbStats.damageBonus));
       const pcx = player.x + PLAYER_SIZE / 2;
       const pcy = player.y + PLAYER_SIZE / 2;
 
@@ -2844,11 +2955,11 @@ setInterval(() => {
         const targetY = currentTargetM.y + (isMobTarget ? MOB_HEIGHT / 2 : PLAYER_SIZE / 2);
         const dx = targetX - pcx;
         const dy = targetY - pcy;
-        return Math.sqrt(dx * dx + dy * dy) <= MAGO_RANGE;
+        return Math.sqrt(dx * dx + dy * dy) <= effRange;
       })();
 
       if (!currentTargetMValid) {
-        let closestDist = MAGO_RANGE;
+        let closestDist = effRange;
         let closestId = null;
         
         // Buscar el mob vivo más cercano
@@ -2893,9 +3004,9 @@ setInterval(() => {
             const dy = ty - pcy;
             const dist = Math.sqrt(dx * dx + dy * dy);
 
-            if (dist <= MAGO_RANGE) {
+            if (dist <= effRange) {
               const now = Date.now();
-              if (!player.lastShot || now - player.lastShot >= MAGO_ATTACK_COOLDOWN) {
+              if (!player.lastShot || now - player.lastShot >= effCooldown) {
                 player.lastShot = now;
                 const angle = Math.atan2(dy, dx);
                 const projId = 'proj_' + nextProjectileId++;
@@ -2904,11 +3015,11 @@ setInterval(() => {
                   type: 'orb',
                   x: pcx,
                   y: pcy,
-                  vx: Math.cos(angle) * ORB_SPEED,
-                  vy: Math.sin(angle) * ORB_SPEED,
+                  vx: Math.cos(angle) * effSpeed,
+                  vy: Math.sin(angle) * effSpeed,
                   ownerId: id,
                   targetId: player.targetId,
-                  damage: Math.floor(player.statsTotal.attack * 1.5), // Pega un 50% más fuerte
+                  damage: effDamage, // Pega un 50% más fuerte
                   distanceTraveled: 0
                 };
               }
@@ -2920,6 +3031,10 @@ setInterval(() => {
 
     // --- Lightning Auto-Fire (Orbe Amarilla) ---
     if (player.charClass === 'Lightning') {
+      const effRange = effRange + orbStats.rangeBonus;
+      const effCooldown = Math.max(100, effCooldown - orbStats.cooldownBonus);
+      const effSpeed = 0;
+      const effDamage = Math.floor(player.statsTotal.attack * (1.3 + orbStats.damageBonus));
       const pcx = player.x + PLAYER_SIZE / 2;
       const pcy = player.y + PLAYER_SIZE / 2;
 
@@ -2933,11 +3048,11 @@ setInterval(() => {
         const targetY = currentTargetL.y + (isMobTarget ? MOB_HEIGHT / 2 : PLAYER_SIZE / 2);
         const dx = targetX - pcx;
         const dy = targetY - pcy;
-        return Math.sqrt(dx * dx + dy * dy) <= LIGHTNING_RANGE;
+        return Math.sqrt(dx * dx + dy * dy) <= effRange;
       })();
 
       if (!currentTargetLValid) {
-        let closestDist = LIGHTNING_RANGE;
+        let closestDist = effRange;
         let closestId = null;
         
         for (const mob of state.mobs) {
@@ -2980,9 +3095,9 @@ setInterval(() => {
             const dy = ty - pcy;
             const dist = Math.sqrt(dx * dx + dy * dy);
 
-            if (dist <= LIGHTNING_RANGE) {
+            if (dist <= effRange) {
               const now = Date.now();
-              if (!player.lastShot || now - player.lastShot >= LIGHTNING_ATTACK_COOLDOWN) {
+              if (!player.lastShot || now - player.lastShot >= effCooldown) {
                 player.lastShot = now;
                 const projId = 'proj_' + nextProjectileId++;
                 state.projectiles[projId] = {
@@ -2996,7 +3111,7 @@ setInterval(() => {
                   targetY: ty,
                   x: pcx,
                   y: pcy,
-                  damage: Math.floor(player.statsTotal.attack * 1.3),
+                  damage: effDamage,
                   spawnTime: now,
                   duration: LIGHTNING_DURATION,
                   hitApplied: false
@@ -3010,6 +3125,10 @@ setInterval(() => {
 
     // --- Ice Auto-Fire (Orbe Azul) ---
     if (player.charClass === 'Ice') {
+      const effRange = effRange + orbStats.rangeBonus;
+      const effCooldown = Math.max(100, effCooldown - orbStats.cooldownBonus);
+      const effSpeed = effSpeed + orbStats.speedBonus;
+      const effDamage = Math.floor(player.statsTotal.attack * (1.1 + orbStats.damageBonus));
       const pcx = player.x + PLAYER_SIZE / 2;
       const pcy = player.y + PLAYER_SIZE / 2;
 
@@ -3023,11 +3142,11 @@ setInterval(() => {
         const targetY = currentTargetI.y + (isMobTarget ? MOB_HEIGHT / 2 : PLAYER_SIZE / 2);
         const dx = targetX - pcx;
         const dy = targetY - pcy;
-        return Math.sqrt(dx * dx + dy * dy) <= ICE_RANGE;
+        return Math.sqrt(dx * dx + dy * dy) <= effRange;
       })();
 
       if (!currentTargetIValid) {
-        let closestDist = ICE_RANGE;
+        let closestDist = effRange;
         let closestId = null;
         
         for (const mob of state.mobs) {
@@ -3070,9 +3189,9 @@ setInterval(() => {
             const dy = ty - pcy;
             const dist = Math.sqrt(dx * dx + dy * dy);
 
-            if (dist <= ICE_RANGE) {
+            if (dist <= effRange) {
               const now = Date.now();
-              if (!player.lastShot || now - player.lastShot >= ICE_ATTACK_COOLDOWN) {
+              if (!player.lastShot || now - player.lastShot >= effCooldown) {
                 player.lastShot = now;
                 const angle = Math.atan2(dy, dx);
                 const projId = 'proj_' + nextProjectileId++;
@@ -3081,11 +3200,11 @@ setInterval(() => {
                   type: 'ice_shard',
                   x: pcx,
                   y: pcy,
-                  vx: Math.cos(angle) * ICE_SHARD_SPEED,
-                  vy: Math.sin(angle) * ICE_SHARD_SPEED,
+                  vx: Math.cos(angle) * effSpeed,
+                  vy: Math.sin(angle) * effSpeed,
                   ownerId: id,
                   targetId: player.targetId,
-                  damage: Math.floor(player.statsTotal.attack * 1.1),
+                  damage: effDamage,
                   distanceTraveled: 0
                 };
               }
@@ -3097,6 +3216,10 @@ setInterval(() => {
 
     // --- Fire Auto-Fire (Orbe Rojo) ---
     if (player.charClass === 'Fire') {
+      const effRange = effRange + orbStats.rangeBonus;
+      const effCooldown = Math.max(100, effCooldown - orbStats.cooldownBonus);
+      const effSpeed = effSpeed + orbStats.speedBonus;
+      const effDamage = Math.floor(player.statsTotal.attack * (1.2 + orbStats.damageBonus));
       const pcx = player.x + PLAYER_SIZE / 2;
       const pcy = player.y + PLAYER_SIZE / 2;
 
@@ -3110,11 +3233,11 @@ setInterval(() => {
         const targetY = currentTargetF.y + (isMobTargetF ? MOB_HEIGHT / 2 : PLAYER_SIZE / 2);
         const dx = targetX - pcx;
         const dy = targetY - pcy;
-        return Math.sqrt(dx * dx + dy * dy) <= FIRE_RANGE;
+        return Math.sqrt(dx * dx + dy * dy) <= effRange;
       })();
 
       if (!currentTargetFValid) {
-        let closestDist = FIRE_RANGE;
+        let closestDist = effRange;
         let closestId = null;
 
         for (const mob of state.mobs) {
@@ -3157,9 +3280,9 @@ setInterval(() => {
             const dy = ty - pcy;
             const dist = Math.sqrt(dx * dx + dy * dy);
 
-            if (dist <= FIRE_RANGE) {
+            if (dist <= effRange) {
               const now = Date.now();
-              if (!player.lastShot || now - player.lastShot >= FIRE_ATTACK_COOLDOWN) {
+              if (!player.lastShot || now - player.lastShot >= effCooldown) {
                 player.lastShot = now;
                 const angle = Math.atan2(dy, dx);
                 const projId = 'proj_' + nextProjectileId++;
@@ -3168,11 +3291,11 @@ setInterval(() => {
                   type: 'fire_orb',
                   x: pcx,
                   y: pcy,
-                  vx: Math.cos(angle) * FIRE_ORB_SPEED,
-                  vy: Math.sin(angle) * FIRE_ORB_SPEED,
+                  vx: Math.cos(angle) * effSpeed,
+                  vy: Math.sin(angle) * effSpeed,
                   ownerId: id,
                   targetId: player.targetId,
-                  damage: Math.floor(player.statsTotal.attack * 1.2),
+                  damage: effDamage,
                   burnDamage: Math.floor(player.statsTotal.attack * FIRE_BURN_DPS),
                   distanceTraveled: 0
                 };
@@ -3747,8 +3870,13 @@ setInterval(() => {
 
     // === MOTOR (Movement Update) ===
     const isSlowed = (mob.slowedUntil && tickNow < mob.slowedUntil);
-    const mChaseSpeed = isSlowed ? mob.chaseSpeed * 0.5 : mob.chaseSpeed;
-    const mSpeed = isSlowed ? mob.speed * 0.5 : mob.speed;
+    const isRooted = (mob.rootedUntil && tickNow < mob.rootedUntil);
+    let mChaseSpeed = isSlowed ? mob.chaseSpeed * 0.5 : mob.chaseSpeed;
+    let mSpeed = isSlowed ? mob.speed * 0.5 : mob.speed;
+    if (isRooted) {
+      mChaseSpeed = 0;
+      mSpeed = 0;
+    }
 
     // === BURN DAMAGE TICK (Orbe Rojo) ===
     if (mob.burningUntil && tickNow < mob.burningUntil) {
@@ -4106,10 +4234,34 @@ setInterval(() => {
             if (targetEntity.hp <= 0) {
               killMob(targetEntity, proj.ownerId);
             }
+            
+            const shooterPlayer = state.players[proj.ownerId];
+            const shooterOrb = shooterPlayer?.equipment?.orb;
+            if (shooterOrb?.orbUpgrades?.includes('skill_chain')) {
+              let chained = 0;
+              for (const mob of state.mobs) {
+                if (chained >= 2) break;
+                if (!mob.alive || mob.id === targetEntity.id) continue;
+                const dx = mob.x - targetEntity.x;
+                const dy = mob.y - targetEntity.y;
+                if (Math.sqrt(dx * dx + dy * dy) <= ORB_CHAIN_RADIUS) {
+                  const chainDmg = Math.max(1, Math.floor(dmgToMob * 0.6) - Math.floor((mob.defense || 0) * 0.5));
+                  mob.hp -= chainDmg;
+                  if (mob.hp <= 0) killMob(mob, proj.ownerId);
+                  chained++;
+                  
+                  const chainProjId = 'proj_' + nextProjectileId++;
+                  state.projectiles[chainProjId] = {
+                    id: chainProjId, type: 'lightning', ownerId: proj.ownerId, targetId: mob.id,
+                    damage: 0, hitApplied: true, startX: targetEntity.x + MOB_WIDTH / 2,
+                    startY: targetEntity.y + MOB_HEIGHT / 2, spawnTime: Date.now(), duration: LIGHTNING_DURATION
+                  };
+                }
+              }
+            }
           } else if (!isMob && targetEntity.hp > 0 && targetEntity.id !== proj.ownerId) {
             const defVal = targetEntity.statsTotal?.defense || 0;
-            const dmgToPlayer = Math.max(1, (proj.damage || 10) - Math.floor(defVal * 0.5));
-            targetEntity.hp -= dmgToPlayer;
+            targetEntity.hp -= Math.max(1, (proj.damage || 10) - Math.floor(defVal * 0.5));
           }
         }
       }
@@ -4177,19 +4329,39 @@ setInterval(() => {
         const dmg = Math.max(1, proj.damage - Math.floor(mob.defense * 0.5));
         mob.hp -= dmg;
         
-        if (proj.type === 'ice_shard') {
+        const shooterPlayer = state.players[proj.ownerId];
+        const shooterOrb = shooterPlayer?.equipment?.orb;
+        const upgrades = shooterOrb?.orbUpgrades || [];
+
+        if (proj.type === 'ice_shard' && upgrades.includes('skill_slow')) {
           mob.slowedUntil = Date.now() + 2000;
         }
 
-        if (proj.type === 'fire_orb') {
+        if (proj.type === 'fire_orb' && upgrades.includes('skill_burn')) {
           mob.burningUntil = Date.now() + FIRE_BURN_DURATION;
-          mob.burnDamage = proj.burnDamage || 3;
+          mob.burnDamage = proj.burnDamage || Math.floor(shooterPlayer.statsTotal.attack * FIRE_BURN_DPS);
           mob.burnKillerId = proj.ownerId;
-          mob.lastBurnTick = null; // forzar tick inmediato en el siguiente ciclo
+          mob.lastBurnTick = null;
+        }
+
+        if (proj.type === 'orb' && upgrades.includes('skill_deathray')) {
+          if (Math.random() < 0.03) {
+            mob.hp = 0;
+            io.to(proj.ownerId).emit('floatingText', { x: mob.x, y: mob.y, text: '☠️ DEATHRAY', color: '#a855f7' });
+          }
+        }
+
+        if (proj.type === 'arrow' && upgrades.includes('skill_net')) {
+          if (!shooterPlayer.archerHitCount) shooterPlayer.archerHitCount = 0;
+          shooterPlayer.archerHitCount++;
+          if (shooterPlayer.archerHitCount % 3 === 0) {
+            mob.rootedUntil = Date.now() + ORB_NET_ROOT_DURATION;
+            io.to(proj.ownerId).emit('floatingText', { x: mob.x, y: mob.y, text: '🕸️ ROOTED', color: '#22c55e' });
+          }
+
         }
 
         // Actualizar target lock del mob hacia el shooter (igual que el melee)
-        const shooterPlayer = state.players[proj.ownerId];
         if (shooterPlayer) {
           mob.targetId = proj.ownerId;
           mob.lastDamagedBy = proj.ownerId;
