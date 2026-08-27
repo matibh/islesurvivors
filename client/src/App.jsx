@@ -737,6 +737,17 @@ export default function App() {
       serverWorld.mobs = world.mobs;
       serverWorld.droppedItems = world.droppedItems;
       serverWorld.puddles = world.puddles;
+      
+      // Keep track of client-side spawn time to avoid clock desync issues
+      if (world.projectiles) {
+        for (const pid in world.projectiles) {
+          if (!serverWorld.projectiles || !serverWorld.projectiles[pid] || !serverWorld.projectiles[pid].clientSpawnTime) {
+            world.projectiles[pid].clientSpawnTime = Date.now();
+          } else {
+            world.projectiles[pid].clientSpawnTime = serverWorld.projectiles[pid].clientSpawnTime;
+          }
+        }
+      }
       serverWorld.projectiles = world.projectiles || {};
       serverWorld.floatingTexts = world.floatingTexts || [];
 
@@ -2017,7 +2028,7 @@ export default function App() {
           if (proj.type === 'lightning') {
             // === LIGHTNING BEAM: Rayo amarillo eléctrico que se estira y desvanece ===
             const now = Date.now();
-            const elapsed = now - (proj.spawnTime || now);
+            const elapsed = now - (proj.clientSpawnTime || proj.spawnTime || now);
             const duration = proj.duration || 250;
             if (elapsed > duration) continue;
 
@@ -2105,7 +2116,7 @@ export default function App() {
           if (proj.type === 'chain_lightning') {
             // === CHAIN LIGHTNING: rayo verde-amarillo que salta de mob a mob ===
             const now = Date.now();
-            const elapsed = now - (proj.spawnTime || now);
+            const elapsed = now - (proj.clientSpawnTime || proj.spawnTime || now);
             const duration = proj.duration || 250;
             if (elapsed > duration) continue;
 
@@ -2178,7 +2189,7 @@ export default function App() {
           if (proj.type === 'net') {
             // === NET: red verde que vuela y se expande al impactar ===
             const now = Date.now();
-            const elapsed = now - (proj.spawnTime || now);
+            const elapsed = now - (proj.clientSpawnTime || proj.spawnTime || now);
             const duration = proj.duration || 500;
             if (elapsed > duration) continue;
 
