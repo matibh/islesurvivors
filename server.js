@@ -4367,25 +4367,25 @@ setInterval(() => {
         const shooterOrb = shooterPlayer?.equipment?.orb;
         const upgrades = shooterOrb?.orbUpgrades || [];
 
-        if (proj.type === 'ice_shard' && upgrades.includes('skill_slow')) {
+        if (upgrades.includes('skill_slow')) {
           mob.slowedUntil = Date.now() + 2000;
         }
 
-        if (proj.type === 'fire_orb' && upgrades.includes('skill_burn')) {
+        if (upgrades.includes('skill_burn')) {
           mob.burningUntil = Date.now() + FIRE_BURN_DURATION;
           mob.burnDamage = proj.burnDamage || Math.floor(shooterPlayer.statsTotal.attack * FIRE_BURN_DPS);
           mob.burnKillerId = proj.ownerId;
           mob.lastBurnTick = null;
         }
 
-        if (proj.type === 'orb' && upgrades.includes('skill_deathray')) {
+        if (upgrades.includes('skill_deathray')) {
           if (Math.random() < 0.03) {
             mob.hp = 0;
             io.to(proj.ownerId).emit('floatingText', { x: mob.x, y: mob.y, text: '☠️ DEATHRAY', color: '#a855f7' });
           }
         }
 
-        if (proj.type === 'arrow' && upgrades.includes('skill_net')) {
+        if (upgrades.includes('skill_net')) {
           if (!shooterPlayer.archerHitCount) shooterPlayer.archerHitCount = 0;
           shooterPlayer.archerHitCount++;
           if (shooterPlayer.archerHitCount % 3 === 0) {
@@ -4394,7 +4394,7 @@ setInterval(() => {
             const netProjId = 'proj_' + nextProjectileId++;
             state.projectiles[netProjId] = {
               id: netProjId, type: 'net', ownerId: proj.ownerId,
-              startX: proj.x, startY: proj.y,
+              startX: shooterPlayer.x + PLAYER_SIZE / 2, startY: shooterPlayer.y + PLAYER_SIZE / 2,
               targetX: mob.x + MOB_WIDTH / 2,
               targetY: mob.y + MOB_HEIGHT / 2,
               spawnTime: Date.now(), duration: 500
