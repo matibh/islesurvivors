@@ -1825,8 +1825,6 @@ export default function App() {
             const fy = mob.chainLightningFrom.y;
             const tx = mob.x + 11;
             const ty = mob.y + 7;
-            const elapsed = Date.now() - (mob.chainLightningUntil - LIGHTNING_DURATION_CLIENT);
-            const duration = LIGHTNING_DURATION_CLIENT;
             const alpha = Math.max(0, Math.min(1.0, (mob.chainLightningUntil - Date.now()) / 150));
             const dx = tx - fx;
             const dy = ty - fy;
@@ -2117,8 +2115,6 @@ export default function App() {
           }
         }
       }
-      const LIGHTNING_DURATION_CLIENT = 400;
-
 
       // --- PROJECTILE RENDERING (Archer arrows + Mage orbs) ---
       if (serverWorld.projectiles) {
