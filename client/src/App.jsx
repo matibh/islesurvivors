@@ -145,7 +145,7 @@ export default function App() {
   const [isCreatingChar, setIsCreatingChar] = useState(false);
   const [showDebugHud, setShowDebugHud] = useState(false);
 
-  const CLASS_EMOJIS = { Guerrero: '⚔️', Mago: '🧙', Arquero: '🏹', Lightning: '⚡', Ice: '❄️' };
+  const CLASS_EMOJIS = { Guerrero: '⚔️', Mago: '🧙', Arquero: '🏹', Lightning: '⚡', Ice: '❄️', Fire: '🔥' };
 
   const API = window.location.hostname === 'localhost' ? 'http://localhost:3000' : '';
 
@@ -955,7 +955,7 @@ export default function App() {
       // If click is not near any mob — falls through to movement as normal
       if (e.type === 'pointerdown' && myId && serverWorld.players[myId]) {
         const myPlayer = serverWorld.players[myId];
-        const isRanged = myPlayer.charClass === 'Arquero' || myPlayer.charClass === 'Mago' || myPlayer.charClass === 'Lightning' || myPlayer.charClass === 'Ice';
+        const isRanged = myPlayer.charClass === 'Arquero' || myPlayer.charClass === 'Mago' || myPlayer.charClass === 'Lightning' || myPlayer.charClass === 'Ice' || myPlayer.charClass === 'Fire';
         const mobs = serverWorld.mobs || [];
         if (isRanged) {
           const MOB_TAP_RADIUS = 50; // generous hitbox per mob/player
@@ -1667,7 +1667,7 @@ export default function App() {
 
           // ===== TAP HITBOX INDICATOR (visible target zone) =====
           const myClassForHitbox = myId && serverWorld.players[myId] ? serverWorld.players[myId].charClass : null;
-          if (myClassForHitbox === 'Arquero' || myClassForHitbox === 'Mago' || myClassForHitbox === 'Lightning' || myClassForHitbox === 'Ice') {
+          if (myClassForHitbox === 'Arquero' || myClassForHitbox === 'Mago' || myClassForHitbox === 'Lightning' || myClassForHitbox === 'Ice' || myClassForHitbox === 'Fire') {
             const mobCX = mob.x + 11;
             const mobCY = mob.y + 7;
             const isCurrentTarget = mob.id === localTargetId;
@@ -1784,6 +1784,50 @@ export default function App() {
             ctx.restore();
           }
 
+          // ===== FIRE BURN AURA =====
+          if (mob.burningUntil && Date.now() < mob.burningUntil) {
+            const mcx = mob.x + 11;
+            const mcy = mob.y + 7;
+            const fireT = Date.now();
+            const firePulse = 0.4 + Math.sin(fireT / 60) * 0.2;
+            ctx.save();
+
+            // Outer fire glow (ondulante)
+            const burnGrad = ctx.createRadialGradient(mcx, mcy, 0, mcx, mcy, 20 * scale);
+            burnGrad.addColorStop(0, `rgba(251, 146, 60, ${firePulse + 0.1})`);
+            burnGrad.addColorStop(0.5, `rgba(220, 38, 38, ${firePulse * 0.6})`);
+            burnGrad.addColorStop(1, 'rgba(127, 29, 29, 0)');
+            ctx.beginPath();
+            ctx.arc(mcx, mcy, 20 * scale, 0, Math.PI * 2);
+            ctx.fillStyle = burnGrad;
+            ctx.fill();
+
+            // Llamas animadas (pequeños arcos sobre el mob)
+            const numFlames = 4;
+            for (let f = 0; f < numFlames; f++) {
+              const fAngle = (fireT / 180 + (f * Math.PI * 2) / numFlames) % (Math.PI * 2);
+              const fr = (13 + Math.sin(fireT / 80 + f) * 3) * scale;
+              const fx = mcx + Math.cos(fAngle) * fr * 0.6;
+              const fy = mcy + Math.sin(fAngle) * fr * 0.4 - 4 * scale; // ligeramente arriba
+              ctx.beginPath();
+              ctx.arc(fx, fy, (2 + Math.sin(fireT / 50 + f * 1.3)) * scale, 0, Math.PI * 2);
+              ctx.fillStyle = f % 2 === 0
+                ? `rgba(251, 191, 36, ${firePulse + 0.3})`
+                : `rgba(239, 68, 68, ${firePulse + 0.2})`;
+              ctx.fill();
+            }
+
+            // Icono 🔥 sobre el mob
+            ctx.font = `bold ${9 * scale}px Arial`;
+            ctx.textAlign = 'center';
+            ctx.shadowColor = '#f97316';
+            ctx.shadowBlur = 8;
+            ctx.fillStyle = `rgba(255, 200, 50, ${firePulse + 0.4})`;
+            ctx.fillText('\uD83D\uDD25', mcx, mcy - 22 * scale);
+            ctx.shadowBlur = 0;
+            ctx.restore();
+          }
+
           // ===== ELITE NAME in RED above everything =====
           if (mob.isElite) {
             const eliteNames = { slime: 'ELITE SLIME', ghost: 'ELITE GHOST', skeleton: 'ELITE SKELETON', golem: 'ELITE GOLEM' };
@@ -1886,8 +1930,8 @@ export default function App() {
 
       // --- RANGED CLASS: Range Indicator & Target Reticle ---
       const myClass = myId && serverWorld.players[myId] ? serverWorld.players[myId].charClass : null;
-      const isRangedClass = myClass === 'Arquero' || myClass === 'Mago' || myClass === 'Lightning' || myClass === 'Ice';
-      const classRange = myClass === 'Mago' ? 180 : (myClass === 'Lightning' || myClass === 'Ice') ? 220 : 250;
+      const isRangedClass = myClass === 'Arquero' || myClass === 'Mago' || myClass === 'Lightning' || myClass === 'Ice' || myClass === 'Fire';
+      const classRange = myClass === 'Mago' ? 180 : (myClass === 'Lightning' || myClass === 'Ice') ? 220 : myClass === 'Fire' ? 230 : 250;
 
       if (isRangedClass && myId && serverWorld.players[myId]) {
         const p = serverWorld.players[myId];
@@ -2156,6 +2200,62 @@ export default function App() {
             ctx.arc(11, 0, 2.2, 0, Math.PI * 2);
             ctx.fillStyle = `rgba(224, 247, 255, ${iceGlow})`;
             ctx.fill();
+
+            ctx.restore();
+
+          } else if (proj.type === 'fire_orb') {
+            // === FIRE ORB: bola de fuego cálida con glow naranja/rojo ===
+            const tFire = Date.now();
+            const firePulse = 0.85 + Math.sin(tFire / 70) * 0.15;
+            const fireR = 6 * firePulse;
+
+            ctx.save();
+            ctx.translate(proj.x, proj.y);
+
+            // Halo exterior (fuego difuso)
+            const fireHalo = ctx.createRadialGradient(0, 0, 0, 0, 0, fireR * 3.5);
+            fireHalo.addColorStop(0, `rgba(255, 120, 20, ${0.55 * firePulse})`);
+            fireHalo.addColorStop(0.4, `rgba(220, 60, 0, ${0.3 * firePulse})`);
+            fireHalo.addColorStop(1, 'rgba(180, 0, 0, 0)');
+            ctx.beginPath();
+            ctx.arc(0, 0, fireR * 3.5, 0, Math.PI * 2);
+            ctx.fillStyle = fireHalo;
+            ctx.shadowColor = '#f97316';
+            ctx.shadowBlur = 18;
+            ctx.fill();
+            ctx.shadowBlur = 0;
+
+            // Núcleo (gradiente rojo-naranja-amarillo)
+            const fireCore = ctx.createRadialGradient(-fireR * 0.25, -fireR * 0.25, 0, 0, 0, fireR);
+            fireCore.addColorStop(0, '#fff7aa');   // centro amarillo caliente
+            fireCore.addColorStop(0.3, '#fb923c');  // naranja
+            fireCore.addColorStop(0.7, '#dc2626');  // rojo
+            fireCore.addColorStop(1, '#7f1d1d');    // rojo oscuro
+            ctx.beginPath();
+            ctx.arc(0, 0, fireR, 0, Math.PI * 2);
+            ctx.fillStyle = fireCore;
+            ctx.fill();
+
+            // Reflejo (brillo interno)
+            ctx.beginPath();
+            ctx.arc(-fireR * 0.3, -fireR * 0.3, fireR * 0.3, 0, Math.PI * 2);
+            ctx.fillStyle = 'rgba(255,255,200,0.6)';
+            ctx.fill();
+
+            // Chispas orbitando
+            const numSparks = 5;
+            const sparkAngle = (tFire / 200) % (Math.PI * 2);
+            for (let s = 0; s < numSparks; s++) {
+              const sa = sparkAngle + (Math.PI * 2 / numSparks) * s;
+              const sr = fireR * 2.0;
+              const sx = Math.cos(sa) * sr;
+              const sy = Math.sin(sa) * sr;
+              const sparkSize = 1.2 + Math.sin(tFire / 60 + s) * 0.6;
+              ctx.beginPath();
+              ctx.arc(sx, sy, sparkSize, 0, Math.PI * 2);
+              ctx.fillStyle = s % 2 === 0 ? 'rgba(255, 200, 50, 0.95)' : 'rgba(255, 100, 20, 0.8)';
+              ctx.fill();
+            }
 
             ctx.restore();
 

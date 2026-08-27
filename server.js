@@ -82,6 +82,14 @@ const ICE_ATTACK_COOLDOWN = 600; // ms
 const ICE_SHARD_SPEED = 12; // px per tick
 const ICE_SHARD_LIFETIME = 1800; // ms
 
+// --- FIRE (ORBE ROJO) CONSTANTS ---
+const FIRE_RANGE = 230;
+const FIRE_ATTACK_COOLDOWN = 700; // ms — un poco más lento, más pesado
+const FIRE_ORB_SPEED = 9; // px per tick — bola de fuego más lenta que el shard de hielo
+const FIRE_ORB_LIFETIME = 2000; // ms
+const FIRE_BURN_DURATION = 3500; // ms que dura el fuego sobre el enemigo
+const FIRE_BURN_DPS = 0.8; // factor daño por tick (se multiplica por attack del jugador)
+
 // --- FRUIT CONSTANTS ---
 const FRUIT_TYPES = [
   { id: 'apple',      name: 'Manzana',   emoji: '🍎', heal: 8  },
@@ -1693,6 +1701,9 @@ function getEffectiveClass(player) {
   if (orb.id === 'orb_blue' || orb.color === '#3b82f6' || (orb.name && orb.name.toLowerCase().includes('azul'))) {
     return 'Ice';
   }
+  if (orb.id === 'orb_red' || orb.color === '#ef4444' || (orb.name && orb.name.toLowerCase().includes('rojo'))) {
+    return 'Fire';
+  }
   return 'Guerrero';
 }
 
@@ -3084,6 +3095,94 @@ setInterval(() => {
       }
     }
 
+    // --- Fire Auto-Fire (Orbe Rojo) ---
+    if (player.charClass === 'Fire') {
+      const pcx = player.x + PLAYER_SIZE / 2;
+      const pcy = player.y + PLAYER_SIZE / 2;
+
+      const currentTargetF = getTargetEntity(player.targetId);
+      const isMobTargetF = currentTargetF && currentTargetF.id && currentTargetF.type;
+
+      const currentTargetFValid = currentTargetF && (() => {
+        const isMobAlive = isMobTargetF ? currentTargetF.alive : currentTargetF.hp > 0;
+        if (!isMobAlive) return false;
+        const targetX = currentTargetF.x + (isMobTargetF ? MOB_WIDTH / 2 : PLAYER_SIZE / 2);
+        const targetY = currentTargetF.y + (isMobTargetF ? MOB_HEIGHT / 2 : PLAYER_SIZE / 2);
+        const dx = targetX - pcx;
+        const dy = targetY - pcy;
+        return Math.sqrt(dx * dx + dy * dy) <= FIRE_RANGE;
+      })();
+
+      if (!currentTargetFValid) {
+        let closestDist = FIRE_RANGE;
+        let closestId = null;
+
+        for (const mob of state.mobs) {
+          if (!mob.alive) continue;
+          const dx = (mob.x + MOB_WIDTH / 2) - pcx;
+          const dy = (mob.y + MOB_HEIGHT / 2) - pcy;
+          const dist = Math.sqrt(dx * dx + dy * dy);
+          if (dist <= closestDist) {
+            closestDist = dist;
+            closestId = mob.id;
+          }
+        }
+
+        for (const pid of playerIds) {
+          if (pid === id) continue;
+          const p = state.players[pid];
+          if (!p || p.hp <= 0) continue;
+          const dx = (p.x + PLAYER_SIZE / 2) - pcx;
+          const dy = (p.y + PLAYER_SIZE / 2) - pcy;
+          const dist = Math.sqrt(dx * dx + dy * dy);
+          if (dist <= closestDist) {
+            closestDist = dist;
+            closestId = pid;
+          }
+        }
+
+        player.targetId = closestId;
+      }
+
+      if (player.targetId) {
+        const targetEntity = getTargetEntity(player.targetId);
+        if (targetEntity) {
+          const isMob = targetEntity.type !== undefined;
+          const isValidAlive = isMob ? targetEntity.alive : targetEntity.hp > 0;
+
+          if (isValidAlive) {
+            const tx = targetEntity.x + (isMob ? MOB_WIDTH / 2 : PLAYER_SIZE / 2);
+            const ty = targetEntity.y + (isMob ? MOB_HEIGHT / 2 : PLAYER_SIZE / 2);
+            const dx = tx - pcx;
+            const dy = ty - pcy;
+            const dist = Math.sqrt(dx * dx + dy * dy);
+
+            if (dist <= FIRE_RANGE) {
+              const now = Date.now();
+              if (!player.lastShot || now - player.lastShot >= FIRE_ATTACK_COOLDOWN) {
+                player.lastShot = now;
+                const angle = Math.atan2(dy, dx);
+                const projId = 'proj_' + nextProjectileId++;
+                state.projectiles[projId] = {
+                  id: projId,
+                  type: 'fire_orb',
+                  x: pcx,
+                  y: pcy,
+                  vx: Math.cos(angle) * FIRE_ORB_SPEED,
+                  vy: Math.sin(angle) * FIRE_ORB_SPEED,
+                  ownerId: id,
+                  targetId: player.targetId,
+                  damage: Math.floor(player.statsTotal.attack * 1.2),
+                  burnDamage: Math.floor(player.statsTotal.attack * FIRE_BURN_DPS),
+                  distanceTraveled: 0
+                };
+              }
+            }
+          }
+        }
+      }
+    }
+
     // --- Colisión con Cofres (mismo patrón 2.5D que los árboles) ---
     for (const cid in state.chests) {
       const chest = state.chests[cid];
@@ -3651,6 +3750,23 @@ setInterval(() => {
     const mChaseSpeed = isSlowed ? mob.chaseSpeed * 0.5 : mob.chaseSpeed;
     const mSpeed = isSlowed ? mob.speed * 0.5 : mob.speed;
 
+    // === BURN DAMAGE TICK (Orbe Rojo) ===
+    if (mob.burningUntil && tickNow < mob.burningUntil) {
+      if (!mob.lastBurnTick || tickNow - mob.lastBurnTick >= 1000) {
+        mob.lastBurnTick = tickNow;
+        const burnDmg = mob.burnDamage || 3;
+        mob.hp -= burnDmg;
+        // Feedback visual de quemadura
+        if (mob.burnKillerId) {
+          io.to(mob.burnKillerId).emit('floatingText', { x: mob.x + 11, y: mob.y - 10, text: `-${burnDmg} 🔥`, color: '#f97316' });
+        }
+        if (mob.hp <= 0 && mob.alive) {
+          killMob(mob, mob.burnKillerId || null);
+          continue;
+        }
+      }
+    }
+
     if (mob.state === 'chase' && mob.targetPlayerId) {
       const p = state.players[mob.targetPlayerId];
       if (p) {
@@ -4005,10 +4121,9 @@ setInterval(() => {
     }
 
     // Per-type physics constants
-    // Per-type physics constants
-    const projSpeed    = proj.type === 'orb' ? ORB_SPEED : (proj.type === 'ice_shard' ? ICE_SHARD_SPEED : ARROW_SPEED);
-    const projHoming   = proj.type === 'orb' ? ORB_HOMING_STRENGTH : (proj.type === 'ice_shard' ? ARROW_HOMING_STRENGTH * 1.2 : ARROW_HOMING_STRENGTH);
-    const projLifetime = proj.type === 'orb' ? ORB_LIFETIME : (proj.type === 'ice_shard' ? ICE_SHARD_LIFETIME : ARROW_LIFETIME);
+    const projSpeed    = proj.type === 'orb' ? ORB_SPEED : (proj.type === 'ice_shard' ? ICE_SHARD_SPEED : (proj.type === 'fire_orb' ? FIRE_ORB_SPEED : ARROW_SPEED));
+    const projHoming   = proj.type === 'orb' ? ORB_HOMING_STRENGTH : (proj.type === 'ice_shard' ? ARROW_HOMING_STRENGTH * 1.2 : (proj.type === 'fire_orb' ? ORB_HOMING_STRENGTH * 0.9 : ARROW_HOMING_STRENGTH));
+    const projLifetime = proj.type === 'orb' ? ORB_LIFETIME : (proj.type === 'ice_shard' ? ICE_SHARD_LIFETIME : (proj.type === 'fire_orb' ? FIRE_ORB_LIFETIME : ARROW_LIFETIME));
 
     // Homing: si el target sigue vivo, corregir dirección suavemente
     const targetEntity = getTargetEntity(proj.targetId);
@@ -4064,6 +4179,13 @@ setInterval(() => {
         
         if (proj.type === 'ice_shard') {
           mob.slowedUntil = Date.now() + 2000;
+        }
+
+        if (proj.type === 'fire_orb') {
+          mob.burningUntil = Date.now() + FIRE_BURN_DURATION;
+          mob.burnDamage = proj.burnDamage || 3;
+          mob.burnKillerId = proj.ownerId;
+          mob.lastBurnTick = null; // forzar tick inmediato en el siguiente ciclo
         }
 
         // Actualizar target lock del mob hacia el shooter (igual que el melee)
