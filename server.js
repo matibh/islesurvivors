@@ -4385,6 +4385,30 @@ setInterval(() => {
           }
         }
 
+        if (upgrades.includes('skill_chain')) {
+          let chained = 0;
+          for (const cmob of state.mobs) {
+            if (chained >= 2) break;
+            if (!cmob.alive || cmob.id === mob.id) continue;
+            const cdx = cmob.x - mob.x;
+            const cdy = cmob.y - mob.y;
+            if (Math.sqrt(cdx * cdx + cdy * cdy) <= ORB_CHAIN_RADIUS) {
+              const chainDmg = Math.max(1, Math.floor(dmg * 0.6) - Math.floor((cmob.defense || 0) * 0.5));
+              cmob.hp -= chainDmg;
+              if (cmob.hp <= 0) killMob(cmob, proj.ownerId);
+              chained++;
+              
+              const chainProjId = 'proj_' + nextProjectileId++;
+              state.projectiles[chainProjId] = {
+                id: chainProjId, type: 'chain_lightning', ownerId: proj.ownerId, targetId: cmob.id,
+                startX: mob.x + MOB_WIDTH / 2, startY: mob.y + MOB_HEIGHT / 2,
+                targetX: cmob.x + MOB_WIDTH / 2, targetY: cmob.y + MOB_HEIGHT / 2,
+                spawnTime: Date.now(), duration: LIGHTNING_DURATION
+              };
+            }
+          }
+        }
+
         if (upgrades.includes('skill_net')) {
           if (!shooterPlayer.archerHitCount) shooterPlayer.archerHitCount = 0;
           shooterPlayer.archerHitCount++;
