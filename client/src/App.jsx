@@ -1781,11 +1781,11 @@ export default function App() {
             ctx.translate(mcx, mcy);
             
             // Halo sutil en el suelo
-            const haloGrad = ctx.createRadialGradient(0, 5 * scale, 0, 0, 5 * scale, 16 * scale);
+            const haloGrad = ctx.createRadialGradient(0, 5 * scale, 0, 0, 5 * scale, 28 * scale);
             haloGrad.addColorStop(0, 'rgba(34, 197, 94, 0.4)');
             haloGrad.addColorStop(1, 'rgba(34, 197, 94, 0)');
             ctx.beginPath();
-            ctx.ellipse(0, 5 * scale, 16 * scale, 8 * scale, 0, 0, Math.PI * 2);
+            ctx.ellipse(0, 5 * scale, 28 * scale, 14 * scale, 0, 0, Math.PI * 2);
             ctx.fillStyle = haloGrad;
             ctx.fill();
 
@@ -1798,8 +1798,8 @@ export default function App() {
             // Movimiento muy leve de forcejeo
             const struggle = Math.sin(rootT / 40) * 1;
             
-            const lines = 6;
-            const expandR = 12 * scale;
+            const lines = 8;
+            const expandR = 24 * scale;
             for (let li = 0; li < lines; li++) {
               const angle = (Math.PI * 2 / lines) * li + (struggle * 0.1);
               ctx.beginPath();
@@ -1809,10 +1809,10 @@ export default function App() {
             }
             
             // Círculos de la red (telaraña)
-            for (let ci = 1; ci <= 2; ci++) {
+            for (let ci = 1; ci <= 3; ci++) {
               ctx.beginPath();
-              ctx.ellipse(0, 0, expandR * (ci / 2), expandR * 0.7 * (ci / 2), 0, 0, Math.PI * 2);
-              ctx.strokeStyle = `rgba(74, 222, 128, ${0.8 / ci})`;
+              ctx.ellipse(0, 0, expandR * (ci / 3), expandR * 0.7 * (ci / 3), 0, 0, Math.PI * 2);
+              ctx.strokeStyle = `rgba(74, 222, 128, ${1.0 / ci})`;
               ctx.stroke();
             }
             
@@ -2269,7 +2269,7 @@ export default function App() {
               ctx.fill();
 
               // Hilos de la red
-              const lines = 6;
+              const lines = 8;
               const lineLen = 9;
               ctx.strokeStyle = 'rgba(74, 222, 128, 0.9)';
               ctx.lineWidth = 1.5;
@@ -2281,7 +2281,7 @@ export default function App() {
                 ctx.stroke();
               }
               // Círculos concéntricos
-              for (let ci = 1; ci <= 2; ci++) {
+              for (let ci = 1; ci <= 3; ci++) {
                 ctx.beginPath();
                 ctx.arc(0, 0, lineLen * (ci / 2), 0, Math.PI * 2);
                 ctx.strokeStyle = `rgba(74, 222, 128, ${0.6 / ci})`;
