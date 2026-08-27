@@ -735,6 +735,9 @@ export default function App() {
 
       serverWorld.players = world.players;
       serverWorld.mobs = world.mobs;
+      // Debug: verify chain lightning fields arrive
+      const chainMobs = (world.mobs || []).filter(m => m.chainLightningUntil);
+      if (chainMobs.length > 0) console.log('[CHAIN] mobs with chain data:', chainMobs.map(m => ({ id: m.id, until: m.chainLightningUntil, from: m.chainLightningFrom, now: Date.now() })));
       serverWorld.droppedItems = world.droppedItems;
       serverWorld.puddles = world.puddles;
       
