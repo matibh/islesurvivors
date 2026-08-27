@@ -76,6 +76,12 @@ const LIGHTNING_RANGE = 220;
 const LIGHTNING_ATTACK_COOLDOWN = 600; // ms
 const LIGHTNING_DURATION = 250; // ms (vida total del haz)
 
+// --- ICE (ORBE AZUL) CONSTANTS ---
+const ICE_RANGE = 220;
+const ICE_ATTACK_COOLDOWN = 600; // ms
+const ICE_SHARD_SPEED = 12; // px per tick
+const ICE_SHARD_LIFETIME = 1800; // ms
+
 // --- FRUIT CONSTANTS ---
 const FRUIT_TYPES = [
   { id: 'apple',      name: 'Manzana',   emoji: '🍎', heal: 8  },
@@ -1684,6 +1690,9 @@ function getEffectiveClass(player) {
   if (orb.id === 'orb_yellow' || orb.color === '#eab308' || (orb.name && orb.name.toLowerCase().includes('amarill'))) {
     return 'Lightning';
   }
+  if (orb.id === 'orb_blue' || orb.color === '#3b82f6' || (orb.name && orb.name.toLowerCase().includes('azul'))) {
+    return 'Ice';
+  }
   return 'Guerrero';
 }
 
@@ -2988,6 +2997,93 @@ setInterval(() => {
       }
     }
 
+    // --- Ice Auto-Fire (Orbe Azul) ---
+    if (player.charClass === 'Ice') {
+      const pcx = player.x + PLAYER_SIZE / 2;
+      const pcy = player.y + PLAYER_SIZE / 2;
+
+      const currentTargetI = getTargetEntity(player.targetId);
+      const isMobTarget = currentTargetI && currentTargetI.id && currentTargetI.type;
+      
+      const currentTargetIValid = currentTargetI && (() => {
+        const isMobAlive = isMobTarget ? currentTargetI.alive : currentTargetI.hp > 0;
+        if (!isMobAlive) return false;
+        const targetX = currentTargetI.x + (isMobTarget ? MOB_WIDTH / 2 : PLAYER_SIZE / 2);
+        const targetY = currentTargetI.y + (isMobTarget ? MOB_HEIGHT / 2 : PLAYER_SIZE / 2);
+        const dx = targetX - pcx;
+        const dy = targetY - pcy;
+        return Math.sqrt(dx * dx + dy * dy) <= ICE_RANGE;
+      })();
+
+      if (!currentTargetIValid) {
+        let closestDist = ICE_RANGE;
+        let closestId = null;
+        
+        for (const mob of state.mobs) {
+          if (!mob.alive) continue;
+          const dx = (mob.x + MOB_WIDTH / 2) - pcx;
+          const dy = (mob.y + MOB_HEIGHT / 2) - pcy;
+          const dist = Math.sqrt(dx * dx + dy * dy);
+          if (dist <= closestDist) {
+            closestDist = dist;
+            closestId = mob.id;
+          }
+        }
+        
+        for (const pid of playerIds) {
+          if (pid === id) continue;
+          const p = state.players[pid];
+          if (!p || p.hp <= 0) continue;
+          const dx = (p.x + PLAYER_SIZE / 2) - pcx;
+          const dy = (p.y + PLAYER_SIZE / 2) - pcy;
+          const dist = Math.sqrt(dx * dx + dy * dy);
+          if (dist <= closestDist) {
+            closestDist = dist;
+            closestId = pid;
+          }
+        }
+        
+        player.targetId = closestId;
+      }
+
+      if (player.targetId) {
+        const targetEntity = getTargetEntity(player.targetId);
+        if (targetEntity) {
+          const isMob = targetEntity.type !== undefined;
+          const isValidAlive = isMob ? targetEntity.alive : targetEntity.hp > 0;
+          
+          if (isValidAlive) {
+            const tx = targetEntity.x + (isMob ? MOB_WIDTH / 2 : PLAYER_SIZE / 2);
+            const ty = targetEntity.y + (isMob ? MOB_HEIGHT / 2 : PLAYER_SIZE / 2);
+            const dx = tx - pcx;
+            const dy = ty - pcy;
+            const dist = Math.sqrt(dx * dx + dy * dy);
+
+            if (dist <= ICE_RANGE) {
+              const now = Date.now();
+              if (!player.lastShot || now - player.lastShot >= ICE_ATTACK_COOLDOWN) {
+                player.lastShot = now;
+                const angle = Math.atan2(dy, dx);
+                const projId = 'proj_' + nextProjectileId++;
+                state.projectiles[projId] = {
+                  id: projId,
+                  type: 'ice_shard',
+                  x: pcx,
+                  y: pcy,
+                  vx: Math.cos(angle) * ICE_SHARD_SPEED,
+                  vy: Math.sin(angle) * ICE_SHARD_SPEED,
+                  ownerId: id,
+                  targetId: player.targetId,
+                  damage: Math.floor(player.statsTotal.attack * 1.1),
+                  distanceTraveled: 0
+                };
+              }
+            }
+          }
+        }
+      }
+    }
+
     // --- Colisión con Cofres (mismo patrón 2.5D que los árboles) ---
     for (const cid in state.chests) {
       const chest = state.chests[cid];
@@ -3548,8 +3644,13 @@ setInterval(() => {
     let moving = false;
     const oldX = mob.x;
     const oldY = mob.y;
+    const tickNow = Date.now();
 
     // === MOTOR (Movement Update) ===
+    const isSlowed = (mob.slowedUntil && tickNow < mob.slowedUntil);
+    const mChaseSpeed = isSlowed ? mob.chaseSpeed * 0.5 : mob.chaseSpeed;
+    const mSpeed = isSlowed ? mob.speed * 0.5 : mob.speed;
+
     if (mob.state === 'chase' && mob.targetPlayerId) {
       const p = state.players[mob.targetPlayerId];
       if (p) {
@@ -3563,8 +3664,8 @@ setInterval(() => {
           if (mob.path_recovery > 0) {
              // Wall Sliding (Recuperación de atasco)
              mob.path_recovery--;
-             const nx = mob.x + mob.recoveryDirX * mob.chaseSpeed;
-             const ny = mob.y + mob.recoveryDirY * mob.chaseSpeed;
+             const nx = mob.x + mob.recoveryDirX * mChaseSpeed;
+             const ny = mob.y + mob.recoveryDirY * mChaseSpeed;
              if (isMobClear(nx, ny)) {
                mob.x = nx;
                mob.y = ny;
@@ -3587,8 +3688,8 @@ setInterval(() => {
             const testAngle = baseAngle + mob.steerAngle;
             const steerNx = Math.cos(testAngle);
             const steerNy = Math.sin(testAngle);
-            const nXPos = mob.x + steerNx * mob.chaseSpeed;
-            const nYPos = mob.y + steerNy * mob.chaseSpeed;
+            const nXPos = mob.x + steerNx * mChaseSpeed;
+            const nYPos = mob.y + steerNy * mChaseSpeed;
 
             const pathClear = isMobClear(nXPos, nYPos);
 
@@ -3614,8 +3715,8 @@ setInterval(() => {
                    mob.steerAngle = mob.steerDir * 0.15;
                  }
                  const sa = baseAngle + mob.steerAngle;
-                 const sx = mob.x + Math.cos(sa) * mob.chaseSpeed;
-                 const sy = mob.y + Math.sin(sa) * mob.chaseSpeed;
+                 const sx = mob.x + Math.cos(sa) * mChaseSpeed;
+                 const sy = mob.y + Math.sin(sa) * mChaseSpeed;
                  if (isMobClear(sx, sy)) { mob.x = sx; mob.y = sy; }
                  else if (isMobClear(sx, mob.y)) { mob.x = sx; }
                  else if (isMobClear(mob.x, sy)) { mob.y = sy; }
@@ -3641,8 +3742,8 @@ setInterval(() => {
         mob.moveTimer = 50 + Math.floor(Math.random() * 100);
       }
       if (mob.moveDirX !== 0 || mob.moveDirY !== 0) {
-        const nXPos = mob.x + mob.moveDirX * mob.speed;
-        const nYPos = mob.y + mob.moveDirY * mob.speed;
+        const nXPos = mob.x + mob.moveDirX * mSpeed;
+        const nYPos = mob.y + mob.moveDirY * mSpeed;
         
         if (!isMobClear(nXPos, nYPos)) {
           mob.moveTimer = 0;
@@ -3665,8 +3766,8 @@ setInterval(() => {
         // Ejecutar wall sliding de Wander
         if (mob.path_recovery > 0) {
           mob.path_recovery--;
-          const rx = mob.x + mob.recoveryDirX * mob.speed;
-          const ry = mob.y + mob.recoveryDirY * mob.speed;
+          const rx = mob.x + mob.recoveryDirX * mSpeed;
+          const ry = mob.y + mob.recoveryDirY * mSpeed;
           if (isMobClear(rx, ry)) {
             mob.x = rx;
             mob.y = ry;
@@ -3904,9 +4005,10 @@ setInterval(() => {
     }
 
     // Per-type physics constants
-    const projSpeed    = proj.type === 'orb' ? ORB_SPEED    : ARROW_SPEED;
-    const projHoming   = proj.type === 'orb' ? ORB_HOMING_STRENGTH : ARROW_HOMING_STRENGTH;
-    const projLifetime = proj.type === 'orb' ? ORB_LIFETIME : ARROW_LIFETIME;
+    // Per-type physics constants
+    const projSpeed    = proj.type === 'orb' ? ORB_SPEED : (proj.type === 'ice_shard' ? ICE_SHARD_SPEED : ARROW_SPEED);
+    const projHoming   = proj.type === 'orb' ? ORB_HOMING_STRENGTH : (proj.type === 'ice_shard' ? ARROW_HOMING_STRENGTH * 1.2 : ARROW_HOMING_STRENGTH);
+    const projLifetime = proj.type === 'orb' ? ORB_LIFETIME : (proj.type === 'ice_shard' ? ICE_SHARD_LIFETIME : ARROW_LIFETIME);
 
     // Homing: si el target sigue vivo, corregir dirección suavemente
     const targetEntity = getTargetEntity(proj.targetId);
@@ -3959,6 +4061,10 @@ setInterval(() => {
         // Aplicar daño con la misma fórmula del melee
         const dmg = Math.max(1, proj.damage - Math.floor(mob.defense * 0.5));
         mob.hp -= dmg;
+        
+        if (proj.type === 'ice_shard') {
+          mob.slowedUntil = Date.now() + 2000;
+        }
 
         // Actualizar target lock del mob hacia el shooter (igual que el melee)
         const shooterPlayer = state.players[proj.ownerId];
@@ -3967,131 +4073,9 @@ setInterval(() => {
           mob.lastDamagedBy = proj.ownerId;
         }
 
-        // Muerte del mob por flecha
+        // Muerte del mob por proyectil
         if (mob.hp <= 0 && mob.alive) {
-          mob.alive = false;
-          mob.hp = 0;
-          dropPuddle(mob);
-          
-          // Invalidar el target en los jugadores que apuntaban a este mob
-          for (const pid of playerIds) {
-            const p = state.players[pid];
-            if (p && p.targetId === mob.id) {
-              // Mantener targetId en el player — el cliente lo manejará visualmente
-              // El servidor no dispará nuevas flechas porque targetMob.alive es false
-            }
-          }
-
-          let totalGold = mob.goldDrop + Math.floor(Math.random() * 13);
-          if (mob.type === 'slime') totalGold += (mob.level * mob.level);
-          let remainingGold = totalGold;
-          const MAX_COINS = 5;
-          let coinIndex = 0;
-          while (remainingGold > 0) {
-            let goldX = mob.x;
-            let goldY = mob.y;
-            for (let tries = 0; tries < 10; tries++) {
-              const angle = Math.random() * Math.PI * 2;
-              const dist = 15 + Math.random() * 25;
-              const tx = mob.x + Math.cos(angle) * dist;
-              const ty = mob.y + Math.sin(angle) * dist;
-              if (isWalkable(tx, ty, 10)) { goldX = tx; goldY = ty; break; }
-            }
-            const dropGold = coinIndex < MAX_COINS - 1 ? Math.floor(remainingGold / (MAX_COINS - coinIndex)) : remainingGold;
-            const did = 'drop_' + nextDropId++;
-            state.droppedItems[did] = { id: did, x: goldX, y: goldY, item: { slot: 'gold', amount: dropGold }, spawnTime: Date.now() };
-            remainingGold -= dropGold;
-            coinIndex++;
-            if (coinIndex >= MAX_COINS) break;
-          }
-
-          // EXP y Feedback para el shooter
-          if (shooterPlayer) {
-            io.to(proj.ownerId).emit('floatingText', { x: mob.x, y: mob.y, text: `+${mob.expDrop || (mob.level * 10)} XP`, color: '#a855f7' });
-            addExp(proj.ownerId, mob.expDrop || (mob.level * 10));
-            shooterPlayer.score += mob.level * 10;
-            shooterPlayer.kills++;
-          }
-
-          // === DROP DE ESENCIAS ===
-          const essenceDropChance = Math.min(0.7, 0.05 + (mob.level - 1) * 0.06);
-          if (Math.random() < essenceDropChance) {
-            let essX = mob.x;
-            let essY = mob.y;
-            for (let tries = 0; tries < 10; tries++) {
-              const angle = Math.random() * Math.PI * 2;
-              const dist = 15 + Math.random() * 25;
-              const tx = mob.x + Math.cos(angle) * dist;
-              const ty = mob.y + Math.sin(angle) * dist;
-              if (isWalkable(tx, ty, 10)) {
-                essX = tx; essY = ty;
-                break;
-              }
-            }
-            const essDropId = 'drop_' + nextDropId++;
-            let essenceItem = mob.type === 'golem'
-              ? { id: 'superior_essence', name: 'Esencia Mágica Superior', slot: 'resource', amount: 1 }
-              : { id: 'essence', name: 'Esencia', slot: 'resource', amount: 1 };
-            state.droppedItems[essDropId] = {
-              id: essDropId,
-              item: essenceItem,
-              x: essX, y: essY,
-              spawnX: mob.x, spawnY: mob.y,
-              spawnTime: Date.now() + (coinIndex * 100)
-            };
-            coinIndex++;
-          }
-
-          // === LOOT PROCEDURAL ===
-          let shouldDropItem = false;
-          let eliteRarity = null;
-          if (mob.isElite) {
-            shouldDropItem = true;
-            const eliteRoll = Math.random();
-            if (eliteRoll < 0.50) eliteRarity = 'magic';
-            else if (eliteRoll < 0.85) eliteRarity = 'rare';
-            else eliteRarity = 'legendary';
-          } else {
-            const dropChance = Math.min(0.80, 0.10 + (mob.level - 1) * 0.07);
-            shouldDropItem = Math.random() < dropChance;
-          }
-
-          if (shouldDropItem) {
-            const proceduralItem = generateProceduralItem(mob.type, null, eliteRarity);
-            let lootX = mob.x;
-            let lootY = mob.y;
-            for (let tries = 0; tries < 10; tries++) {
-              const angle = Math.random() * Math.PI * 2;
-              const dist = 15 + Math.random() * 25;
-              const tx = mob.x + Math.cos(angle) * dist;
-              const ty = mob.y + Math.sin(angle) * dist;
-              if (isWalkable(tx, ty, 10)) {
-                lootX = tx; lootY = ty;
-                break;
-              }
-            }
-            const lootDropId = 'drop_' + nextDropId++;
-            state.droppedItems[lootDropId] = {
-              id: lootDropId,
-              item: proceduralItem,
-              x: lootX, y: lootY,
-              spawnX: mob.x, spawnY: mob.y,
-              spawnTime: Date.now() + (coinIndex * 100)
-            };
-          }
-
-          const mobName = mob.type === 'ghost' ? 'fantasma' : mob.type === 'golem' ? 'gólem' : mob.type === 'skeleton' ? 'esqueleto' : 'slime';
-          const respawnDelay = mob.type === 'golem' ? SLIME_RESPAWN_TIME * 3 : SLIME_RESPAWN_TIME;
-          respawnQueue.push({
-            mobId: mob.id,
-            mobType: mob.type,
-            killerLevel: shooterPlayer ? shooterPlayer.level : 1,
-            deathX: mob.x,
-            deathY: mob.y,
-            homeZone: mob.homeZone,
-            respawnTime: Date.now() + respawnDelay
-          });
-          respawnQueue.sort((a, b) => b.respawnTime - a.respawnTime);
+          killMob(mob, proj.ownerId);
         }
 
         // Emitir feedback visual al owner de la flecha

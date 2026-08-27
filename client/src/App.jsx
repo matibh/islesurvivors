@@ -145,7 +145,7 @@ export default function App() {
   const [isCreatingChar, setIsCreatingChar] = useState(false);
   const [showDebugHud, setShowDebugHud] = useState(false);
 
-  const CLASS_EMOJIS = { Guerrero: '⚔️', Mago: '🧙', Arquero: '🏹', Lightning: '⚡' };
+  const CLASS_EMOJIS = { Guerrero: '⚔️', Mago: '🧙', Arquero: '🏹', Lightning: '⚡', Ice: '❄️' };
 
   const API = window.location.hostname === 'localhost' ? 'http://localhost:3000' : '';
 
@@ -955,7 +955,7 @@ export default function App() {
       // If click is not near any mob — falls through to movement as normal
       if (e.type === 'pointerdown' && myId && serverWorld.players[myId]) {
         const myPlayer = serverWorld.players[myId];
-        const isRanged = myPlayer.charClass === 'Arquero' || myPlayer.charClass === 'Mago' || myPlayer.charClass === 'Lightning';
+        const isRanged = myPlayer.charClass === 'Arquero' || myPlayer.charClass === 'Mago' || myPlayer.charClass === 'Lightning' || myPlayer.charClass === 'Ice';
         const mobs = serverWorld.mobs || [];
         if (isRanged) {
           const MOB_TAP_RADIUS = 50; // generous hitbox per mob/player
@@ -1667,7 +1667,7 @@ export default function App() {
 
           // ===== TAP HITBOX INDICATOR (visible target zone) =====
           const myClassForHitbox = myId && serverWorld.players[myId] ? serverWorld.players[myId].charClass : null;
-          if (myClassForHitbox === 'Arquero' || myClassForHitbox === 'Mago' || myClassForHitbox === 'Lightning') {
+          if (myClassForHitbox === 'Arquero' || myClassForHitbox === 'Mago' || myClassForHitbox === 'Lightning' || myClassForHitbox === 'Ice') {
             const mobCX = mob.x + 11;
             const mobCY = mob.y + 7;
             const isCurrentTarget = mob.id === localTargetId;
@@ -1756,6 +1756,33 @@ export default function App() {
             }
           }
           ctx.restore();
+
+          // ===== ICE SLOW AURA =====
+          if (mob.slowedUntil && Date.now() < mob.slowedUntil) {
+            const mcx = mob.x + 11;
+            const mcy = mob.y + 7;
+            const auraT = Date.now();
+            const auraPulse = 0.35 + Math.sin(auraT / 80) * 0.15;
+            ctx.save();
+            // Outer frost glow
+            const frozenGrad = ctx.createRadialGradient(mcx, mcy, 0, mcx, mcy, 18 * scale);
+            frozenGrad.addColorStop(0, `rgba(125, 211, 252, ${auraPulse})`);
+            frozenGrad.addColorStop(0.6, `rgba(56, 189, 248, ${auraPulse * 0.5})`);
+            frozenGrad.addColorStop(1, 'rgba(14, 165, 233, 0)');
+            ctx.beginPath();
+            ctx.arc(mcx, mcy, 18 * scale, 0, Math.PI * 2);
+            ctx.fillStyle = frozenGrad;
+            ctx.fill();
+            // Snowflake icon above mob
+            ctx.font = `bold ${8 * scale}px Arial`;
+            ctx.textAlign = 'center';
+            ctx.fillStyle = `rgba(186, 230, 253, ${auraPulse + 0.2})`;
+            ctx.shadowColor = '#7dd3fc';
+            ctx.shadowBlur = 6;
+            ctx.fillText('❄', mcx, mcy - 20 * scale);
+            ctx.shadowBlur = 0;
+            ctx.restore();
+          }
 
           // ===== ELITE NAME in RED above everything =====
           if (mob.isElite) {
@@ -1859,8 +1886,8 @@ export default function App() {
 
       // --- RANGED CLASS: Range Indicator & Target Reticle ---
       const myClass = myId && serverWorld.players[myId] ? serverWorld.players[myId].charClass : null;
-      const isRangedClass = myClass === 'Arquero' || myClass === 'Mago' || myClass === 'Lightning';
-      const classRange = myClass === 'Mago' ? 180 : myClass === 'Lightning' ? 220 : 250;
+      const isRangedClass = myClass === 'Arquero' || myClass === 'Mago' || myClass === 'Lightning' || myClass === 'Ice';
+      const classRange = myClass === 'Mago' ? 180 : (myClass === 'Lightning' || myClass === 'Ice') ? 220 : 250;
 
       if (isRangedClass && myId && serverWorld.players[myId]) {
         const p = serverWorld.players[myId];
@@ -2075,6 +2102,60 @@ export default function App() {
               ctx.fillStyle = 'rgba(220, 140, 255, 0.9)';
               ctx.fill();
             }
+
+            ctx.restore();
+
+          } else if (proj.type === 'ice_shard') {
+            // === ICE SHARD: fragmento de hielo cristalino azul ===
+            const angle = Math.atan2(proj.vy, proj.vx);
+            const tIce = Date.now();
+            const iceGlow = 0.7 + Math.sin(tIce / 90) * 0.3; // pulso suave
+
+            ctx.save();
+            ctx.translate(proj.x, proj.y);
+            ctx.rotate(angle);
+
+            // Halo exterior (glow de hielo)
+            ctx.beginPath();
+            ctx.arc(0, 0, 10, 0, Math.PI * 2);
+            ctx.fillStyle = `rgba(100, 200, 255, ${iceGlow * 0.25})`;
+            ctx.shadowColor = '#7dd3fc';
+            ctx.shadowBlur = 14;
+            ctx.fill();
+            ctx.shadowBlur = 0;
+
+            // Cuerpo del cristal (rombo alargado)
+            ctx.beginPath();
+            ctx.moveTo(11, 0);      // punta delantera
+            ctx.lineTo(4, -3.5);
+            ctx.lineTo(-9, 0);      // cola
+            ctx.lineTo(4, 3.5);
+            ctx.closePath();
+            const shardGrad = ctx.createLinearGradient(-9, 0, 11, 0);
+            shardGrad.addColorStop(0, '#bfefff');
+            shardGrad.addColorStop(0.4, '#7dd3fc');
+            shardGrad.addColorStop(1, '#38bdf8');
+            ctx.fillStyle = shardGrad;
+            ctx.fill();
+
+            // Borde cristalino
+            ctx.strokeStyle = 'rgba(224, 247, 255, 0.9)';
+            ctx.lineWidth = 1;
+            ctx.stroke();
+
+            // Destello central (línea reflejo)
+            ctx.beginPath();
+            ctx.moveTo(9, -1);
+            ctx.lineTo(1, -2);
+            ctx.strokeStyle = 'rgba(255,255,255,0.85)';
+            ctx.lineWidth = 1.2;
+            ctx.stroke();
+
+            // Partícula de escarcha al frente
+            ctx.beginPath();
+            ctx.arc(11, 0, 2.2, 0, Math.PI * 2);
+            ctx.fillStyle = `rgba(224, 247, 255, ${iceGlow})`;
+            ctx.fill();
 
             ctx.restore();
 
