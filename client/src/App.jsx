@@ -145,7 +145,7 @@ export default function App() {
   const [isCreatingChar, setIsCreatingChar] = useState(false);
   const [showDebugHud, setShowDebugHud] = useState(false);
 
-  const CLASS_EMOJIS = { Guerrero: '⚔️', Mago: '🧙', Arquero: '🏹' };
+  const CLASS_EMOJIS = { Guerrero: '⚔️', Mago: '🧙', Arquero: '🏹', Lightning: '⚡' };
 
   const API = window.location.hostname === 'localhost' ? 'http://localhost:3000' : '';
 
@@ -955,7 +955,7 @@ export default function App() {
       // If click is not near any mob — falls through to movement as normal
       if (e.type === 'pointerdown' && myId && serverWorld.players[myId]) {
         const myPlayer = serverWorld.players[myId];
-        const isRanged = myPlayer.charClass === 'Arquero' || myPlayer.charClass === 'Mago';
+        const isRanged = myPlayer.charClass === 'Arquero' || myPlayer.charClass === 'Mago' || myPlayer.charClass === 'Lightning';
         const mobs = serverWorld.mobs || [];
         if (isRanged) {
           const MOB_TAP_RADIUS = 50; // generous hitbox per mob/player
@@ -1593,7 +1593,7 @@ export default function App() {
 
           // ===== TAP HITBOX INDICATOR (visible target zone) =====
           const myClassForHitbox = myId && serverWorld.players[myId] ? serverWorld.players[myId].charClass : null;
-          if (id !== myId && (myClassForHitbox === 'Arquero' || myClassForHitbox === 'Mago')) {
+          if (id !== myId && (myClassForHitbox === 'Arquero' || myClassForHitbox === 'Mago' || myClassForHitbox === 'Lightning')) {
             const pCX = rPlayer.x + 7;
             const pCY = rPlayer.y + 7;
             const isCurrentTarget = id === localTargetId;
@@ -1667,7 +1667,7 @@ export default function App() {
 
           // ===== TAP HITBOX INDICATOR (visible target zone) =====
           const myClassForHitbox = myId && serverWorld.players[myId] ? serverWorld.players[myId].charClass : null;
-          if (myClassForHitbox === 'Arquero' || myClassForHitbox === 'Mago') {
+          if (myClassForHitbox === 'Arquero' || myClassForHitbox === 'Mago' || myClassForHitbox === 'Lightning') {
             const mobCX = mob.x + 11;
             const mobCY = mob.y + 7;
             const isCurrentTarget = mob.id === localTargetId;
@@ -1859,8 +1859,8 @@ export default function App() {
 
       // --- RANGED CLASS: Range Indicator & Target Reticle ---
       const myClass = myId && serverWorld.players[myId] ? serverWorld.players[myId].charClass : null;
-      const isRangedClass = myClass === 'Arquero' || myClass === 'Mago';
-      const classRange = myClass === 'Mago' ? 180 : 250;
+      const isRangedClass = myClass === 'Arquero' || myClass === 'Mago' || myClass === 'Lightning';
+      const classRange = myClass === 'Mago' ? 180 : myClass === 'Lightning' ? 220 : 250;
 
       if (isRangedClass && myId && serverWorld.players[myId]) {
         const p = serverWorld.players[myId];
@@ -1871,9 +1871,9 @@ export default function App() {
         ctx.save();
         ctx.beginPath();
         ctx.arc(pcx, pcy, classRange, 0, Math.PI * 2);
-        ctx.fillStyle = myClass === 'Mago' ? 'rgba(160, 40, 255, 0.04)' : 'rgba(255, 255, 255, 0.03)';
+        ctx.fillStyle = myClass === 'Mago' ? 'rgba(160, 40, 255, 0.04)' : myClass === 'Lightning' ? 'rgba(234, 179, 8, 0.05)' : 'rgba(255, 255, 255, 0.03)';
         ctx.fill();
-        ctx.strokeStyle = myClass === 'Mago' ? 'rgba(180, 60, 255, 0.35)' : 'rgba(255, 255, 255, 0.3)';
+        ctx.strokeStyle = myClass === 'Mago' ? 'rgba(180, 60, 255, 0.35)' : myClass === 'Lightning' ? 'rgba(250, 204, 21, 0.5)' : 'rgba(255, 255, 255, 0.3)';
         ctx.setLineDash([5, 5]);
         ctx.lineWidth = 1.5;
         ctx.stroke();
@@ -1903,6 +1903,14 @@ export default function App() {
               ctx.stroke();
               ctx.fillStyle = inRange ? 'rgba(180, 60, 255, 0.12)' : 'rgba(255, 80, 80, 0.08)';
               ctx.fill();
+            } else if (myClass === 'Lightning') {
+              ctx.strokeStyle = inRange ? 'rgba(250, 204, 21, 0.95)' : 'rgba(255, 80, 80, 0.95)';
+              ctx.lineWidth = 2;
+              ctx.beginPath();
+              ctx.arc(0, 0, 14 + pulse, 0, Math.PI * 2);
+              ctx.stroke();
+              ctx.fillStyle = inRange ? 'rgba(250, 204, 21, 0.15)' : 'rgba(255, 80, 80, 0.08)';
+              ctx.fill();
             } else {
               ctx.strokeStyle = inRange ? 'rgba(34, 197, 94, 0.95)' : 'rgba(255, 80, 80, 0.95)';
               ctx.lineWidth = 2;
@@ -1930,6 +1938,94 @@ export default function App() {
         for (const projId in serverWorld.projectiles) {
           const proj = serverWorld.projectiles[projId];
           if (!proj) continue;
+
+          if (proj.type === 'lightning') {
+            // === LIGHTNING BEAM: Rayo amarillo eléctrico que se estira y desvanece ===
+            const now = Date.now();
+            const elapsed = now - (proj.spawnTime || now);
+            const duration = proj.duration || 250;
+            if (elapsed > duration) continue;
+
+            const progress = Math.min(1.0, elapsed / 70); // se estira al 100% en 70ms
+            const alpha = Math.max(0, Math.min(1.0, (duration - elapsed) / 120)); // desvanece en los últimos 120ms
+
+            const sx = proj.startX !== undefined ? proj.startX : proj.x;
+            const sy = proj.startY !== undefined ? proj.startY : proj.y;
+            const tx = proj.targetX !== undefined ? proj.targetX : proj.x;
+            const ty = proj.targetY !== undefined ? proj.targetY : proj.y;
+
+            const curTx = sx + (tx - sx) * progress;
+            const curTy = sy + (ty - sy) * progress;
+
+            const dx = curTx - sx;
+            const dy = curTy - sy;
+            const dist = Math.sqrt(dx * dx + dy * dy);
+
+            if (dist > 2) {
+              ctx.save();
+              ctx.globalAlpha = alpha;
+
+              const segments = Math.max(4, Math.floor(dist / 18));
+              const nx = -dy / dist;
+              const ny = dx / dist;
+
+              ctx.beginPath();
+              ctx.moveTo(sx, sy);
+
+              for (let i = 1; i < segments; i++) {
+                const t = i / segments;
+                const basePx = sx + dx * t;
+                const basePy = sy + dy * t;
+                const jitterMag = Math.sin(t * Math.PI) * (10 + Math.random() * 12);
+                const offset = (Math.random() - 0.5) * jitterMag;
+                const px = basePx + nx * offset;
+                const py = basePy + ny * offset;
+                ctx.lineTo(px, py);
+              }
+              ctx.lineTo(curTx, curTy);
+
+              // Brillo exterior amarillo
+              ctx.strokeStyle = 'rgba(250, 204, 21, 0.7)';
+              ctx.lineWidth = 6;
+              ctx.shadowColor = '#fbbf24';
+              ctx.shadowBlur = 12;
+              ctx.stroke();
+
+              // Línea media amarilla brillante
+              ctx.strokeStyle = '#fef08a';
+              ctx.lineWidth = 3;
+              ctx.stroke();
+
+              // Núcleo blanco
+              ctx.strokeStyle = '#ffffff';
+              ctx.lineWidth = 1.5;
+              ctx.stroke();
+
+              // Destello de impacto al llegar al objetivo
+              if (progress >= 0.95) {
+                ctx.beginPath();
+                ctx.arc(curTx, curTy, 10 + Math.random() * 6, 0, Math.PI * 2);
+                ctx.fillStyle = 'rgba(254, 240, 138, 0.6)';
+                ctx.shadowColor = '#facc15';
+                ctx.shadowBlur = 16;
+                ctx.fill();
+
+                for (let sp = 0; sp < 4; sp++) {
+                  const sa = Math.random() * Math.PI * 2;
+                  const sl = 8 + Math.random() * 10;
+                  ctx.beginPath();
+                  ctx.moveTo(curTx, curTy);
+                  ctx.lineTo(curTx + Math.cos(sa) * sl, curTy + Math.sin(sa) * sl);
+                  ctx.strokeStyle = '#ffffff';
+                  ctx.lineWidth = 1.5;
+                  ctx.stroke();
+                }
+              }
+
+              ctx.restore();
+            }
+            continue;
+          }
 
           if (proj.type === 'orb') {
             // === MAGE ORB: bola mágica violeta con glow ===

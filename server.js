@@ -71,6 +71,11 @@ const ORB_SPEED = 6;  // px per tick — más lento que la flecha, más pesado
 const ORB_HOMING_STRENGTH = 0.20; // busca mejor al objetivo
 const ORB_LIFETIME = 2500; // ms
 
+// --- LIGHTNING (ORBE AMARILLA) CONSTANTS ---
+const LIGHTNING_RANGE = 220;
+const LIGHTNING_ATTACK_COOLDOWN = 600; // ms
+const LIGHTNING_DURATION = 250; // ms (vida total del haz)
+
 // --- FRUIT CONSTANTS ---
 const FRUIT_TYPES = [
   { id: 'apple',      name: 'Manzana',   emoji: '🍎', heal: 8  },
@@ -1573,6 +1578,9 @@ function getEffectiveClass(player) {
   if (orb.id === 'orb_green' || orb.color === '#22c55e' || (orb.name && orb.name.toLowerCase().includes('verde'))) {
     return 'Arquero';
   }
+  if (orb.id === 'orb_yellow' || orb.color === '#eab308' || (orb.name && orb.name.toLowerCase().includes('amarill'))) {
+    return 'Lightning';
+  }
   return 'Guerrero';
 }
 
@@ -2787,6 +2795,96 @@ setInterval(() => {
       }
     }
 
+    // --- Lightning Auto-Fire (Orbe Amarilla) ---
+    if (player.charClass === 'Lightning') {
+      const pcx = player.x + PLAYER_SIZE / 2;
+      const pcy = player.y + PLAYER_SIZE / 2;
+
+      const currentTargetL = getTargetEntity(player.targetId);
+      const isMobTarget = currentTargetL && currentTargetL.id && currentTargetL.type;
+      
+      const currentTargetLValid = currentTargetL && (() => {
+        const isMobAlive = isMobTarget ? currentTargetL.alive : currentTargetL.hp > 0;
+        if (!isMobAlive) return false;
+        const targetX = currentTargetL.x + (isMobTarget ? MOB_WIDTH / 2 : PLAYER_SIZE / 2);
+        const targetY = currentTargetL.y + (isMobTarget ? MOB_HEIGHT / 2 : PLAYER_SIZE / 2);
+        const dx = targetX - pcx;
+        const dy = targetY - pcy;
+        return Math.sqrt(dx * dx + dy * dy) <= LIGHTNING_RANGE;
+      })();
+
+      if (!currentTargetLValid) {
+        let closestDist = LIGHTNING_RANGE;
+        let closestId = null;
+        
+        for (const mob of state.mobs) {
+          if (!mob.alive) continue;
+          const dx = (mob.x + MOB_WIDTH / 2) - pcx;
+          const dy = (mob.y + MOB_HEIGHT / 2) - pcy;
+          const dist = Math.sqrt(dx * dx + dy * dy);
+          if (dist <= closestDist) {
+            closestDist = dist;
+            closestId = mob.id;
+          }
+        }
+        
+        for (const pid of playerIds) {
+          if (pid === id) continue;
+          const p = state.players[pid];
+          if (!p || p.hp <= 0) continue;
+          const dx = (p.x + PLAYER_SIZE / 2) - pcx;
+          const dy = (p.y + PLAYER_SIZE / 2) - pcy;
+          const dist = Math.sqrt(dx * dx + dy * dy);
+          if (dist <= closestDist) {
+            closestDist = dist;
+            closestId = pid;
+          }
+        }
+        
+        player.targetId = closestId;
+      }
+
+      if (player.targetId) {
+        const targetEntity = getTargetEntity(player.targetId);
+        if (targetEntity) {
+          const isMob = targetEntity.type !== undefined;
+          const isValidAlive = isMob ? targetEntity.alive : targetEntity.hp > 0;
+          
+          if (isValidAlive) {
+            const tx = targetEntity.x + (isMob ? MOB_WIDTH / 2 : PLAYER_SIZE / 2);
+            const ty = targetEntity.y + (isMob ? MOB_HEIGHT / 2 : PLAYER_SIZE / 2);
+            const dx = tx - pcx;
+            const dy = ty - pcy;
+            const dist = Math.sqrt(dx * dx + dy * dy);
+
+            if (dist <= LIGHTNING_RANGE) {
+              const now = Date.now();
+              if (!player.lastShot || now - player.lastShot >= LIGHTNING_ATTACK_COOLDOWN) {
+                player.lastShot = now;
+                const projId = 'proj_' + nextProjectileId++;
+                state.projectiles[projId] = {
+                  id: projId,
+                  type: 'lightning',
+                  ownerId: id,
+                  targetId: player.targetId,
+                  startX: pcx,
+                  startY: pcy,
+                  targetX: tx,
+                  targetY: ty,
+                  x: pcx,
+                  y: pcy,
+                  damage: Math.floor(player.statsTotal.attack * 1.3),
+                  spawnTime: now,
+                  duration: LIGHTNING_DURATION,
+                  hitApplied: false
+                };
+              }
+            }
+          }
+        }
+      }
+    }
+
     // --- Colisión con Cofres (mismo patrón 2.5D que los árboles) ---
     for (const cid in state.chests) {
       const chest = state.chests[cid];
@@ -3554,7 +3652,7 @@ setInterval(() => {
         
         // Penalización de daño melee para clases de rango
         let effectiveMeleeAttack = player.statsTotal.attack;
-        if (player.charClass === 'Arquero' || player.charClass === 'Mago') {
+        if (player.charClass === 'Arquero' || player.charClass === 'Mago' || player.charClass === 'Lightning') {
           effectiveMeleeAttack = Math.max(1, Math.floor(effectiveMeleeAttack * 0.2));
         }
         const dmgToMob = Math.max(1, effectiveMeleeAttack - Math.floor(mob.defense * 0.5));
@@ -3803,10 +3901,56 @@ setInterval(() => {
   profiler.DropsCleanup.count++;
   phaseStart = phaseEnd;
 
-  // --- Fase Proyectiles (Archer Arrows) ---
   const nowMs = Date.now();
   for (const projId in state.projectiles) {
     const proj = state.projectiles[projId];
+
+    if (proj.type === 'lightning') {
+      const owner = state.players[proj.ownerId];
+      if (owner) {
+        proj.startX = owner.x + PLAYER_SIZE / 2;
+        proj.startY = owner.y + PLAYER_SIZE / 2;
+      }
+      const targetEntity = getTargetEntity(proj.targetId);
+      if (targetEntity) {
+        const isMob = targetEntity.type !== undefined;
+        const isValidAlive = isMob ? targetEntity.alive : targetEntity.hp > 0;
+        if (isValidAlive) {
+          proj.targetX = targetEntity.x + (isMob ? MOB_WIDTH / 2 : PLAYER_SIZE / 2);
+          proj.targetY = targetEntity.y + (isMob ? MOB_HEIGHT / 2 : PLAYER_SIZE / 2);
+        }
+      }
+
+      // Aplicar daño del rayo al instante
+      if (!proj.hitApplied) {
+        proj.hitApplied = true;
+        if (targetEntity) {
+          const isMob = targetEntity.type !== undefined;
+          if (isMob && targetEntity.alive) {
+            const dmgToMob = Math.max(1, proj.damage - Math.floor(targetEntity.defense * 0.5));
+            targetEntity.hp -= dmgToMob;
+            if (targetEntity.hp <= 0) {
+              targetEntity.alive = false;
+              targetEntity.hp = 0;
+              dropPuddle(targetEntity);
+              if (owner) {
+                owner.exp += targetEntity.expValue || 10;
+                owner.kills += 1;
+                checkLevelUp(owner);
+              }
+            }
+          } else if (!isMob && targetEntity.hp > 0 && targetEntity.id !== proj.ownerId) {
+            const dmgToPlayer = Math.max(1, proj.damage - Math.floor(targetEntity.statsTotal.defense * 0.5));
+            targetEntity.hp -= dmgToPlayer;
+          }
+        }
+      }
+
+      if (nowMs - proj.spawnTime > (proj.duration || LIGHTNING_DURATION)) {
+        delete state.projectiles[projId];
+      }
+      continue;
+    }
 
     // Per-type physics constants
     const projSpeed    = proj.type === 'orb' ? ORB_SPEED    : ARROW_SPEED;
