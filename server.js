@@ -4271,17 +4271,9 @@ setInterval(() => {
                   mob.hp -= chainDmg;
                   if (mob.hp <= 0) killMob(mob, proj.ownerId);
                   chained++;
-                  
-                  const chainProjId = 'proj_' + nextProjectileId++;
-                  state.projectiles[chainProjId] = {
-                    id: chainProjId, type: 'chain_lightning', ownerId: proj.ownerId, targetId: mob.id,
-                    damage: 0, hitApplied: true,
-                    startX: targetEntity.x + MOB_WIDTH / 2,
-                    startY: targetEntity.y + MOB_HEIGHT / 2,
-                    targetX: mob.x + MOB_WIDTH / 2,
-                    targetY: mob.y + MOB_HEIGHT / 2,
-                    spawnTime: Date.now(), duration: LIGHTNING_DURATION
-                  };
+                  // Store visual on mob state (same pattern as burn/root - guaranteed delivery)
+                  mob.chainLightningFrom = { x: targetEntity.x + MOB_WIDTH / 2, y: targetEntity.y + MOB_HEIGHT / 2 };
+                  mob.chainLightningUntil = Date.now() + LIGHTNING_DURATION;
                 }
               }
             }
