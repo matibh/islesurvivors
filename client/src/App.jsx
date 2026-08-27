@@ -1771,6 +1771,53 @@ export default function App() {
             }
           }
           ctx.restore();
+          // ===== NET ROOT AURA =====
+          if (mob.rootedUntil && Date.now() < mob.rootedUntil) {
+            const mcx = mob.x + 11;
+            const mcy = mob.y + 7;
+            const rootT = Date.now();
+            
+            ctx.save();
+            ctx.translate(mcx, mcy);
+            
+            // Halo sutil en el suelo
+            const haloGrad = ctx.createRadialGradient(0, 5 * scale, 0, 0, 5 * scale, 16 * scale);
+            haloGrad.addColorStop(0, 'rgba(34, 197, 94, 0.4)');
+            haloGrad.addColorStop(1, 'rgba(34, 197, 94, 0)');
+            ctx.beginPath();
+            ctx.ellipse(0, 5 * scale, 16 * scale, 8 * scale, 0, 0, Math.PI * 2);
+            ctx.fillStyle = haloGrad;
+            ctx.fill();
+
+            // Dibujar líneas entrelazadas de red sobre el mob
+            ctx.strokeStyle = 'rgba(74, 222, 128, 0.9)';
+            ctx.lineWidth = 1.5;
+            ctx.shadowColor = '#22c55e';
+            ctx.shadowBlur = 4;
+            
+            // Movimiento muy leve de forcejeo
+            const struggle = Math.sin(rootT / 40) * 1;
+            
+            const lines = 6;
+            const expandR = 12 * scale;
+            for (let li = 0; li < lines; li++) {
+              const angle = (Math.PI * 2 / lines) * li + (struggle * 0.1);
+              ctx.beginPath();
+              ctx.moveTo(0, 0);
+              ctx.lineTo(Math.cos(angle) * expandR, Math.sin(angle) * expandR * 0.7); // achatado
+              ctx.stroke();
+            }
+            
+            // Círculos de la red (telaraña)
+            for (let ci = 1; ci <= 2; ci++) {
+              ctx.beginPath();
+              ctx.ellipse(0, 0, expandR * (ci / 2), expandR * 0.7 * (ci / 2), 0, 0, Math.PI * 2);
+              ctx.strokeStyle = `rgba(74, 222, 128, ${0.8 / ci})`;
+              ctx.stroke();
+            }
+            
+            ctx.restore();
+          }
 
           // ===== ICE SLOW AURA =====
           if (mob.slowedUntil && Date.now() < mob.slowedUntil) {
