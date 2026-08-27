@@ -2836,9 +2836,9 @@ setInterval(() => {
 
     // --- Archer Auto-Fire ---
     if (player.charClass === 'Arquero') {
-      const effRange = effRange + orbStats.rangeBonus;
-      const effCooldown = Math.max(100, effCooldown - orbStats.cooldownBonus);
-      const effSpeed = effSpeed + orbStats.speedBonus;
+      const effRange = ARCHER_RANGE + orbStats.rangeBonus;
+      const effCooldown = Math.max(100, ARCHER_ATTACK_COOLDOWN - orbStats.cooldownBonus);
+      const effSpeed = ARROW_SPEED + orbStats.speedBonus;
       const effDamage = Math.floor(player.statsTotal.attack * (1.0 + orbStats.damageBonus));
       const pcx = player.x + PLAYER_SIZE / 2;
       const pcy = player.y + PLAYER_SIZE / 2;
@@ -2936,9 +2936,9 @@ setInterval(() => {
 
     // --- Mago Auto-Fire ---
     if (player.charClass === 'Mago') {
-      const effRange = effRange + orbStats.rangeBonus;
-      const effCooldown = Math.max(100, effCooldown - orbStats.cooldownBonus);
-      const effSpeed = effSpeed + orbStats.speedBonus;
+      const effRange = MAGO_RANGE + orbStats.rangeBonus;
+      const effCooldown = Math.max(100, MAGO_ATTACK_COOLDOWN - orbStats.cooldownBonus);
+      const effSpeed = ORB_SPEED + orbStats.speedBonus;
       const effDamage = Math.floor(player.statsTotal.attack * (1.5 + orbStats.damageBonus));
       const pcx = player.x + PLAYER_SIZE / 2;
       const pcy = player.y + PLAYER_SIZE / 2;
@@ -3031,8 +3031,8 @@ setInterval(() => {
 
     // --- Lightning Auto-Fire (Orbe Amarilla) ---
     if (player.charClass === 'Lightning') {
-      const effRange = effRange + orbStats.rangeBonus;
-      const effCooldown = Math.max(100, effCooldown - orbStats.cooldownBonus);
+      const effRange = LIGHTNING_RANGE + orbStats.rangeBonus;
+      const effCooldown = Math.max(100, LIGHTNING_ATTACK_COOLDOWN - orbStats.cooldownBonus);
       const effSpeed = 0;
       const effDamage = Math.floor(player.statsTotal.attack * (1.3 + orbStats.damageBonus));
       const pcx = player.x + PLAYER_SIZE / 2;
@@ -3125,9 +3125,9 @@ setInterval(() => {
 
     // --- Ice Auto-Fire (Orbe Azul) ---
     if (player.charClass === 'Ice') {
-      const effRange = effRange + orbStats.rangeBonus;
-      const effCooldown = Math.max(100, effCooldown - orbStats.cooldownBonus);
-      const effSpeed = effSpeed + orbStats.speedBonus;
+      const effRange = ICE_RANGE + orbStats.rangeBonus;
+      const effCooldown = Math.max(100, ICE_ATTACK_COOLDOWN - orbStats.cooldownBonus);
+      const effSpeed = ICE_SHARD_SPEED + orbStats.speedBonus;
       const effDamage = Math.floor(player.statsTotal.attack * (1.1 + orbStats.damageBonus));
       const pcx = player.x + PLAYER_SIZE / 2;
       const pcy = player.y + PLAYER_SIZE / 2;
@@ -3216,9 +3216,9 @@ setInterval(() => {
 
     // --- Fire Auto-Fire (Orbe Rojo) ---
     if (player.charClass === 'Fire') {
-      const effRange = effRange + orbStats.rangeBonus;
-      const effCooldown = Math.max(100, effCooldown - orbStats.cooldownBonus);
-      const effSpeed = effSpeed + orbStats.speedBonus;
+      const effRange = FIRE_RANGE + orbStats.rangeBonus;
+      const effCooldown = Math.max(100, FIRE_ATTACK_COOLDOWN - orbStats.cooldownBonus);
+      const effSpeed = FIRE_ORB_SPEED + orbStats.speedBonus;
       const effDamage = Math.floor(player.statsTotal.attack * (1.2 + orbStats.damageBonus));
       const pcx = player.x + PLAYER_SIZE / 2;
       const pcy = player.y + PLAYER_SIZE / 2;
