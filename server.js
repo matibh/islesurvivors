@@ -1343,6 +1343,7 @@ function killMob(mob, killerSocketId) {
   if (shooterPlayer && killerSocketId) {
     io.to(killerSocketId).emit('floatingText', { x: mob.x, y: mob.y, text: `+${expVal} XP`, color: '#a855f7' });
     addExp(killerSocketId, expVal);
+    addOrbExp(killerSocketId, expVal);
     shooterPlayer.score += (mob.level || 1) * 10;
     shooterPlayer.kills++;
   }
@@ -2280,6 +2281,17 @@ io.on('connection', async (socket) => {
 
     p.gold -= itemDef.price;
     p.equipment[slot] = { ...itemDef };
+    
+    // Initialize orb leveling fields when equipping an orb
+    if (p.equipment[slot] && p.equipment[slot].slot === 'orb') {
+      const orb = p.equipment[slot];
+      if (orb.orbLevel === undefined) orb.orbLevel = 1;
+      if (orb.orbXP === undefined) orb.orbXP = 0;
+      if (orb.orbXPToNext === undefined) orb.orbXPToNext = 100;
+      if (!orb.orbUpgrades) orb.orbUpgrades = [];
+      if (!orb.orbStats) orb.orbStats = { rangeBonus: 0, cooldownBonus: 0, speedBonus: 0, damageBonus: 0 };
+    }
+
     p.statsTotal = calculateTotalStats(p);
     
     if (p.hp > p.statsTotal.maxHp) p.hp = p.statsTotal.maxHp;
@@ -2327,6 +2339,16 @@ io.on('connection', async (socket) => {
 
       p.equipment[targetSlot] = sourceItem;
       p.equipment[sourceSlot] = targetItem;
+    }
+
+    // Initialize orb leveling fields when equipping an orb
+    if (p.equipment.orb && p.equipment.orb.slot === 'orb') {
+      const orb = p.equipment.orb;
+      if (orb.orbLevel === undefined) orb.orbLevel = 1;
+      if (orb.orbXP === undefined) orb.orbXP = 0;
+      if (orb.orbXPToNext === undefined) orb.orbXPToNext = ORB_XP_BASE;
+      if (!orb.orbUpgrades) orb.orbUpgrades = [];
+      if (!orb.orbStats) orb.orbStats = { rangeBonus: 0, cooldownBonus: 0, speedBonus: 0, damageBonus: 0 };
     }
 
     p.statsTotal = calculateTotalStats(p);
