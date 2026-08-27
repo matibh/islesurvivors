@@ -4298,6 +4298,14 @@ setInterval(() => {
       continue;
     }
 
+    // Visual-only projectiles: chain_lightning and net - just cleanup by duration
+    if (proj.type === 'chain_lightning' || proj.type === 'net') {
+      if (nowMs - proj.spawnTime > (proj.duration || 500)) {
+        delete state.projectiles[projId];
+      }
+      continue;
+    }
+
     // Per-type physics constants
     const projSpeed    = proj.type === 'orb' ? ORB_SPEED : (proj.type === 'ice_shard' ? ICE_SHARD_SPEED : (proj.type === 'fire_orb' ? FIRE_ORB_SPEED : ARROW_SPEED));
     const projHoming   = proj.type === 'orb' ? ORB_HOMING_STRENGTH : (proj.type === 'ice_shard' ? ARROW_HOMING_STRENGTH * 1.2 : (proj.type === 'fire_orb' ? ORB_HOMING_STRENGTH * 0.9 : ARROW_HOMING_STRENGTH));
