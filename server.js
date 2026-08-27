@@ -3682,6 +3682,109 @@ setInterval(() => {
           respawnTimers[pid] = setTimeout(() => spawnPlayer(pid, s, keepRPG), RESPAWN_TIME);
         }
 
+function killMob(mob, killerSocketId) {
+  if (!mob || !mob.alive) return;
+  mob.alive = false;
+  mob.hp = 0;
+  dropPuddle(mob);
+
+  const shooterPlayer = state.players[killerSocketId];
+
+  // Gold drops
+  let totalGold = (mob.goldDrop || 10) + Math.floor(Math.random() * 13);
+  if (mob.type === 'slime') totalGold += (mob.level * mob.level);
+  let remainingGold = totalGold;
+  const MAX_COINS = 5;
+  let coinIndex = 0;
+  while (remainingGold > 0) {
+    let goldX = mob.x;
+    let goldY = mob.y;
+    for (let tries = 0; tries < 10; tries++) {
+      const angle = Math.random() * Math.PI * 2;
+      const dist = 15 + Math.random() * 25;
+      const tx = mob.x + Math.cos(angle) * dist;
+      const ty = mob.y + Math.sin(angle) * dist;
+      if (isWalkable(tx, ty, 10) && isNotBlockedByObjects(tx, ty)) { goldX = tx; goldY = ty; break; }
+    }
+    const dropGold = coinIndex < MAX_COINS - 1 ? Math.floor(remainingGold / (MAX_COINS - coinIndex)) : remainingGold;
+    const did = 'drop_' + nextDropId++;
+    state.droppedItems[did] = { id: did, x: goldX, y: goldY, item: { slot: 'gold', amount: dropGold }, spawnTime: Date.now() };
+    remainingGold -= dropGold;
+    coinIndex++;
+    if (coinIndex >= MAX_COINS) break;
+  }
+
+  // EXP & Feedback
+  const expVal = mob.expDrop || (mob.level * 10);
+  if (shooterPlayer) {
+    io.to(killerSocketId).emit('floatingText', { x: mob.x, y: mob.y, text: `+${expVal} XP`, color: '#a855f7' });
+    addExp(killerSocketId, expVal);
+    shooterPlayer.score += mob.level * 10;
+    shooterPlayer.kills++;
+  }
+
+  // Essence drops
+  const essenceDropChance = Math.min(0.7, 0.05 + (mob.level - 1) * 0.06);
+  if (Math.random() < essenceDropChance) {
+    let essX = mob.x;
+    let essY = mob.y;
+    for (let tries = 0; tries < 10; tries++) {
+      const angle = Math.random() * Math.PI * 2;
+      const dist = 15 + Math.random() * 25;
+      const tx = mob.x + Math.cos(angle) * dist;
+      const ty = mob.y + Math.sin(angle) * dist;
+      if (isWalkable(tx, ty, 10) && isNotBlockedByObjects(tx, ty)) { essX = tx; essY = ty; break; }
+    }
+    const essDropId = 'drop_' + nextDropId++;
+    const essenceItem = mob.type === 'golem' 
+      ? { id: 'superior_essence', name: 'Esencia Mágica Superior', slot: 'resource', amount: 1 }
+      : { id: 'essence', name: 'Esencia', slot: 'resource', amount: 1 };
+    state.droppedItems[essDropId] = { id: essDropId, item: essenceItem, x: essX, y: essY, spawnTime: Date.now() };
+  }
+
+  // Procedural item drops
+  let shouldDropItem = false;
+  let eliteRarity = null;
+  if (mob.isElite) {
+    shouldDropItem = true;
+    const eliteRoll = Math.random();
+    if (eliteRoll < 0.50) eliteRarity = 'magic';
+    else if (eliteRoll < 0.85) eliteRarity = 'rare';
+    else eliteRarity = 'legendary';
+  } else {
+    const dropChance = Math.min(0.80, 0.10 + (mob.level - 1) * 0.07);
+    shouldDropItem = Math.random() < dropChance;
+  }
+  if (shouldDropItem) {
+    const proceduralItem = generateProceduralItem(mob.type, null, eliteRarity);
+    let lootX = mob.x;
+    let lootY = mob.y;
+    for (let tries = 0; tries < 10; tries++) {
+      const angle = Math.random() * Math.PI * 2;
+      const dist = 15 + Math.random() * 25;
+      const tx = mob.x + Math.cos(angle) * dist;
+      const ty = mob.y + Math.sin(angle) * dist;
+      if (isWalkable(tx, ty, 10) && isNotBlockedByObjects(tx, ty)) { lootX = tx; lootY = ty; break; }
+    }
+    const lootDropId = 'drop_' + nextDropId++;
+    state.droppedItems[lootDropId] = { id: lootDropId, item: proceduralItem, x: lootX, y: lootY, spawnTime: Date.now() };
+  }
+
+  // Respawn queue
+  const killerLevel = shooterPlayer ? shooterPlayer.level : 1;
+  const respawnDelay = mob.type === 'golem' ? SLIME_RESPAWN_TIME * 3 : SLIME_RESPAWN_TIME;
+  respawnQueue.push({
+    mobId: mob.id,
+    mobType: mob.type,
+    killerLevel: killerLevel,
+    deathX: mob.x,
+    deathY: mob.y,
+    homeZone: mob.homeZone,
+    respawnTime: Date.now() + respawnDelay
+  });
+  respawnQueue.sort((a, b) => b.respawnTime - a.respawnTime);
+}
+
         // Muerte del mob
         if (mob.hp <= 0 && mob.alive) {
           mob.alive = false;
@@ -3930,14 +4033,7 @@ setInterval(() => {
             const dmgToMob = Math.max(1, proj.damage - Math.floor(targetEntity.defense * 0.5));
             targetEntity.hp -= dmgToMob;
             if (targetEntity.hp <= 0) {
-              targetEntity.alive = false;
-              targetEntity.hp = 0;
-              dropPuddle(targetEntity);
-              if (owner) {
-                owner.exp += targetEntity.expValue || 10;
-                owner.kills += 1;
-                checkLevelUp(owner);
-              }
+              killMob(targetEntity, proj.ownerId);
             }
           } else if (!isMob && targetEntity.hp > 0 && targetEntity.id !== proj.ownerId) {
             const dmgToPlayer = Math.max(1, proj.damage - Math.floor(targetEntity.statsTotal.defense * 0.5));
