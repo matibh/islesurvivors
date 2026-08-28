@@ -1339,7 +1339,7 @@ function killMob(mob, killerSocketId) {
   }
 
   // EXP & Feedback
-  const expVal = mob.expDrop || ((mob.level || 1) * 10);
+  const expVal = Math.max(1, Math.floor((mob.expDrop || ((mob.level || 1) * 10)) / 2));
   if (shooterPlayer && killerSocketId) {
     io.to(killerSocketId).emit('floatingText', { x: mob.x, y: mob.y, text: `+${expVal} XP`, color: '#a855f7' });
     addExp(killerSocketId, expVal);
@@ -1488,7 +1488,7 @@ function getRandomColor() {
 // Lvl 1->2: 125 XP | Lvl 5->6: ~305 XP | Lvl 9->10: ~745 XP | Total a lvl10: ~2800 XP
 // A 20 XP por slime base → ~140 slimes para llegar a lvl 10 jugando solo
 function calculateExpToNext(level) {
-  return Math.floor(100 * Math.pow(1.25, level));
+  return Math.floor(400 * Math.pow(1.25, level));
 }
 
 // ======================= LOOT GENERATOR v1.1 =======================
@@ -1910,7 +1910,7 @@ function spawnPlayer(socketId, initialScore = 0, keepRPG = null) {
     rpgData = {
       level: 1,
       exp: 0,
-      expToNext: 100,
+      expToNext: 400,
       gold: 10000,
       statsBase: {
         maxHp: 50,
