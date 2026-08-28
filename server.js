@@ -1840,12 +1840,12 @@ function addOrbExp(socketId, amount) {
   if (!orb.orbUpgrades) orb.orbUpgrades = [];
   if (!orb.orbStats) orb.orbStats = { rangeBonus: 0, cooldownBonus: 0, speedBonus: 0, damageBonus: 0 };
 
-  if (orb.orbLevel >= 2) return;
+  if (orb.orbLevel >= 3) return;
 
   orb.orbXP += amount;
   if (orb.orbXP >= orb.orbXPToNext) {
     orb.orbXP -= orb.orbXPToNext;
-    orbLevelUp(socketId, orb);
+    orb.orbXPToNext = Math.floor(orb.orbXPToNext * 1.5); orbLevelUp(socketId, orb);
   }
   
   io.to(socketId).emit('inventoryUpdate', { equipment: player.equipment, gold: player.gold });
