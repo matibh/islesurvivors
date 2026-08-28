@@ -1488,7 +1488,8 @@ function getRandomColor() {
 // Lvl 1->2: 125 XP | Lvl 5->6: ~305 XP | Lvl 9->10: ~745 XP | Total a lvl10: ~2800 XP
 // A 20 XP por slime base → ~140 slimes para llegar a lvl 10 jugando solo
 function calculateExpToNext(level) {
-  return Math.floor(400 * Math.pow(1.25, level));
+  // 500 → 1000 → 2000 → 4000 ... doubles each level
+  return 500 * Math.pow(2, level - 1);
 }
 
 // ======================= LOOT GENERATOR v1.1 =======================
@@ -1910,7 +1911,7 @@ function spawnPlayer(socketId, initialScore = 0, keepRPG = null) {
     rpgData = {
       level: 1,
       exp: 0,
-      expToNext: 400,
+      expToNext: calculateExpToNext(1),
       gold: 10000,
       statsBase: {
         maxHp: 50,
@@ -2170,7 +2171,7 @@ io.on('connection', async (socket) => {
         const keepRPG = {
           level:     charData.level,
           exp:       charData.exp,
-          expToNext: charData.exp_to_next,
+          expToNext: calculateExpToNext(charData.level || 1), // always recalculate from formula
           gold:      (charData.gold && !isNaN(charData.gold)) ? charData.gold : 0,
           statsBase: calculatedStats,
           equipment: {
