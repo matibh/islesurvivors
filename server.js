@@ -1841,7 +1841,7 @@ function addOrbExp(socketId, amount) {
   if (!orb.orbUpgrades) orb.orbUpgrades = [];
   if (!orb.orbStats) orb.orbStats = { rangeBonus: 0, cooldownBonus: 0, speedBonus: 0, damageBonus: 0 };
 
-  if (orb.orbLevel >= 4) return;
+  if (orb.orbLevel >= 5) return;
 
   orb.orbXP += amount;
   if (orb.orbXP >= orb.orbXPToNext) {
@@ -1902,12 +1902,12 @@ function orbLevelUp(socketId, orb) {
       skillChoice = tier2Skills[baseSkill.id] || null;
     }
     // If both taken, no skill slot this level
-  } else if (orb.orbLevel === 4) {
-    // Level 4: 3 stats to choose from — skill cascades don't apply
+  } else if (orb.orbLevel === 4 || orb.orbLevel === 5) {
+    // Level 4 & 5: 3 stats to choose from — no skill
     skillChoice = null;
   }
 
-  const choices = orb.orbLevel === 4
+  const choices = (orb.orbLevel === 4 || orb.orbLevel === 5)
     ? [shuffledStats[0], shuffledStats[1], shuffledStats[2]]
     : [stat1, stat2];
   if (skillChoice) choices.push(skillChoice);
