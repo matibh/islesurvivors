@@ -1866,16 +1866,32 @@ function orbLevelUp(socketId, orb) {
   const stat2 = shuffledStats[1];
   
   let skillChoice = null;
-  if (orb.id === 'orb_green' || orb.color === '#22c55e' || (orb.name && orb.name.toLowerCase().includes('verde'))) {
-    skillChoice = { id: 'skill_net', label: 'Red Enraizadora', description: 'Cada 3 impactos rootea al enemigo.' };
-  } else if (orb.id === 'orb_violet' || orb.color === '#a855f7' || (orb.name && orb.name.toLowerCase().includes('violeta'))) {
-    skillChoice = { id: 'skill_deathray', label: 'Rayo Mortal', description: '3% de chance de matar instantáneamente.' };
-  } else if (orb.id === 'orb_yellow' || orb.color === '#eab308' || (orb.name && orb.name.toLowerCase().includes('amarill'))) {
-    skillChoice = { id: 'skill_chain', label: 'Rayo en Cadena', description: 'El rayo salta a 2 enemigos cercanos.' };
-  } else if (orb.id === 'orb_blue' || orb.color === '#3b82f6' || (orb.name && orb.name.toLowerCase().includes('azul'))) {
-    skillChoice = { id: 'skill_slow', label: 'Escarcha', description: 'Ralentiza un 50% al objetivo por 2s.' };
-  } else if (orb.id === 'orb_red' || orb.color === '#ef4444' || (orb.name && orb.name.toLowerCase().includes('rojo'))) {
-    skillChoice = { id: 'skill_burn', label: 'Quemadura', description: 'Deja quemando al objetivo por 3.5s.' };
+  const hasUpgrades = orb.orbUpgrades || [];
+
+  if (orb.orbLevel === 2) {
+    if (orb.id === 'orb_green' || orb.color === '#22c55e' || (orb.name && orb.name.toLowerCase().includes('verde'))) {
+      skillChoice = { id: 'skill_net', label: 'Red Enraizadora', description: 'Cada 6 impactos rootea al enemigo.' };
+    } else if (orb.id === 'orb_violet' || orb.color === '#a855f7' || (orb.name && orb.name.toLowerCase().includes('violeta'))) {
+      skillChoice = { id: 'skill_deathray', label: 'Rayo Mortal', description: '3% de chance de matar instantáneamente.' };
+    } else if (orb.id === 'orb_yellow' || orb.color === '#eab308' || (orb.name && orb.name.toLowerCase().includes('amarill'))) {
+      skillChoice = { id: 'skill_chain', label: 'Rayo en Cadena', description: 'El rayo salta a 2 enemigos cercanos.' };
+    } else if (orb.id === 'orb_blue' || orb.color === '#3b82f6' || (orb.name && orb.name.toLowerCase().includes('azul'))) {
+      skillChoice = { id: 'skill_slow', label: 'Escarcha', description: 'Ralentiza un 50% al objetivo por 2s.' };
+    } else if (orb.id === 'orb_red' || orb.color === '#ef4444' || (orb.name && orb.name.toLowerCase().includes('rojo'))) {
+      skillChoice = { id: 'skill_burn', label: 'Quemadura', description: 'Deja quemando al objetivo por 3.5s.' };
+    }
+  } else if (orb.orbLevel === 3) {
+    if (hasUpgrades.includes('skill_net')) {
+      skillChoice = { id: 'skill_net_2', label: 'Red Avanzada', description: 'Aumenta la duración de root +500ms.' };
+    } else if (hasUpgrades.includes('skill_deathray')) {
+      skillChoice = { id: 'skill_deathray_2', label: 'Rayo Mortal Avanzado', description: 'Aumenta la chance a 5%.' };
+    } else if (hasUpgrades.includes('skill_chain')) {
+      skillChoice = { id: 'skill_chain_2', label: 'Rayo en Cadena Avanzado', description: 'El rayo salta a 3 enemigos.' };
+    } else if (hasUpgrades.includes('skill_slow')) {
+      skillChoice = { id: 'skill_slow_2', label: 'Escarcha Avanzada', description: 'Aumenta la duración de ralentización a 3s.' };
+    } else if (hasUpgrades.includes('skill_burn')) {
+      skillChoice = { id: 'skill_burn_2', label: 'Quemadura Avanzada', description: 'Aumenta el daño de quemadura x1.5.' };
+    }
   }
 
   const choices = [stat1, stat2];
@@ -4259,10 +4275,11 @@ setInterval(() => {
             
             const shooterPlayer = state.players[proj.ownerId];
             const shooterOrb = shooterPlayer?.equipment?.orb;
-            if (shooterOrb?.orbUpgrades?.includes('skill_chain')) {
+            if (shooterOrb?.orbUpgrades?.includes('skill_chain') || shooterOrb?.orbUpgrades?.includes('skill_chain_2')) {
+              let maxChains = shooterOrb.orbUpgrades.includes('skill_chain_2') ? 3 : 2;
               let chained = 0;
               for (const mob of state.mobs) {
-                if (chained >= 2) break;
+                if (chained >= maxChains) break;
                 if (!mob.alive || mob.id === targetEntity.id) continue;
                 const dx = mob.x - targetEntity.x;
                 const dy = mob.y - targetEntity.y;
@@ -4359,13 +4376,16 @@ setInterval(() => {
         const shooterOrb = shooterPlayer?.equipment?.orb;
         const upgrades = shooterOrb?.orbUpgrades || [];
 
-        if (upgrades.includes('skill_slow')) {
+        if (upgrades.includes('skill_slow_2')) {
+          mob.slowedUntil = Date.now() + 3000;
+        } else if (upgrades.includes('skill_slow')) {
           mob.slowedUntil = Date.now() + 2000;
         }
 
         if (upgrades.includes('skill_burn')) {
           mob.burningUntil = Date.now() + FIRE_BURN_DURATION;
-          mob.burnDamage = proj.burnDamage || Math.floor(shooterPlayer.statsTotal.attack * FIRE_BURN_DPS);
+          let burnMult = upgrades.includes('skill_burn_2') ? 1.5 : 1;
+          mob.burnDamage = proj.burnDamage || Math.floor(shooterPlayer.statsTotal.attack * FIRE_BURN_DPS * burnMult);
           mob.burnKillerId = proj.ownerId;
           mob.lastBurnTick = null;
         }
@@ -4377,10 +4397,11 @@ setInterval(() => {
           }
         }
 
-        if (upgrades.includes('skill_chain')) {
+        if (upgrades.includes('skill_chain') || upgrades.includes('skill_chain_2')) {
+          let maxChains = upgrades.includes('skill_chain_2') ? 3 : 2;
           let chained = 0;
           for (const cmob of state.mobs) {
-            if (chained >= 2) break;
+            if (chained >= maxChains) break;
             if (!cmob.alive || cmob.id === mob.id) continue;
             const cdx = cmob.x - mob.x;
             const cdy = cmob.y - mob.y;
@@ -4396,11 +4417,12 @@ setInterval(() => {
           }
         }
 
-        if (upgrades.includes('skill_net')) {
+        if (upgrades.includes('skill_net') || upgrades.includes('skill_net_2')) {
           if (!shooterPlayer.archerHitCount) shooterPlayer.archerHitCount = 0;
           shooterPlayer.archerHitCount++;
-          if (shooterPlayer.archerHitCount % 3 === 0) {
-            mob.rootedUntil = Date.now() + ORB_NET_ROOT_DURATION;
+          if (shooterPlayer.archerHitCount % 6 === 0) {
+            const rootDur = upgrades.includes('skill_net_2') ? ORB_NET_ROOT_DURATION + 500 : ORB_NET_ROOT_DURATION;
+            mob.rootedUntil = Date.now() + rootDur;
             io.to(proj.ownerId).emit('floatingText', { x: mob.x, y: mob.y, text: '🕸️ ROOTED', color: '#22c55e' });
             const netProjId = 'proj_' + nextProjectileId++;
             state.projectiles[netProjId] = {
