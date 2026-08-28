@@ -91,7 +91,7 @@ const FIRE_BURN_DURATION = 3500; // ms que dura el fuego sobre el enemigo
 const FIRE_BURN_DPS = 0.8; // factor daño por tick (se multiplica por attack del jugador)
 
 // --- ORB LEVELING CONSTANTS ---
-const ORB_XP_BASE = 1000;
+const ORB_XP_BASE = 100;
 const ORB_STAT_RANGE_BONUS    = 25;
 const ORB_STAT_COOLDOWN_BONUS = 75;
 const ORB_STAT_SPEED_BONUS    = 2;
