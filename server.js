@@ -91,7 +91,7 @@ const FIRE_BURN_DURATION = 3500; // ms que dura el fuego sobre el enemigo
 const FIRE_BURN_DPS = 0.8; // factor daño por tick (se multiplica por attack del jugador)
 
 // --- ORB LEVELING CONSTANTS ---
-const ORB_XP_BASE = 150;
+const ORB_XP_BASE = 1000;
 const ORB_STAT_RANGE_BONUS    = 25;
 const ORB_STAT_COOLDOWN_BONUS = 75;
 const ORB_STAT_SPEED_BONUS    = 2;
@@ -1845,7 +1845,7 @@ function addOrbExp(socketId, amount) {
   orb.orbXP += amount;
   if (orb.orbXP >= orb.orbXPToNext) {
     orb.orbXP -= orb.orbXPToNext;
-    orb.orbXPToNext = Math.floor(orb.orbXPToNext * 1.5); orbLevelUp(socketId, orb);
+    orb.orbXPToNext = Math.floor(orb.orbXPToNext * 2); orbLevelUp(socketId, orb);
   }
   
   io.to(socketId).emit('inventoryUpdate', { equipment: player.equipment, gold: player.gold });
@@ -2303,7 +2303,7 @@ io.on('connection', async (socket) => {
       const orb = p.equipment[slot];
       if (orb.orbLevel === undefined) orb.orbLevel = 1;
       if (orb.orbXP === undefined) orb.orbXP = 0;
-      if (orb.orbXPToNext === undefined) orb.orbXPToNext = 100;
+      if (orb.orbXPToNext === undefined) orb.orbXPToNext = ORB_XP_BASE;
       if (!orb.orbUpgrades) orb.orbUpgrades = [];
       if (!orb.orbStats) orb.orbStats = { rangeBonus: 0, cooldownBonus: 0, speedBonus: 0, damageBonus: 0 };
     }
