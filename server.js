@@ -1866,36 +1866,45 @@ function orbLevelUp(socketId, orb) {
   const stat1 = shuffledStats[0];
   const stat2 = shuffledStats[1];
   
-  let skillChoice = null;
-  const hasUpgrades = orb.orbUpgrades || [];
+  // Helper: returns the skill definition for this orb type
+  const getBaseSkill = () => {
+    if (orb.id === 'orb_green'  || orb.color === '#22c55e' || (orb.name && orb.name.toLowerCase().includes('verde')))
+      return { id: 'skill_net',      label: 'Red Enraizadora',  description: 'Cada 6 impactos rootea al enemigo.' };
+    if (orb.id === 'orb_violet' || orb.color === '#a855f7' || (orb.name && orb.name.toLowerCase().includes('violeta')))
+      return { id: 'skill_deathray', label: 'Rayo Mortal',      description: '3% de chance de matar instantáneamente.' };
+    if (orb.id === 'orb_yellow' || orb.color === '#eab308' || (orb.name && orb.name.toLowerCase().includes('amarill')))
+      return { id: 'skill_chain',    label: 'Rayo en Cadena',   description: 'El rayo salta a 2 enemigos cercanos.' };
+    if (orb.id === 'orb_blue'   || orb.color === '#3b82f6' || (orb.name && orb.name.toLowerCase().includes('azul')))
+      return { id: 'skill_slow',     label: 'Escarcha',         description: 'Ralentiza un 50% al objetivo por 2s.' };
+    if (orb.id === 'orb_red'    || orb.color === '#ef4444' || (orb.name && orb.name.toLowerCase().includes('rojo')))
+      return { id: 'skill_burn',     label: 'Quemadura',        description: 'Deja quemando al objetivo por 3.5s.' };
+    return null;
+  };
+  const tier2Skills = {
+    skill_net:      { id: 'skill_net_2',      label: 'Red Avanzada',               description: 'Aumenta la duración de root +500ms.' },
+    skill_deathray: { id: 'skill_deathray_2', label: 'Rayo Mortal Avanzado',        description: 'Aumenta la chance a 5%.' },
+    skill_chain:    { id: 'skill_chain_2',    label: 'Rayo en Cadena Avanzado',     description: 'El rayo salta a 3 enemigos.' },
+    skill_slow:     { id: 'skill_slow_2',     label: 'Escarcha Avanzada',           description: 'Aumenta la duración de ralentización a 3s.' },
+    skill_burn:     { id: 'skill_burn_2',     label: 'Quemadura Avanzada',          description: 'Aumenta el daño de quemadura x1.5.' },
+  };
 
-  if (orb.orbLevel === 2) {
-    if (orb.id === 'orb_green' || orb.color === '#22c55e' || (orb.name && orb.name.toLowerCase().includes('verde'))) {
-      skillChoice = { id: 'skill_net', label: 'Red Enraizadora', description: 'Cada 6 impactos rootea al enemigo.' };
-    } else if (orb.id === 'orb_violet' || orb.color === '#a855f7' || (orb.name && orb.name.toLowerCase().includes('violeta'))) {
-      skillChoice = { id: 'skill_deathray', label: 'Rayo Mortal', description: '3% de chance de matar instantáneamente.' };
-    } else if (orb.id === 'orb_yellow' || orb.color === '#eab308' || (orb.name && orb.name.toLowerCase().includes('amarill'))) {
-      skillChoice = { id: 'skill_chain', label: 'Rayo en Cadena', description: 'El rayo salta a 2 enemigos cercanos.' };
-    } else if (orb.id === 'orb_blue' || orb.color === '#3b82f6' || (orb.name && orb.name.toLowerCase().includes('azul'))) {
-      skillChoice = { id: 'skill_slow', label: 'Escarcha', description: 'Ralentiza un 50% al objetivo por 2s.' };
-    } else if (orb.id === 'orb_red' || orb.color === '#ef4444' || (orb.name && orb.name.toLowerCase().includes('rojo'))) {
-      skillChoice = { id: 'skill_burn', label: 'Quemadura', description: 'Deja quemando al objetivo por 3.5s.' };
+  const baseSkill = getBaseSkill();
+  const hasBase   = baseSkill && hasUpgrades.includes(baseSkill.id);
+  const hasTier2  = baseSkill && hasUpgrades.includes(baseSkill.id + '_2');
+
+  // Decide which skill slot to offer at this level:
+  if (orb.orbLevel <= 3) {
+    if (!hasBase) {
+      // Didn't take the base skill yet — offer it again
+      skillChoice = baseSkill;
+    } else if (!hasTier2) {
+      // Has base, offer tier-2 upgrade
+      skillChoice = tier2Skills[baseSkill.id] || null;
     }
-  } else if (orb.orbLevel === 3) {
-    if (hasUpgrades.includes('skill_net')) {
-      skillChoice = { id: 'skill_net_2', label: 'Red Avanzada', description: 'Aumenta la duración de root +500ms.' };
-    } else if (hasUpgrades.includes('skill_deathray')) {
-      skillChoice = { id: 'skill_deathray_2', label: 'Rayo Mortal Avanzado', description: 'Aumenta la chance a 5%.' };
-    } else if (hasUpgrades.includes('skill_chain')) {
-      skillChoice = { id: 'skill_chain_2', label: 'Rayo en Cadena Avanzado', description: 'El rayo salta a 3 enemigos.' };
-    } else if (hasUpgrades.includes('skill_slow')) {
-      skillChoice = { id: 'skill_slow_2', label: 'Escarcha Avanzada', description: 'Aumenta la duración de ralentización a 3s.' };
-    } else if (hasUpgrades.includes('skill_burn')) {
-      skillChoice = { id: 'skill_burn_2', label: 'Quemadura Avanzada', description: 'Aumenta el daño de quemadura x1.5.' };
-    }
+    // If both taken, no skill slot this level
   } else if (orb.orbLevel === 4) {
-    // Level 4: choose 1 of 3 random stats
-    skillChoice = null; // no skill at level 4
+    // Level 4: 3 stats to choose from — skill cascades don't apply
+    skillChoice = null;
   }
 
   const choices = orb.orbLevel === 4
