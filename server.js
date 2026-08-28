@@ -1894,19 +1894,13 @@ function orbLevelUp(socketId, orb) {
       skillChoice = { id: 'skill_burn_2', label: 'Quemadura Avanzada', description: 'Aumenta el daño de quemadura x1.5.' };
     }
   } else if (orb.orbLevel === 4) {
-    // Level 4: auto-apply ONE random stat (no choice screen), plus optional skill upgrade
-    const autoStat = shuffledStats[0]; // already randomized
-    if (autoStat.id === 'stat_range') orb.orbStats.rangeBonus += ORB_STAT_RANGE_BONUS;
-    else if (autoStat.id === 'stat_cooldown') orb.orbStats.cooldownBonus -= ORB_STAT_COOLDOWN_BONUS;
-    else if (autoStat.id === 'stat_speed') orb.orbStats.speedBonus += ORB_STAT_SPEED_BONUS;
-    else if (autoStat.id === 'stat_damage') orb.orbStats.damageBonus += ORB_STAT_DAMAGE_BONUS;
-    io.to(socketId).emit('floatingText', { x: 0, y: 0, text: `✨ Orbe Nv4: ${autoStat.label}!`, color: orb.color || '#ffffff' });
-    io.to(socketId).emit('notification', { message: `✨ Orbe subió a Nivel 4! Stat aleatorio: ${autoStat.label}`, type: 'success' });
-    io.to(socketId).emit('inventoryUpdate', { equipment: player ? player.equipment : null });
-    return; // no choice screen at level 4
+    // Level 4: choose 1 of 3 random stats
+    skillChoice = null; // no skill at level 4
   }
 
-  const choices = [stat1, stat2];
+  const choices = orb.orbLevel === 4
+    ? [shuffledStats[0], shuffledStats[1], shuffledStats[2]]
+    : [stat1, stat2];
   if (skillChoice) choices.push(skillChoice);
 
   io.to(socketId).emit('orbLevelUpChoices', {
