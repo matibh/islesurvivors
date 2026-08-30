@@ -170,7 +170,7 @@ export default function App() {
       });
       if (!r.ok) {
         if (r.status === 401) {
-          alert('Tu sesión ha expirado. Por favor, vuelve a iniciar sesión.');
+          setAuthError('Tu sesión ha expirado. Por favor, vuelve a iniciar sesión.');
           logout();
         }
         return;
@@ -737,7 +737,6 @@ export default function App() {
       serverWorld.mobs = world.mobs;
       // Debug: verify chain lightning fields arrive
       const chainMobs = (world.mobs || []).filter(m => m.chainLightningUntil);
-      if (chainMobs.length > 0) console.log('[CHAIN] mobs with chain data:', chainMobs.map(m => ({ id: m.id, until: m.chainLightningUntil, from: m.chainLightningFrom, now: Date.now() })));
       serverWorld.droppedItems = world.droppedItems;
       serverWorld.puddles = world.puddles;
       
