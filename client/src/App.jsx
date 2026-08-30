@@ -930,8 +930,8 @@ export default function App() {
         inputs.x = 0; inputs.y = 0; targetPos = null; 
       }
       
-      // Solo emitir si los inputs cambiaron significativamente o cada 100ms
-      if (Math.abs(inputs.x - lastInputs.x) > 0.05 || Math.abs(inputs.y - lastInputs.y) > 0.05 || Date.now() - lastEmitTime > 100) {
+      // Solo emitir si los inputs cambiaron significativamente (evita spam de red) o cada 100ms
+      if (Math.abs(inputs.x - lastInputs.x) > 0.15 || Math.abs(inputs.y - lastInputs.y) > 0.15 || Date.now() - lastEmitTime > 100) {
         socket.emit('input', inputs);
         lastInputs.x = inputs.x;
         lastInputs.y = inputs.y;

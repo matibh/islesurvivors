@@ -4562,13 +4562,33 @@ setInterval(() => {
     const p = state.players[pid];
     if (!p) continue;
 
-    // Filtrar mobs visibles
-    const localMobs = state.mobs.filter(m => {
-      if (!m.alive) return false;
+    // Filtrar mobs visibles y aplicar Delta Compression
+    const localMobs = [];
+    for (let i = 0; i < state.mobs.length; i++) {
+      const m = state.mobs[i];
+      if (!m.alive) continue;
       const dx = m.x - p.x;
       const dy = m.y - p.y;
-      return (dx * dx + dy * dy) < VIEW_DIST_SQ;
-    });
+      if ((dx * dx + dy * dy) < VIEW_DIST_SQ) {
+        localMobs.push({
+          id: m.id,
+          type: m.type,
+          x: Math.round(m.x),
+          y: Math.round(m.y),
+          direction: m.direction,
+          frame: m.frame,
+          hp: m.hp,
+          maxHp: m.maxHp,
+          isElite: m.isElite,
+          level: m.level,
+          chainLightningUntil: m.chainLightningUntil,
+          chainLightningFrom: m.chainLightningFrom,
+          frozenUntil: m.frozenUntil,
+          burnUntil: m.burnUntil,
+          rootedUntil: m.rootedUntil
+        });
+      }
+    }
 
     // Filtrar jugadores visibles
     const localPlayers = {};
