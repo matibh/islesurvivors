@@ -4572,6 +4572,7 @@ setInterval(() => {
       if ((dx * dx + dy * dy) < VIEW_DIST_SQ) {
         localMobs.push({
           id: m.id,
+          alive: true,
           type: m.type,
           x: Math.round(m.x),
           y: Math.round(m.y),
