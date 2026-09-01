@@ -475,6 +475,17 @@ canvas {
   left: 4px;
 }
 
+#gameCanvas {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 100vw;
+  height: 100vh;
+  z-index: 10;
+  display: block;
+  touch-action: none;
+}
+
 .grid-item {
   width: 100%;
   height: 100%;

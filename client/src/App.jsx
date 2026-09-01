@@ -2800,6 +2800,21 @@ export default function App() {
             chunkCanvasCache.delete(key);
           }
         }
+
+        // Garbage Collection de staticEntities para evitar fugas de memoria y lag
+        for (const category of ['trees', 'obstacles', 'chests']) {
+          if (clientStaticEntities[category]) {
+            for (const id in clientStaticEntities[category]) {
+              const e = clientStaticEntities[category][id];
+              const dx = e.x - p.x;
+              const dy = e.y - p.y;
+              // Borramos si está a más de 4000px (~4 chunks)
+              if (dx * dx + dy * dy > 4000 * 4000) {
+                delete clientStaticEntities[category][id];
+              }
+            }
+          }
+        }
       }
 
       profileBlock('renderFrame', frameStart);
