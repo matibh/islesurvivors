@@ -1889,8 +1889,10 @@ function orbLevelUp(socketId, orb) {
   };
 
   const baseSkill = getBaseSkill();
-  const hasBase   = baseSkill && hasUpgrades.includes(baseSkill.id);
-  const hasTier2  = baseSkill && hasUpgrades.includes(baseSkill.id + '_2');
+  const hasBase   = baseSkill && orb.orbUpgrades.includes(baseSkill.id);
+  const hasTier2  = baseSkill && orb.orbUpgrades.includes(baseSkill.id + '_2');
+
+  let skillChoice = null;
 
   // Decide which skill slot to offer at this level:
   if (orb.orbLevel <= 3) {
