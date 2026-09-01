@@ -313,7 +313,11 @@ export default function App() {
     const localPrediction = { x: 0, y: 0, initialized: false };
     let localSpeed = 5.5; // Se sincroniza con statsTotal.speed en cada snapshot
     // Buffer circular de historial de posiciones para reconciliación exacta con RTT
-    let positionHistory = []; 
+    // Circular buffer de historial de posición (O(1) push/read, sin GC)
+    const POS_HIST_SIZE = 64;
+    const posHistBuf = new Array(POS_HIST_SIZE);
+    let posHistHead = 0; // próximo índice de escritura
+    let posHistLen = 0;  // cantidad de entradas válidas
 
     // Mapa local de timestamps de aparición de drops (keyed by drop.id).
     // Desacopla la animación visual del reloj del servidor (evita clock drift).
@@ -1174,10 +1178,11 @@ export default function App() {
           const snapshotTime = Date.now() - (ping > 0 ? ping / 2 : 20);
           
           let pastPrediction = null;
-          // Buscar el registro más cercano al snapshotTime (hacia atrás)
-          for (let i = positionHistory.length - 1; i >= 0; i--) {
-            if (positionHistory[i].time <= snapshotTime) {
-              pastPrediction = positionHistory[i];
+          // Buscar hacia atrás en el buffer circular
+          for (let i = 1; i <= posHistLen; i++) {
+            const idx = (posHistHead - i + POS_HIST_SIZE) % POS_HIST_SIZE;
+            if (posHistBuf[idx] && posHistBuf[idx].time <= snapshotTime) {
+              pastPrediction = posHistBuf[idx];
               break;
             }
           }
@@ -1192,17 +1197,12 @@ export default function App() {
                 // Snap inmediato (respawn/lag spike)
                 localPrediction.x = sPlayer.x;
                 localPrediction.y = sPlayer.y;
-                positionHistory = [];
+                posHistLen = 0; posHistHead = 0;
               } else {
                 // Corrección suave aplicada a nuestra posición *actual*
-                localPrediction.x += errX * 0.15; // Lerp suave al error
+                localPrediction.x += errX * 0.15;
                 localPrediction.y += errY * 0.15;
               }
-            }
-            // Eliminar registros viejos (> 500ms) para no inflar la memoria
-            const limitTime = Date.now() - 500;
-            while(positionHistory.length > 0 && positionHistory[0].time < limitTime) {
-              positionHistory.shift();
             }
           }
 
@@ -1247,8 +1247,10 @@ export default function App() {
             }
           }
 
-          // Guardar posición actual en el historial para futuros snapshots
-          positionHistory.push({ time: Date.now(), x: localPrediction.x, y: localPrediction.y });
+          // Guardar posición actual en el buffer circular (O(1), sin GC)
+          posHistBuf[posHistHead] = { time: Date.now(), x: localPrediction.x, y: localPrediction.y };
+          posHistHead = (posHistHead + 1) % POS_HIST_SIZE;
+          if (posHistLen < POS_HIST_SIZE) posHistLen++;
 
           // Calcular coordenadas de render finales (Predicción + Visual Bump temporal)
           let renderX = localPrediction.x;
