@@ -918,7 +918,7 @@ export default function App() {
         if (targetPos) { inputs.x = 0; inputs.y = 0; socket.emit('input', inputs); targetPos = null; }
         return;
       }
-      const player = serverWorld.players[myId];
+      const player = renderPlayers[myId] || serverWorld.players[myId];
       const dx = targetPos.x - (player.x + 10);
       const dy = targetPos.y - (player.y + 10);
       const dist = Math.sqrt(dx * dx + dy * dy);
@@ -962,8 +962,9 @@ export default function App() {
       // Compute world coords using the same formula as movement (proven to work)
       let cx = 0, cy = 0;
       if (myId && serverWorld.players[myId]) {
-        cx = serverWorld.players[myId].x - canvasRef.current.width / 2;
-        cy = serverWorld.players[myId].y - canvasRef.current.height / 2;
+        const rp = renderPlayers[myId] || serverWorld.players[myId];
+        cx = rp.x - canvasRef.current.width / 2;
+        cy = rp.y - canvasRef.current.height / 2;
       }
       const worldX = e.clientX + cx;
       const worldY = e.clientY + cy;
@@ -1461,8 +1462,9 @@ export default function App() {
 
       // Only update targetPos from pointer while dragging AND no archer target lock is active
       if (isPointerDown && !localTargetId && canvasRef.current && myId && serverWorld.players[myId]) {
-        const cx = serverWorld.players[myId].x - canvasRef.current.width / 2;
-        const cy = serverWorld.players[myId].y - canvasRef.current.height / 2;
+        const rp = renderPlayers[myId] || serverWorld.players[myId];
+        const cx = rp.x - canvasRef.current.width / 2;
+        const cy = rp.y - canvasRef.current.height / 2;
         targetPos = { x: pointerScreenPos.x + cx, y: pointerScreenPos.y + cy };
       }
       if (targetPos) updateTargetInput();
@@ -3161,6 +3163,23 @@ export default function App() {
       </div>
     );
   };
+
+  const weapons = shopItems.filter(i => i.type === 'weapon');
+  const armors = shopItems.filter(i => i.type === 'chestplate');
+  const helmets = shopItems.filter(i => i.type === 'helmet');
+  const rings = shopItems.filter(i => i.type === 'ring');
+  const amulets = shopItems.filter(i => i.type === 'amulet');
+  const orbs = shopItems.filter(i => i.type === 'orb');
+
+  const shopSections = [
+    ['⚔️ Armas', weapons, 'weapon'],
+    ['🛡️ Armaduras', armors, 'chestplate'],
+    ['⛑️ Cascos', helmets, 'helmet'],
+    ['💍 Anillos (Slot 1)', rings, 'ring1'],
+    ['💍 Anillos (Slot 2)', rings, 'ring2'],
+    ['🧿 Amuletos', amulets, 'amulet'],
+    ['🔮 Orbes', orbs, 'orb']
+  ];
 
   return (
     <div className="game-wrapper">
