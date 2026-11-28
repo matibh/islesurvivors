@@ -147,7 +147,7 @@ export default function App() {
 
   const CLASS_EMOJIS = { Guerrero: '⚔️', Mago: '🧙', Arquero: '🏹', Lightning: '⚡', Ice: '❄️', Fire: '🔥' };
 
-  const API = window.location.hostname === 'localhost' ? 'http://localhost:3000' : '';
+  const API = import.meta.env.VITE_SERVER_URL || (window.location.hostname === 'localhost' ? 'http://localhost:3000' : '');
 
   // Recuperar sesión guardada al cargar
   useEffect(() => {
@@ -281,7 +281,7 @@ export default function App() {
 
   useEffect(() => {
     if (gamePhase !== 'playing') return; // Solo conectar cuando se elige personaje
-    const socketUrl = window.location.hostname === 'localhost' ? 'http://localhost:3000' : '/';
+    const socketUrl = import.meta.env.VITE_SERVER_URL || (window.location.hostname === 'localhost' ? 'http://localhost:3000' : '/');
 
     // Reutilizar socket pre-conectado del bootstrap, o crear uno nuevo si no existe
     let socket;
@@ -495,7 +495,7 @@ export default function App() {
     const preAssets = preloadedAssetsRef.current || {};
     const getAsset = (name) => {
       if (preAssets[name]) return preAssets[name];
-      const img = new Image(); img.src = `/sprites/${name}.png`; return img;
+      const img = new Image(); img.src = `${import.meta.env.BASE_URL}sprites/${name}.png`; return img;
     };
 
     // Load mob sprites
@@ -2917,7 +2917,7 @@ export default function App() {
       };
       img.onload = onImageReady;
       img.onerror = onImageReady; // Si falla, lo contamos igual para no bloquear
-      img.src = `/sprites/${name}.png`;
+      img.src = `${import.meta.env.BASE_URL}sprites/${name}.png`;
       imgs[name] = img;
     });
     preloadedAssetsRef.current = imgs;
@@ -2929,7 +2929,7 @@ export default function App() {
 
     // 3. Pre-conexión socket (sin join) para eliminar el handshake TCP/WebSocket
     // El join real con characterId ocurre solo al presionar JUGAR.
-    const socketUrl = window.location.hostname === 'localhost' ? 'http://localhost:3000' : '/';
+    const socketUrl = import.meta.env.VITE_SERVER_URL || (window.location.hostname === 'localhost' ? 'http://localhost:3000' : '/');
     const preSocket = io(socketUrl, {
       auth: { token: authSession?.token } // Solo token, sin characterId todavía
     });
@@ -3145,8 +3145,8 @@ export default function App() {
                   {item.slot === 'resource' ? (
                     item.id === 'superior_essence' ? <span className="essence-glow" style={{color: '#a855f7', textShadow: '0 0 8px #a855f7'}}>💎</span> :
                     item.id === 'essence' ? <span className="essence-glow">✨</span> : 
-                    item.id === 'ore1' ? <img src="/sprites/pisogold.png" style={{width: '32px', height: '32px', imageRendering: 'pixelated'}} /> : 
-                    item.id === 'ore2' ? <img src="/sprites/pisohierro.png" style={{width: '32px', height: '32px', imageRendering: 'pixelated'}} /> :
+                    item.id === 'ore1' ? <img src={`${import.meta.env.BASE_URL}sprites/pisogold.png`} style={{width: '32px', height: '32px', imageRendering: 'pixelated'}} /> : 
+                    item.id === 'ore2' ? <img src={`${import.meta.env.BASE_URL}sprites/pisohierro.png`} style={{width: '32px', height: '32px', imageRendering: 'pixelated'}} /> :
                     item.id === 'wood' ? '🪵' : '📦'
                   ) : item.slot === 'orb' ? (
                     <span className="orb-icon-glow" style={{
