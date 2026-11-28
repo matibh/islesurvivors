@@ -4,7 +4,10 @@
 
 🌐 **Sitio oficial:** https://www.islesurvivors.com  
 🎮 **Jugar:** https://play.islesurvivors.com  
-💬 **Comunidad:** https://discord.gg/H3Nr6jVqap
+💬 **Comunidad:** https://discord.gg/H3Nr6jVqap  
+👤 **Creador:** [Matías Nicolás Bellisario](https://www.islesurvivors.com/matias-nicolas-bellisario)  
+📰 **Editorial:** https://www.islesurvivors.com/editorial  
+🗞️ **Press Kit:** https://www.islesurvivors.com/presskit
 
 ## Qué es Isle Survivors
 
@@ -22,7 +25,7 @@ Isle Survivors combina exploración, combate y progresión de personajes en un m
 
 ## Estado del proyecto
 
-Isle Survivors está en desarrollo. El prototipo actual utiliza una perspectiva 2D de vista cenital. La jugabilidad, los sistemas y la dirección visual continúan evolucionando; las novedades se publican en el [diario oficial de desarrollo](https://www.islesurvivors.com/devlog).
+Isle Survivors está en desarrollo. El prototipo actual utiliza una perspectiva 2D de vista cenital. La jugabilidad, los sistemas y la dirección visual continúan evolucionando; las novedades se publican en el [diario oficial de desarrollo](https://www.islesurvivors.com/devlog). El videojuego fue creado por **Matías Nicolás Bellisario** y se presenta bajo el nombre de Heart of the Isle Studios. Conocé al [creador](https://www.islesurvivors.com/matias-nicolas-bellisario), consultá el [estudio editorial sobre el género survivors](https://www.islesurvivors.com/editorial) y accedé al [Press Kit oficial](https://www.islesurvivors.com/presskit).
 
 ---
 
@@ -36,4 +39,7 @@ Isle Survivors is currently in development. The playable prototype uses a top-do
 
 **Official website:** https://www.islesurvivors.com  
 **Play:** https://play.islesurvivors.com  
-**Discord:** https://discord.gg/H3Nr6jVqap
+**Discord:** https://discord.gg/H3Nr6jVqap  
+**Creator:** [Matías Nicolás Bellisario](https://www.islesurvivors.com/en/creator)  
+**Editorial:** https://www.islesurvivors.com/en/editorial  
+**Press Kit:** https://www.islesurvivors.com/en/presskit
