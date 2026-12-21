@@ -110,10 +110,45 @@ body {
   white-space: nowrap;
 }
 
+.hud-bars-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
 .hud-hp {
   font-size: 12px;
   color: #ff8888;
   font-weight: bold;
+}
+
+.hud-stamina {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.stamina-icon {
+  font-size: 11px;
+  color: #38bdf8;
+  filter: drop-shadow(0 0 4px rgba(56, 189, 248, 0.6));
+}
+
+.stamina-bar-bg {
+  width: 65px;
+  height: 6px;
+  background: rgba(0, 0, 0, 0.6);
+  border-radius: 4px;
+  overflow: hidden;
+  border: 1px solid rgba(56, 189, 248, 0.4);
+  box-shadow: 0 0 5px rgba(56, 189, 248, 0.2);
+}
+
+.stamina-bar-fill {
+  height: 100%;
+  background: linear-gradient(90deg, #0284c7, #38bdf8);
+  border-radius: 4px;
+  transition: width 0.15s ease-out;
 }
 
 .hud-right {
@@ -921,3 +956,298 @@ body.is-dragging-global .inv-item-tooltip-floating {
 .rarity-magic { color: #60a5fa; text-shadow: 0 0 5px rgba(96,165,250,0.5); }
 .rarity-rare { color: #c084fc; text-shadow: 0 0 6px rgba(192,132,252,0.6); }
 .rarity-legendary { color: #fbbf24; text-shadow: 0 0 8px rgba(251,191,36,0.7); }
+
+/* ── RECIPE SIDE SHEET / HOJA APARTE AL COSTADO ── */
+.inventory-outer-layout {
+  display: flex;
+  align-items: flex-start;
+  justify-content: center;
+  gap: 16px;
+  position: relative;
+  max-width: 98vw;
+}
+
+.inventory-main-modal {
+  position: relative !important;
+  max-width: 600px !important;
+  width: 100% !important;
+  flex-shrink: 0;
+}
+
+/* Pestaña / Flecha justo en el borde derecho del inventario, a la altura del craft */
+.recipe-edge-toggle-tab {
+  position: absolute;
+  right: -30px;
+  top: 260px; /* Exactamente a la altura de la mesa de crafteo */
+  width: 30px;
+  height: 58px;
+  background: linear-gradient(135deg, #1e293b, #0f172a);
+  border: 1px solid rgba(251, 191, 36, 0.6);
+  border-left: none;
+  border-radius: 0 10px 10px 0;
+  color: #fbbf24;
+  cursor: pointer;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 3px;
+  box-shadow: 4px 4px 15px rgba(0, 0, 0, 0.5);
+  transition: all 0.2s ease;
+  z-index: 50;
+  padding: 0;
+}
+.recipe-edge-toggle-tab:hover {
+  background: rgba(251, 191, 36, 0.25);
+  width: 35px;
+  right: -35px;
+  box-shadow: 0 0 18px rgba(251, 191, 36, 0.5);
+}
+.recipe-edge-toggle-tab.open {
+  background: linear-gradient(135deg, rgba(251, 191, 36, 0.25), rgba(217, 119, 6, 0.35));
+  border-color: #fbbf24;
+}
+
+.recipe-toggle-btn {
+  background: linear-gradient(135deg, rgba(251, 191, 36, 0.18), rgba(217, 119, 6, 0.25));
+  border: 1px solid rgba(251, 191, 36, 0.5);
+  color: #fbbf24;
+  border-radius: 16px;
+  font-size: 11px;
+  font-weight: 700;
+  padding: 3px 10px;
+  cursor: pointer;
+  transition: all 0.2s ease;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+.recipe-toggle-btn:hover {
+  background: rgba(251, 191, 36, 0.32);
+  transform: scale(1.04);
+  box-shadow: 0 0 10px rgba(251, 191, 36, 0.3);
+}
+.recipe-toggle-btn.active {
+  background: linear-gradient(135deg, #f59e0b, #d97706);
+  color: #0f172a;
+  border-color: #fbbf24;
+  box-shadow: 0 0 10px rgba(251, 191, 36, 0.4);
+}
+
+.craft-view-recipes-sublink {
+  background: transparent;
+  border: none;
+  color: #fbbf24;
+  font-size: 9px;
+  font-weight: 700;
+  cursor: pointer;
+  padding: 2px;
+  margin-top: 2px;
+  text-decoration: underline;
+  transition: color 0.15s;
+}
+.craft-view-recipes-sublink:hover {
+  color: #fde68a;
+}
+
+/* Ventana separada al costado (hoja aparte) */
+.recipe-side-sheet {
+  width: 330px;
+  max-width: 340px;
+  max-height: 85vh;
+  background: #141926;
+  border: 1px solid rgba(251, 191, 36, 0.45);
+  border-radius: 14px;
+  box-shadow: 0 20px 60px rgba(0, 0, 0, 0.8), 0 0 30px rgba(251, 191, 36, 0.12);
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  animation: recipe-sheet-slide 0.22s cubic-bezier(0.16, 1, 0.3, 1);
+  flex-shrink: 0;
+}
+@keyframes recipe-sheet-slide {
+  from { opacity: 0; transform: translateX(20px) scale(0.97); }
+  to { opacity: 1; transform: translateX(0) scale(1); }
+}
+
+.recipe-side-sheet-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 14px 18px;
+  background: rgba(255, 255, 255, 0.05);
+  border-bottom: 1px solid rgba(251, 191, 36, 0.25);
+  flex-shrink: 0;
+}
+
+.recipe-side-sheet-body {
+  padding: 14px 16px;
+  overflow-y: auto;
+  flex: 1;
+  scrollbar-width: thin;
+  scrollbar-color: rgba(251, 191, 36, 0.4) transparent;
+}
+.recipe-side-sheet-body::-webkit-scrollbar {
+  width: 5px;
+}
+.recipe-side-sheet-body::-webkit-scrollbar-track {
+  background: transparent;
+}
+.recipe-side-sheet-body::-webkit-scrollbar-thumb {
+  background: rgba(251, 191, 36, 0.4);
+  border-radius: 4px;
+}
+
+.recipes-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.recipe-card {
+  background: rgba(255, 255, 255, 0.03);
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  border-radius: 8px;
+  padding: 8px 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  cursor: pointer;
+  transition: all 0.18s ease;
+}
+.recipe-card.craftable {
+  border-color: rgba(52, 211, 153, 0.5);
+  background: linear-gradient(135deg, rgba(52, 211, 153, 0.1), rgba(15, 23, 42, 0.6));
+}
+.recipe-card.craftable:hover {
+  border-color: #34d399;
+  background: linear-gradient(135deg, rgba(52, 211, 153, 0.2), rgba(15, 23, 42, 0.8));
+  transform: translateY(-1px);
+  box-shadow: 0 4px 14px rgba(52, 211, 153, 0.25);
+}
+.recipe-card.not-craftable {
+  opacity: 0.65;
+}
+.recipe-card.not-craftable:hover {
+  opacity: 0.9;
+  border-color: rgba(255, 255, 255, 0.2);
+}
+
+.recipe-card-top {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.recipe-status-pill {
+  font-size: 8px;
+  font-weight: 800;
+  padding: 2px 6px;
+  border-radius: 8px;
+  text-transform: uppercase;
+  letter-spacing: 0.4px;
+  white-space: nowrap;
+}
+.recipe-status-pill.ready {
+  background: rgba(52, 211, 153, 0.25);
+  color: #34d399;
+  border: 1px solid rgba(52, 211, 153, 0.5);
+}
+.recipe-status-pill.missing {
+  background: rgba(239, 68, 68, 0.18);
+  color: #f87171;
+  border: 1px solid rgba(239, 68, 68, 0.35);
+}
+
+.recipe-ingredients {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+.ingredient-badge {
+  font-size: 9px;
+  font-weight: 700;
+  padding: 2px 6px;
+  border-radius: 4px;
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+}
+.ingredient-badge.has-enough {
+  background: rgba(52, 211, 153, 0.15);
+  color: #6ee7b7;
+  border: 1px solid rgba(52, 211, 153, 0.35);
+}
+.ingredient-badge.lacking {
+  background: rgba(239, 68, 68, 0.15);
+  color: #fca5a5;
+  border: 1px solid rgba(239, 68, 68, 0.35);
+}
+
+.recipe-action-hint {
+  margin-top: 4px;
+  padding-top: 4px;
+  border-top: 1px dashed rgba(52, 211, 153, 0.3);
+  font-size: 9px;
+  font-weight: 800;
+  color: #34d399;
+  text-align: center;
+}
+
+.recipe-info-card {
+  background: rgba(168, 85, 247, 0.08);
+  border: 1px dashed rgba(168, 85, 247, 0.35);
+  border-radius: 6px;
+  padding: 6px 8px;
+  margin-top: 4px;
+}
+
+@media (max-width: 900px) {
+  .inventory-outer-layout {
+    flex-direction: column;
+    align-items: center;
+    max-height: 92vh;
+    overflow-y: auto;
+    gap: 12px;
+  }
+  .recipe-edge-toggle-tab {
+    top: auto;
+    bottom: -16px;
+    right: 20px;
+    width: 64px;
+    height: 30px;
+    flex-direction: row;
+    border-radius: 0 0 10px 10px;
+    border-top: none;
+    border-left: 1px solid rgba(251, 191, 36, 0.6);
+  }
+  .recipe-side-sheet {
+    width: 100%;
+    max-width: 600px;
+    max-height: 45vh;
+  }
+}
+
+@keyframes ascended-modal-in {
+  0% { opacity: 0; transform: scale(0.86) translateY(18px); }
+  70% { opacity: 1; transform: scale(1.02) translateY(-2px); }
+  100% { opacity: 1; transform: scale(1) translateY(0); }
+}
+
+@keyframes ascended-border-glow {
+  0%, 100% { box-shadow: 0 0 28px rgba(251, 191, 36, 0.38), 0 0 60px rgba(168, 85, 247, 0.22); }
+  50% { box-shadow: 0 0 42px rgba(251, 191, 36, 0.62), 0 0 85px rgba(168, 85, 247, 0.38); }
+}
+
+@keyframes god-tier-modal-in {
+  0% { opacity: 0; transform: scale(0.75) translateY(24px); filter: brightness(1.8); }
+  65% { opacity: 1; transform: scale(1.04) translateY(-4px); filter: brightness(1.15); }
+  100% { opacity: 1; transform: scale(1) translateY(0); filter: brightness(1); }
+}
+
+@keyframes god-tier-border-glow {
+  0%, 100% { box-shadow: 0 0 36px rgba(168, 85, 247, 0.55), 0 0 80px rgba(251, 191, 36, 0.35), inset 0 0 24px rgba(168, 85, 247, 0.2); }
+  50% { box-shadow: 0 0 56px rgba(251, 191, 36, 0.75), 0 0 110px rgba(56, 189, 248, 0.45), inset 0 0 36px rgba(251, 191, 36, 0.25); }
+}
+
+

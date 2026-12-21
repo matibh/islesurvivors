@@ -23,8 +23,8 @@ const supabase = createClient(
 
 app.use(express.json());
 app.use(express.static(path.join(__dirname, 'client/dist'), {
-  setHeaders: (res, path) => {
-    if (path.endsWith('.html')) {
+  setHeaders: (res, filePath) => {
+    if (filePath.endsWith('.html') || filePath.endsWith('.glb')) {
       res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate, proxy-revalidate');
       res.setHeader('Pragma', 'no-cache');
       res.setHeader('Expires', '0');
@@ -40,6 +40,17 @@ app.use('/api', (req, res, next) => {
   if (req.method === 'OPTIONS') return res.sendStatus(204);
   next();
 });
+
+function hashCode(str) {
+  if (!str) return 0;
+  let hash = 0;
+  const s = String(str);
+  for (let i = 0; i < s.length; i++) {
+    hash = ((hash << 5) - hash) + s.charCodeAt(i);
+    hash |= 0;
+  }
+  return hash;
+}
 
 // --- GAME CONSTANTS ---
 const WORLD_WIDTH = 8333;
@@ -92,23 +103,75 @@ const FIRE_BURN_DPS = 0.8; // factor daño por tick (se multiplica por attack de
 
 // --- ORB LEVELING CONSTANTS ---
 const ORB_XP_BASE = 100;
+const ORB_MAX_LEVEL = 7;
 const ORB_STAT_RANGE_BONUS    = 25;
 const ORB_STAT_COOLDOWN_BONUS = 75;
 const ORB_STAT_SPEED_BONUS    = 2;
 const ORB_STAT_DAMAGE_BONUS   = 0.15;
+
+// --- ASCENDED (NIVEL 6) MEGA STATS ---
+const ORB_MEGA_RANGE_BONUS    = 100;
+const ORB_MEGA_COOLDOWN_BONUS = 200;
+const ORB_MEGA_SPEED_BONUS    = 8;
+const ORB_MEGA_DAMAGE_BONUS   = 0.50;
 const ORB_CHAIN_RADIUS        = 120;
 const ORB_NET_ROOT_DURATION   = 800;
 
+// --- GOD TIER (NIVEL 7) DEFINITIVAS ---
+const GOD_TIER_COOLDOWN_MS = 5000;
+const GOD_TIER_SKILLS = {
+  Arquero: {
+    id: 'skill_god_natures_apocalypse',
+    name: "Nature's Apocalypse",
+    element: 'Naturaleza',
+    color: '#22c55e',
+    icon: '🌿',
+    description: 'Explosión radial de 192 flechas en 8 oleadas (360°), atravesando hasta 3 enemigos (0.40D c/u).'
+  },
+  Mago: {
+    id: 'skill_god_absolute_annihilation',
+    name: 'Absolute Annihilation',
+    element: 'Arcano',
+    color: '#a855f7',
+    icon: '🔮',
+    description: 'Descarga arcana de 3D que ejecuta enemigos débiles y tiene hasta 8% de chance de ejecutar élites.'
+  },
+  Lightning: {
+    id: 'skill_god_divine_cataclysm',
+    name: 'Divine Cataclysm',
+    element: 'Trueno',
+    color: '#eab308',
+    icon: '⚡',
+    description: 'Tormenta eléctrica de 3.2D con cadenas de 0.8D (33% chance, hasta 8 saltos) y 20% de stun.'
+  },
+  Ice: {
+    id: 'skill_god_absolute_zero',
+    name: 'Absolute Zero',
+    element: 'Hielo',
+    color: '#3b82f6',
+    icon: '❄️',
+    description: 'Congela a los enemigos (vulnerabilidad x2 de daño) y desata 4 oleadas de hielo (0.35D c/u).'
+  },
+  Fire: {
+    id: 'skill_god_infernal_apocalypse',
+    name: 'Infernal Apocalypse',
+    element: 'Fuego',
+    color: '#ef4444',
+    icon: '🔥',
+    description: 'Lluvia de meteoritos (2.6D) que dejan zonas de fuego persistente durante 4s (0.25D/s, máx 1D).'
+  }
+};
+
 // --- FRUIT CONSTANTS ---
 const FRUIT_TYPES = [
-  { id: 'apple',      name: 'Manzana',   emoji: '🍎', heal: 8  },
-  { id: 'banana',     name: 'Banana',    emoji: '🍌', heal: 10 },
-  { id: 'strawberry', name: 'Frutilla',  emoji: '🍓', heal: 12 },
-  { id: 'orange',     name: 'Naranja',   emoji: '🍊', heal: 7  },
-  { id: 'grapes',     name: 'Uvas',      emoji: '🍇', heal: 15 },
-  { id: 'watermelon', name: 'Sandía',    emoji: '🍉', heal: 20 },
-  { id: 'peach',      name: 'Durazno',   emoji: '🍑', heal: 9  },
-  { id: 'cherry',     name: 'Cereza',    emoji: '🍒', heal: 6  }
+  { id: 'apple',      name: 'Manzana',   emoji: '🍎', heal: 8,  stamina: 15 },
+  { id: 'banana',     name: 'Banana',    emoji: '🍌', heal: 10, stamina: 25 },
+  { id: 'strawberry', name: 'Frutilla',  emoji: '🍓', heal: 12, stamina: 20 },
+  { id: 'orange',     name: 'Naranja',   emoji: '🍊', heal: 7,  stamina: 15 },
+  { id: 'grapes',     name: 'Uvas',      emoji: '🍇', heal: 15, stamina: 30 },
+  { id: 'watermelon', name: 'Sandía',    emoji: '🍉', heal: 20, stamina: 40 },
+  { id: 'peach',      name: 'Durazno',   emoji: '🍑', heal: 9,  stamina: 20 },
+  { id: 'cherry',     name: 'Cereza',    emoji: '🍒', heal: 6,  stamina: 12 }
 ];
 const FRUIT_DROP_CHANCE = 0.25; // 25% chance per tree hit
 const INITIAL_FRUIT_COUNT = 40; // frutas esparcidas en el bosque al inicio
@@ -117,7 +180,57 @@ function getRandomFruit() {
   return FRUIT_TYPES[Math.floor(Math.random() * FRUIT_TYPES.length)];
 }
 
-// Config del mundo;
+function createFruitDrop(forceGolden = false) {
+  const base = getRandomFruit();
+  // 20% de chance de que la fruta caída sea dorada (cura x2)
+  const GOLDEN_CHANCE = 0.20;
+  const isGolden = forceGolden || (Math.random() < GOLDEN_CHANCE);
+  if (isGolden) {
+    const isPeach = base.id === 'peach';
+    const isGrapes = base.id === 'grapes';
+    const suffix = isPeach ? 'Dorado' : (isGrapes ? 'Doradas' : 'Dorada');
+    return {
+      id: 'golden_' + base.id,
+      name: `${base.name} ${suffix}`,
+      slot: 'fruit',
+      heal: base.heal * 2,
+      stamina: (base.stamina || 15) * 2,
+      emoji: base.emoji,
+      isGolden: true,
+      rarityName: 'legendary'
+    };
+  }
+  return {
+    id: base.id,
+    name: base.name,
+    slot: 'fruit',
+    heal: base.heal,
+    stamina: base.stamina,
+    emoji: base.emoji,
+    isGolden: false,
+    rarityName: 'common'
+  };
+}
+
+// --- ARCHER SKELETON CONSTANTS ---
+const ARCHER_MOB_RANGE = 300;        // Rango de detección del arquero esqueleto
+const ARCHER_MOB_ATTACK_RANGE = 270; // Distancia máxima a la que dispara
+const ARCHER_MOB_COOLDOWN = 2200;    // ms entre disparos
+const ARCHER_MOB_ARROW_SPEED = 14;   // px por tick (recta y rápida)
+const ARCHER_MOB_ARROW_LIFETIME = 1800; // ms
+const ARCHER_MOB_ARROW_DAMAGE = 12;  // daño base por flecha
+const ARCHER_MOB_SAFE_DIST = 60;     // distancia mínima al jugador (retrocede si está muy cerca)
+
+// --- MAGE SKELETON CONSTANTS ---
+const MAGE_MOB_RANGE = 340;           // Rango de detección del mago esqueleto
+const MAGE_MOB_ATTACK_RANGE = 300;    // Distancia máxima a la que lanza orbe
+const MAGE_MOB_COOLDOWN = 2800;       // ms entre lanzamientos
+const MAGE_MOB_ORB_SPEED = 6.8;       // px por tick
+const MAGE_MOB_ORB_HOMING = 0.085;    // fuerza de teledirección hacia el jugador
+const MAGE_MOB_ORB_LIFETIME = 3200;   // ms
+const MAGE_MOB_ORB_DAMAGE = 18;       // daño base del orbe saturno
+const MAGE_MOB_SAFE_DIST = 90;        // distancia mínima al jugador (retrocede si está muy cerca)
+
 const STATIC_KNOCKBACK_FORCE = 25; // Knockback más suave para objetos inanimados
 const RESPAWN_TIME = 3000;
 
@@ -131,6 +244,7 @@ const state = {
   obstacles: {},  // stone1, stone2, btree1, cactus1
   chat: [],  // últimos 20 mensajes
   projectiles: {}, // Arquero arrows
+  activeGodEffects: [], // Efectos activos de habilidades GOD TIER (oleadas, tormentas, zonas de fuego)
 };
 
 let nextChestId = 1;
@@ -139,6 +253,7 @@ let nextPuddleId = 1;
 let nextTreeId = 1;
 let nextObstacleId = 1;
 let nextProjectileId = 1;
+let nextGodEffectId = 1;
 
 const respawnTimers = {};
 const respawnQueue = [];
@@ -191,11 +306,23 @@ function applyMobScaling(mob, killerLevel = null) {
   }
 
   if (mob.isElite) {
-    mob.hp *= 3;
-    mob.maxHp *= 3;
-    mob.attack = Math.floor(mob.attack * 1.5);
-    mob.goldDrop *= 5;
-    mob.expDrop *= 5;
+    if (mob.type === 'golem') {
+      // Gólem Élite: COLOSO INVENCIBLE — todo x10 sobre el gólem común ya escalado
+      mob.hp        *= 10;
+      mob.maxHp     *= 10;
+      mob.attack    *= 10;
+      mob.defense   *= 10;
+      mob.speed      = (mob.speed      || 0.8 ) * 2.5; // se mueve casi el doble de rápido
+      mob.chaseSpeed = (mob.chaseSpeed || 1.8 ) * 3.0; // persecución muy agresiva
+      mob.goldDrop  *= 25;  // recompensa enorme
+      mob.expDrop   *= 25;
+    } else {
+      mob.hp *= 3;
+      mob.maxHp *= 3;
+      mob.attack = Math.floor(mob.attack * 1.5);
+      mob.goldDrop *= 5;
+      mob.expDrop *= 5;
+    }
   }
   
   return mob;
@@ -866,11 +993,11 @@ function generateIsland() {
 
 
   // --- 5. Generar Árboles en Tiles de Pasto ---
-  // Escalamos al área del mapa: el mapa 8000x8000 tiene 4x la superficie del 4000x4000
-  const treeVariants = ['tree1', 'tree2', 'tree3'];
+  // Solo Roble 3D (tree1). Pino removido sin reemplazo.
+  const treeVariants = ['tree1'];
   let treesPlaced = 0;
   const mapAreaFactor = (WORLD_WIDTH * WORLD_HEIGHT) / (4000 * 4000);
-  const maxTrees = Math.floor(250 * mapAreaFactor); // Escala proporcional al área
+  const maxTrees = Math.floor(125 * mapAreaFactor); // Escala proporcional al área (solo roble)
   // Iterar en orden aleatorio para distribuir bien
   const allGrassTiles = [];
   for (let r = 1; r < ROWS - 1; r++) {
@@ -993,12 +1120,12 @@ function generateIsland() {
     const fx = randomTree.x + Math.cos(angle) * dist;
     const fy = randomTree.y + Math.sin(angle) * dist;
     if (!isWalkableRect(fx, fy, 5, 5)) continue;
-    const fruit = getRandomFruit();
+    const dropItem = createFruitDrop();
     const fid = 'drop_' + nextDropId++;
     state.droppedItems[fid] = {
       id: fid,
       x: fx, y: fy,
-      item: { id: fruit.id, name: fruit.name, slot: 'fruit', heal: fruit.heal, emoji: fruit.emoji },
+      item: dropItem,
       spawnTime: Date.now()
     };
     fruitsPlaced++;
@@ -1058,9 +1185,12 @@ function isNotBlockedByObjects(cx, cy) {
   const nearby = staticGrid.queryRadius(cx, cy, 30);
   for (const ent of nearby) {
     if (ent.id.startsWith('tree_') || ent.id.startsWith('obs_') || ent.id.startsWith('chest_')) {
-      const hbCY = ent.id.startsWith('chest_') ? ent.y : ent.y + 22;
-      const hbHW = ent.id.startsWith('chest_') ? 12 : TREE_HB_HW;
-      const hbHH = ent.id.startsWith('chest_') ? 12 : TREE_HB_HH;
+      const isOak = ent.variant === 'tree1' || ent.variant === 'oak';
+      const is3DTree = isOak;
+      const isVein3D = ent.variant === 'vetaoro' || ent.variant === 'vetahierro';
+      const hbCY = ent.id.startsWith('chest_') ? ent.y : (is3DTree ? ent.y - 2 : (isVein3D ? ent.y - 1 : ent.y + 22));
+      const hbHW = ent.id.startsWith('chest_') ? 12 : (is3DTree ? 16 : (isVein3D ? 19 : TREE_HB_HW));
+      const hbHH = ent.id.startsWith('chest_') ? 12 : (is3DTree ? 8 : (isVein3D ? 10 : TREE_HB_HH));
       if (Math.abs(cx - ent.x) < hbHW + 10 && Math.abs(cy - hbCY) < hbHH + 10) return false;
     }
   }
@@ -1072,18 +1202,21 @@ function isNotBlockedByObjects(cx, cy) {
   return true;
 }
 
-// Chequeo completo para el golem: tiles + objetos del juego (árboles, cofres, obstáculos)
-function isMobClear(x, y) {
-  if (!isWalkableRect(x, y, MOB_WIDTH, MOB_HEIGHT)) return false;
-  const cx = x + MOB_WIDTH / 2;
-  const cy = y + MOB_HEIGHT / 2;
+// Chequeo completo para el mob: tiles + objetos del juego (árboles, cofres, obstáculos)
+function isMobClear(x, y, w = MOB_WIDTH, h = MOB_HEIGHT) {
+  if (!isWalkableRect(x, y, w, h)) return false;
+  const cx = x + w / 2;
+  const cy = y + h / 2;
   
   const nearby = staticGrid.queryRadius(cx, cy, 30);
   for (const ent of nearby) {
     if (ent.id.startsWith('tree_') || ent.id.startsWith('obs_') || ent.id.startsWith('chest_')) {
-      const hbCY = ent.id.startsWith('chest_') ? ent.y : ent.y + 22;
-      const hbHW = ent.id.startsWith('chest_') ? 12 : 18;
-      const hbHH = ent.id.startsWith('chest_') ? 12 : 16;
+      const isOak = ent.variant === 'tree1' || ent.variant === 'oak';
+      const is3DTree = isOak;
+      const isVein3D = ent.variant === 'vetaoro' || ent.variant === 'vetahierro';
+      const hbCY = ent.id.startsWith('chest_') ? ent.y : (is3DTree ? ent.y - 2 : (isVein3D ? ent.y - 1 : ent.y + 22));
+      const hbHW = ent.id.startsWith('chest_') ? 12 : (is3DTree ? 16 : (isVein3D ? 19 : 18));
+      const hbHH = ent.id.startsWith('chest_') ? 12 : (isVein3D ? 10 : 16);
       if (Math.abs(cx - ent.x) < hbHW && Math.abs(cy - hbCY) < hbHH) return false;
     }
   }
@@ -1143,10 +1276,57 @@ function getValidSpawnPoint(forPlayer = false) {
     }
     
     if (attempts > 1000) {
-      // Fallback al centro del mapa si falla catastróficamente
+      // Fallback seguro: buscar un tile caminable cerca del centro del mapa
+      const cr = Math.floor(ROWS / 2);
+      const cc = Math.floor(COLS / 2);
+      for (let rad = 0; rad < Math.max(ROWS, COLS) / 2; rad++) {
+        for (let dr = -rad; dr <= rad; dr++) {
+          for (let dc = -rad; dc <= rad; dc++) {
+            const nr = cr + dr, nc = cc + dc;
+            if (nr >= 0 && nr < ROWS && nc >= 0 && nc < COLS) {
+              const t = worldMap[nr][nc];
+              if (t === 1 || t === 2 || t === 6) {
+                const sx = nc * TILE_SIZE + TILE_SIZE / 2;
+                const sy = nr * TILE_SIZE + TILE_SIZE / 2;
+                if (isWalkableRect(sx, sy, MOB_WIDTH, MOB_HEIGHT)) return { x: sx, y: sy };
+              }
+            }
+          }
+        }
+      }
       return { x: WORLD_WIDTH / 2, y: WORLD_HEIGHT / 2 };
     }
   }
+}
+
+// Garantiza que un mob nunca quede sobre agua, roca o pared
+function ensureMobOnLand(mob, fallbackX = null, fallbackY = null) {
+  const mWidth = mob.isElite ? MOB_WIDTH * 1.5 : MOB_WIDTH;
+  const mHeight = mob.isElite ? MOB_HEIGHT * 1.5 : MOB_HEIGHT;
+  if (isWalkableRect(mob.x, mob.y, mWidth, mHeight)) return;
+
+  if (fallbackX !== null && fallbackY !== null && isWalkableRect(fallbackX, fallbackY, mWidth, mHeight)) {
+    mob.x = fallbackX;
+    mob.y = fallbackY;
+    return;
+  }
+
+  for (const radius of [20, 40, 60, 80, 120, 180]) {
+    for (let i = 0; i < 8; i++) {
+      const angle = (i / 8) * Math.PI * 2;
+      const tx = mob.x + Math.cos(angle) * radius;
+      const ty = mob.y + Math.sin(angle) * radius;
+      if (isMobClear(tx, ty, mWidth, mHeight)) {
+        mob.x = tx;
+        mob.y = ty;
+        return;
+      }
+    }
+  }
+
+  const safe = getValidSpawnPoint();
+  mob.x = safe.x;
+  mob.y = safe.y;
 }
 
 function getLocalSpawnPoint(baseX, baseY, radius) {
@@ -1228,9 +1408,9 @@ function spawnGhost(id, killerLevel = null, spawnX = null, spawnY = null) {
     maxHp: 40,
     attack: 2,
     defense: 0,
-    speed: 1.6,
-    chaseSpeed: 3.5,
-    chaseRange: 240,
+    speed: 0.45,
+    chaseSpeed: 0.9,
+    chaseRange: 110,
     goldDrop: 25,
     expDrop: 50,
     alive: true,
@@ -1264,6 +1444,68 @@ function spawnSkeleton(id, killerLevel = null, spawnX = null, spawnY = null) {
   });
 }
 
+function spawnArcherSkeleton(id, killerLevel = null, spawnX = null, spawnY = null) {
+  const spawn = (spawnX !== null && spawnY !== null) ? { x: spawnX, y: spawnY } : getValidSpawnPoint();
+  const mob = applyMobScaling({
+    id: id || ('archer_' + nextMobId++),
+    type: 'skeleton_archer',
+    x: spawn.x,
+    y: spawn.y,
+    direction: 'down',
+    frame: 0,
+    state: 'idle',
+    moveTimer: 0,
+    moveDirX: 0,
+    moveDirY: 0,
+    targetPlayerId: null,
+    hp: 55,
+    maxHp: 55,
+    attack: ARCHER_MOB_ARROW_DAMAGE,
+    defense: 1,
+    speed: 0.7,          // Muy lento al caminar (wander)
+    chaseSpeed: 0.9,     // No persigue rápido, mantiene distancia
+    chaseRange: ARCHER_MOB_RANGE,
+    goldDrop: 40,
+    expDrop: 80,
+    alive: true,
+    lastArrowTime: 0,
+    isShooting: false,   // flag visual de animación disparo
+    shootingUntil: 0,
+  });
+  return mob;
+}
+
+function spawnMageSkeleton(id, killerLevel = null, spawnX = null, spawnY = null) {
+  const spawn = (spawnX !== null && spawnY !== null) ? { x: spawnX, y: spawnY } : getValidSpawnPoint();
+  const mob = applyMobScaling({
+    id: id || ('mage_' + nextMobId++),
+    type: 'skeleton_mage',
+    x: spawn.x,
+    y: spawn.y,
+    direction: 'down',
+    frame: 0,
+    state: 'idle',
+    moveTimer: 0,
+    moveDirX: 0,
+    moveDirY: 0,
+    targetPlayerId: null,
+    hp: 90,
+    maxHp: 90,
+    attack: MAGE_MOB_ORB_DAMAGE,
+    defense: 2,
+    speed: 1.3,          // Se desplaza levitando como los demás mobs
+    chaseSpeed: 1.15,    // Mantiene distancia con el jugador
+    chaseRange: MAGE_MOB_RANGE,
+    goldDrop: 55,
+    expDrop: 110,
+    alive: true,
+    lastOrbTime: 0,
+    isShooting: false,   // flag visual de animación mage_attack
+    shootingUntil: 0,
+  });
+  return mob;
+}
+
 function spawnGolem(id, killerLevel = null, spawnX = null, spawnY = null) {
   const spawn = (spawnX !== null && spawnY !== null) ? { x: spawnX, y: spawnY } : getValidSpawnPoint();
   return applyMobScaling({
@@ -1280,7 +1522,7 @@ function spawnGolem(id, killerLevel = null, spawnX = null, spawnY = null) {
     targetPlayerId: null,
     hp: 600,
     maxHp: 600,
-    attack: 18,
+    attack: 180, // Daño aumentado x10 (de 18 a 180): coloso temible de piedra
     defense: 10,
     speed: 0.8,
     chaseSpeed: 1.8,
@@ -1367,6 +1609,29 @@ function killMob(mob, killerSocketId) {
     state.droppedItems[essDropId] = { id: essDropId, item: essenceItem, x: essX, y: essY, spawnTime: Date.now() };
   }
 
+  // Orb drop: Gólem COMÚN tiene 25% de chance de tirar una orbe aleatoria
+  if (mob.type === 'golem' && !mob.isElite && Math.random() < 0.25) {
+    const GOLEM_ORBS = [
+      { id: 'orb_red',    name: 'Orbe Roja',     color: '#ef4444', description: 'Una resplandeciente orbe de fuego.' },
+      { id: 'orb_blue',   name: 'Orbe Azul',     color: '#3b82f6', description: 'Una resplandeciente orbe de agua.' },
+      { id: 'orb_green',  name: 'Orbe Verde',    color: '#22c55e', description: 'Una resplandeciente orbe de naturaleza.' },
+      { id: 'orb_yellow', name: 'Orbe Amarilla', color: '#eab308', description: 'Una resplandeciente orbe de luz.' },
+      { id: 'orb_violet', name: 'Orbe Violeta',  color: '#a855f7', description: 'Una resplandeciente orbe arcana.' },
+    ];
+    const picked = GOLEM_ORBS[Math.floor(Math.random() * GOLEM_ORBS.length)];
+    const orbItem = { ...picked, slot: 'orb', type: 'orb', rarity: 1, rarityName: 'normal', amount: 1 };
+    let orbX = mob.x, orbY = mob.y;
+    for (let tries = 0; tries < 10; tries++) {
+      const angle = Math.random() * Math.PI * 2;
+      const dist  = 15 + Math.random() * 25;
+      const tx = mob.x + Math.cos(angle) * dist;
+      const ty = mob.y + Math.sin(angle) * dist;
+      if (isWalkable(tx, ty, 10) && isNotBlockedByObjects(tx, ty)) { orbX = tx; orbY = ty; break; }
+    }
+    const orbDropId = 'drop_' + nextDropId++;
+    state.droppedItems[orbDropId] = { id: orbDropId, item: orbItem, x: orbX, y: orbY, spawnTime: Date.now() };
+  }
+
   // Procedural item drops
   let shouldDropItem = false;
   let eliteRarity = null;
@@ -1422,6 +1687,7 @@ for (let i = 0; i < golemZones.length; i++) {
     const g = spawnGolem();
     g.x = zone.x + (Math.random() * 60 - 30); // slight offset
     g.y = zone.y + (Math.random() * 60 - 30);
+    ensureMobOnLand(g);
     // Assign a fixed zone so it always respawns here
     g.homeZone = { x: zone.x, y: zone.y };
     state.mobs.push(g);
@@ -1429,30 +1695,47 @@ for (let i = 0; i < golemZones.length; i++) {
   }
 }
 
-// Distribucion: ~40% slimes, ~25% ghosts, ~25% skeletons
-const initialSlimeCount = Math.min(Math.floor(MAX_MOBS * 0.40), Math.floor(SLIME_COUNT * (WORLD_WIDTH / 1000) * 5));
+// Distribución sobre los slots restantes (descontando golems): ~30% slimes, ~18% zombies, ~26% skeletons, ~14% arqueros, ~12% magos
+const remainingMobSlots = Math.max(0, MAX_MOBS - golemCountTotal);
+const initialSlimeCount = Math.min(Math.floor(remainingMobSlots * 0.30), Math.floor(SLIME_COUNT * (WORLD_WIDTH / 1000) * 5));
 for (let i = 0; i < initialSlimeCount; i++) {
   if (state.mobs.length >= MAX_MOBS) break;
   state.mobs.push(spawnSlime('slime_' + (i + 1)));
   nextMobId = initialSlimeCount + 1;
 }
 
-// Spawn initial ghosts
-const initialGhostCount = Math.min(Math.floor(MAX_MOBS * 0.25), Math.floor((WORLD_WIDTH / 1000) * 15));
+// Spawn initial zombies
+const initialGhostCount = Math.min(Math.floor(remainingMobSlots * 0.18), Math.floor((WORLD_WIDTH / 1000) * 10));
 for (let i = 0; i < initialGhostCount; i++) {
   if (state.mobs.length >= MAX_MOBS) break;
   state.mobs.push(spawnGhost());
 }
 
 // Spawn initial skeletons
-const initialSkeletonCount = Math.min(Math.floor(MAX_MOBS * 0.25), Math.floor((WORLD_WIDTH / 1000) * 15));
+const initialSkeletonCount = Math.min(Math.floor(remainingMobSlots * 0.26), Math.floor((WORLD_WIDTH / 1000) * 15));
 for (let i = 0; i < initialSkeletonCount; i++) {
   if (state.mobs.length >= MAX_MOBS) break;
   state.mobs.push(spawnSkeleton());
 }
 
+// Spawn initial archer skeletons
+const initialArcherCount = Math.min(Math.floor(remainingMobSlots * 0.14), Math.floor((WORLD_WIDTH / 1000) * 8));
+for (let i = 0; i < initialArcherCount; i++) {
+  if (state.mobs.length >= MAX_MOBS) break;
+  state.mobs.push(spawnArcherSkeleton());
+}
+
+// Spawn initial mage skeletons
+const initialMageCount = Math.min(Math.floor(remainingMobSlots * 0.12), Math.floor((WORLD_WIDTH / 1000) * 6));
+let spawnedMageCount = 0;
+for (let i = 0; i < initialMageCount; i++) {
+  if (state.mobs.length >= MAX_MOBS) break;
+  state.mobs.push(spawnMageSkeleton());
+  spawnedMageCount++;
+}
+
 console.log(`[MOBS] Spawneados: ${state.mobs.length} mobs iniciales (cap: ${MAX_MOBS})`);
-console.log(`  Slimes: ${initialSlimeCount} | Ghosts: ${initialGhostCount} | Skeletons: ${initialSkeletonCount} | Golems: ${golemCountTotal}`);
+console.log(`  Slimes: ${initialSlimeCount} | Zombies: ${initialGhostCount} | Skeletons: ${initialSkeletonCount} | Arqueros: ${initialArcherCount} | Magos: ${spawnedMageCount} | Golems: ${golemCountTotal}`);
 
 // --- SHOP ITEMS ---
 const SHOP_ITEMS = [
@@ -1510,12 +1793,16 @@ const SPECIAL_STATS_RANGES = {
 
 const STATS_CAPS = {
   attack: 33, defense: 33, maxHp: 333, speed: 0.33,
-  critChance: 0.33, critDamage: 0.33, regen: 3.3, penetration: 0.33
+  critChance: 0.33, critDamage: 0.33, regen: 3.3, penetration: 0.33,
+  magicDamage: 33, magicCastSpeed: 0.33, magicCritChance: 0.33, magicCritDamage: 0.33
 };
 
-const ITEM_TYPES = ['weapon', 'chestplate', 'helmet', 'ring', 'amulet'];
+const ITEM_TYPES = ['weapon', 'staff', 'chestplate', 'helmet', 'ring', 'amulet'];
 
 const ALLOWED_STATS = {
+  resortera: ['attack', 'critChance', 'critDamage', 'penetration'],
+  bow: ['attack', 'critChance', 'critDamage', 'penetration'],
+  staff: ['magicDamage', 'magicCastSpeed', 'magicCritChance', 'magicCritDamage'],
   weapon: ['attack', 'critChance', 'critDamage', 'penetration'],
   chestplate: ['maxHp', 'defense', 'regen', 'speed'],
   helmet: ['maxHp', 'defense', 'regen', 'speed'],
@@ -1524,6 +1811,20 @@ const ALLOWED_STATS = {
 };
 
 const LEGENDARY_POOL = {
+  resortera: [
+    { name: "La Tirachinas Legendaria", stats: { attack:28, critChance:0.33, critDamage:0.33, penetration:0.30 }, description: "Tensada con tendones de titán, dispara piedras con fuerza de cañón." },
+    { name: "Resortera del Cazador Furtivo", stats: { attack:30, critChance:0.30, critDamage:0.33, penetration:0.33 }, description: "Ningún pájaro o bestia la vio venir jamás." }
+  ],
+  bow: [
+    { name: "Canto de Viento", stats: { attack:28, critChance:0.33, critDamage:0.33, penetration:0.30 }, description: "Dispara con el silbido de los vientos ancestrales." },
+    { name: "Susurro Silvano", stats: { attack:30, critChance:0.30, critDamage:0.33, penetration:0.33 }, description: "Tensado con las lianas más antiguas de la Isla." },
+    { name: "Aliento de Halcón", stats: { attack:33, critChance:0.33, critDamage:0.28, penetration:0.31 }, description: "La letal precisión del depredador de las alturas." }
+  ],
+  staff: [
+    { name: "Báculo del Orbe Eterno", stats: { magicDamage:33, magicCastSpeed:0.33, magicCritChance:0.30, magicCritDamage:0.33 }, description: "Un báculo ancestral coronado por un orbe que canaliza magia pura." },
+    { name: "Cetro del Vacío Arcano", stats: { magicDamage:30, magicCastSpeed:0.33, magicCritChance:0.33, magicCritDamage:0.31 }, description: "Acelera los conjuros hasta desafiar el propio tiempo." },
+    { name: "Vara de la Tormenta Astral", stats: { magicDamage:33, magicCastSpeed:0.29, magicCritChance:0.33, magicCritDamage:0.33 }, description: "Cada destello de su orbe desata golpes críticos devastadores." }
+  ],
   weapon: [
     { name: "Filo del Rey Perdido", stats: { attack:33, critChance:0.30, critDamage:0.33, penetration:0.31 }, description: "El último rey de la Isla murió empuñando esta espada." },
     { name: "Rompealmas", stats: { attack:33, critChance:0.33, critDamage:0.25, penetration:0.33 }, description: "En la Isla, ninguna alma escapa a su filo." },
@@ -1587,7 +1888,7 @@ function generateProceduralItem(mobType = null, forcedType = null, forcedRarity 
       id: type + '_' + Math.random().toString(36).substring(2, 10),
       name: unique.name,
       type: type,
-      slot: type,
+      slot: (type === 'bow' || type === 'resortera' || type === 'staff') ? 'weapon' : type,
       rarityName: rarity,
       color: RARITIES.legendary.color,
       stats: { ...unique.stats },
@@ -1639,7 +1940,7 @@ function generateProceduralItem(mobType = null, forcedType = null, forcedRarity 
     } else {
        min = rarityInfo.range[0];
        max = rarityInfo.range[1];
-       if (stat === 'critChance' || stat === 'critDamage' || stat === 'penetration') {
+       if (stat === 'critChance' || stat === 'critDamage' || stat === 'penetration' || stat === 'magicCastSpeed' || stat === 'magicCritChance' || stat === 'magicCritDamage') {
          isPercentage = true;
        }
     }
@@ -1670,6 +1971,9 @@ function generateProceduralItem(mobType = null, forcedType = null, forcedRarity 
   }
 
   const typeNames = {
+    resortera: ['Resortera', 'Resortera Rústica', 'Resortera de Caza', 'Resortera Clásica', 'Gomera'],
+    bow: ['Arco Compuesto', 'Arco Rústico', 'Arco de Caza', 'Arco Corto', 'Arco de Madera'],
+    staff: ['Báculo con Orbe', 'Bastón Arcano', 'Cetro con Orbe', 'Vara Mística', 'Báculo Elemental'],
     weapon: ['Espada', 'Hacha', 'Daga', 'Maza', 'Lanza'],
     chestplate: ['Armadura', 'Pechera', 'Cota', 'Manto'],
     helmet: ['Casco', 'Yelmo', 'Capucha', 'Corona'],
@@ -1685,7 +1989,8 @@ function generateProceduralItem(mobType = null, forcedType = null, forcedRarity 
     id: type + '_' + Math.random().toString(36).substring(2, 10),
     name: `${baseName} ${adj}`,
     type: type,
-    slot: type,
+    slot: (type === 'bow' || type === 'resortera' || type === 'staff') ? 'weapon' : type,
+    icon: type === 'resortera' ? '/sprites/resortera.png' : undefined,
     rarityName: rarity,
     color: rarityInfo.color,
     stats: stats,
@@ -1695,26 +2000,29 @@ function generateProceduralItem(mobType = null, forcedType = null, forcedRarity 
 }
 // ===================================================================
 
+function getOrbElementClass(orb) {
+  if (!orb) return null;
+  if (orb.id === 'orb_violet' || orb.color === '#a855f7' || (orb.name && orb.name.toLowerCase().includes('violeta'))) return 'Mago';
+  if (orb.id === 'orb_green'  || orb.color === '#22c55e' || (orb.name && orb.name.toLowerCase().includes('verde')))   return 'Arquero';
+  if (orb.id === 'orb_yellow' || orb.color === '#eab308' || (orb.name && orb.name.toLowerCase().includes('amarill'))) return 'Lightning';
+  if (orb.id === 'orb_blue'   || orb.color === '#3b82f6' || (orb.name && orb.name.toLowerCase().includes('azul')))    return 'Ice';
+  if (orb.id === 'orb_red'    || orb.color === '#ef4444' || (orb.name && orb.name.toLowerCase().includes('rojo')))    return 'Fire';
+  return null;
+}
+
 function getEffectiveClass(player) {
-  if (!player || !player.equipment || !player.equipment.orb) {
+  if (!player || !player.equipment) {
     return 'Guerrero';
   }
-  const orb = player.equipment.orb;
-  if (orb.id === 'orb_violet' || orb.color === '#a855f7' || (orb.name && orb.name.toLowerCase().includes('violeta'))) {
-    return 'Mago';
-  }
-  if (orb.id === 'orb_green' || orb.color === '#22c55e' || (orb.name && orb.name.toLowerCase().includes('verde'))) {
+  const orbClass = getOrbElementClass(player.equipment.orb);
+  if (orbClass) return orbClass;
+
+  // Si no tiene orbe pero tiene un arco o resortera en el slot de arma -> Clase Arquero
+  const weapon = player.equipment.weapon;
+  if (weapon && (weapon.type === 'bow' || weapon.type === 'resortera' || weapon.id?.startsWith('bow') || weapon.id?.startsWith('resortera') || (weapon.name && (weapon.name.toLowerCase().includes('arco') || weapon.name.toLowerCase().includes('resortera') || weapon.name.toLowerCase().includes('gomera'))))) {
     return 'Arquero';
   }
-  if (orb.id === 'orb_yellow' || orb.color === '#eab308' || (orb.name && orb.name.toLowerCase().includes('amarill'))) {
-    return 'Lightning';
-  }
-  if (orb.id === 'orb_blue' || orb.color === '#3b82f6' || (orb.name && orb.name.toLowerCase().includes('azul'))) {
-    return 'Ice';
-  }
-  if (orb.id === 'orb_red' || orb.color === '#ef4444' || (orb.name && orb.name.toLowerCase().includes('rojo'))) {
-    return 'Fire';
-  }
+
   return 'Guerrero';
 }
 
@@ -1731,6 +2039,638 @@ function getOrbStats(player) {
   };
 }
 
+/**
+ * Calcula los parámetros efectivos del orbe equipado (rango, daño base D, velocidad y radio GOD TIER).
+ * Mantiene la fórmula exacta de las 5 clases elementales, incluyendo stats normales y ASCENDED.
+ */
+function getOrbCombatParams(player) {
+  if (!player || !player.equipment || !player.equipment.orb) return null;
+  const orbClass = getOrbElementClass(player.equipment.orb);
+  if (!orbClass) return null;
+
+  const orbStats = getOrbStats(player);
+  const atk = (player.statsTotal?.attack || player.statsBase?.attack || 10) + (player.statsTotal?.magicDamage || 0);
+
+  let baseRange = ARCHER_RANGE;
+  let baseDamageMult = 1.0;
+  let baseSpeed = ARROW_SPEED;
+
+  if (orbClass === 'Arquero') {
+    baseRange = ARCHER_RANGE;
+    baseDamageMult = 1.0;
+    baseSpeed = ARROW_SPEED;
+  } else if (orbClass === 'Mago') {
+    baseRange = MAGO_RANGE;
+    baseDamageMult = 1.5;
+    baseSpeed = ORB_SPEED;
+  } else if (orbClass === 'Lightning') {
+    baseRange = LIGHTNING_RANGE;
+    baseDamageMult = 1.3;
+    baseSpeed = 0;
+  } else if (orbClass === 'Ice') {
+    baseRange = ICE_RANGE;
+    baseDamageMult = 1.1;
+    baseSpeed = ICE_SHARD_SPEED;
+  } else if (orbClass === 'Fire') {
+    baseRange = FIRE_RANGE;
+    baseDamageMult = 1.2;
+    baseSpeed = FIRE_ORB_SPEED;
+  }
+
+  const effRange = baseRange + orbStats.rangeBonus;
+  const effDamage = Math.max(1, Math.floor(atk * (baseDamageMult + orbStats.damageBonus)));
+  const effSpeed = baseSpeed + orbStats.speedBonus;
+  const godRadius = Math.floor(effRange * 1.5);
+
+  return { orbClass, effRange, effDamage, effSpeed, godRadius };
+}
+
+function getMagicCooldown(player, baseCooldown, orbCooldownBonus) {
+  const raw = baseCooldown - Math.abs(orbCooldownBonus || 0);
+  const castSpeed = Math.min(0.50, Math.max(0, player.statsTotal?.magicCastSpeed || 0));
+  return Math.max(100, Math.floor(raw * (1 - castSpeed)));
+}
+
+function getMagicBaseAttack(player) {
+  return (player.statsTotal?.attack || 0) + (player.statsTotal?.magicDamage || 0);
+}
+
+function rollMagicCritDamage(player, baseDamage) {
+  const mCritChance = Math.max(0, player.statsTotal?.magicCritChance || 0);
+  if (mCritChance > 0 && Math.random() < mCritChance) {
+    const mCritMult = 1.5 + Math.max(0, player.statsTotal?.magicCritDamage || 0);
+    return { damage: Math.max(1, Math.floor(baseDamage * mCritMult)), isCrit: true };
+  }
+  return { damage: Math.max(1, Math.floor(baseDamage)), isCrit: false };
+}
+
+/**
+ * Aplica daño a un mob siguiendo el orden oficial:
+ * 1) Daño del atacante -> 2) Defensa del mob -> 3) Vulnerabilidad x2 si está congelado -> 4) Restar HP.
+ * Retorna el daño final aplicado.
+ */
+function applyDamageToMob(mob, rawDamage, attackerSocketId, options = {}) {
+  if (!mob || !mob.alive) return 0;
+  const now = options.now || Date.now();
+  let finalDmg = Math.max(1, Math.floor(rawDamage) - Math.floor((mob.defense || 0) * 0.5));
+  if (mob.frozenUntil && now < mob.frozenUntil) {
+    finalDmg *= 2;
+  }
+  mob.hp -= finalDmg;
+
+  if (attackerSocketId && !options.skipAggro) {
+    mob.targetId = attackerSocketId;
+    mob.lastDamagedBy = attackerSocketId;
+  }
+
+  if (mob.hp <= 0 && mob.alive && !options.skipKill) {
+    killMob(mob, attackerSocketId);
+  }
+  return finalDmg;
+}
+
+function applyDamageToPlayer(targetPlayer, rawDamage, attackerSocketId, options = {}) {
+  if (!targetPlayer || targetPlayer.hp <= 0) return 0;
+  const now = options.now || Date.now();
+  const def = targetPlayer.statsTotal?.defense || 0;
+  let finalDmg = Math.max(1, Math.floor(rawDamage) - Math.floor(def * 0.5));
+  if (targetPlayer.frozenUntil && now < targetPlayer.frozenUntil) {
+    finalDmg *= 2;
+  }
+  targetPlayer.hp -= finalDmg;
+
+  if (targetPlayer.hp <= 0 && !options.skipKill) {
+    killPlayerByPlayer(targetPlayer.id, attackerSocketId);
+  }
+  return finalDmg;
+}
+
+function getMobsInRadius(cx, cy, radius) {
+  const result = [];
+  const rSq = radius * radius;
+  for (const mob of state.mobs) {
+    if (!mob.alive) continue;
+    const mWidth = mob.isElite ? MOB_WIDTH * 1.5 : MOB_WIDTH;
+    const mHeight = mob.isElite ? MOB_HEIGHT * 1.5 : MOB_HEIGHT;
+    const mcx = mob.x + mWidth / 2;
+    const mcy = mob.y + mHeight / 2;
+    const dx = mcx - cx;
+    const dy = mcy - cy;
+    if (dx * dx + dy * dy <= rSq) {
+      result.push({ mob, mcx, mcy, distSq: dx * dx + dy * dy });
+    }
+  }
+  return result;
+}
+
+/**
+ * Retorna todos los objetivos vivos dentro del radio: mobs + otros jugadores (PvP), excluyendo al atacante.
+ */
+function getTargetsInRadius(cx, cy, radius, ownerSocketId) {
+  const result = [];
+  const rSq = radius * radius;
+
+  for (const mob of state.mobs) {
+    if (!mob.alive) continue;
+    const mWidth = mob.isElite ? MOB_WIDTH * 1.5 : MOB_WIDTH;
+    const mHeight = mob.isElite ? MOB_HEIGHT * 1.5 : MOB_HEIGHT;
+    const tx = mob.x + mWidth / 2;
+    const ty = mob.y + mHeight / 2;
+    const dx = tx - cx;
+    const dy = ty - cy;
+    if (dx * dx + dy * dy <= rSq) {
+      result.push({ entity: mob, isPlayer: false, id: mob.id, cx: tx, cy: ty, distSq: dx * dx + dy * dy });
+    }
+  }
+
+  for (const pid in state.players) {
+    if (pid === ownerSocketId) continue;
+    const p = state.players[pid];
+    if (!p || p.hp <= 0) continue;
+    const tx = p.x + PLAYER_SIZE / 2;
+    const ty = p.y + PLAYER_SIZE / 2;
+    const dx = tx - cx;
+    const dy = ty - cy;
+    if (dx * dx + dy * dy <= rSq) {
+      result.push({ entity: p, isPlayer: true, id: pid, cx: tx, cy: ty, distSq: dx * dx + dy * dy });
+    }
+  }
+
+  return result;
+}
+
+function spawnArcherGodWave(ownerId, player, waveIndex, speed, damage, maxDistance) {
+  if (!player || player.hp <= 0) return;
+  const pcx = player.x + PLAYER_SIZE / 2;
+  const pcy = player.y + PLAYER_SIZE / 2;
+  // Oleadas impares (humanas 1,3,5,7 -> waveIndex 0,2,4,6): 0°. Pares (2,4,6,8 -> 1,3,5,7): 7.5°.
+  const offsetDeg = (waveIndex % 2 === 1) ? 7.5 : 0;
+  const waveHitMobs = new Set(); // Máximo 1 impacto por enemigo por oleada
+  const now = Date.now();
+
+  for (let i = 0; i < 24; i++) {
+    const angleRad = ((i * 15) + offsetDeg) * (Math.PI / 180);
+    const projId = 'proj_' + nextProjectileId++;
+    state.projectiles[projId] = {
+      id: projId,
+      type: 'god_arrow',
+      isStraight: true,
+      x: pcx,
+      y: pcy,
+      vx: Math.cos(angleRad) * speed,
+      vy: Math.sin(angleRad) * speed,
+      speed,
+      ownerId,
+      damage,
+      distanceTraveled: 0,
+      maxDistance,
+      pierceLeft: 3,
+      hitMobIds: new Set(),
+      waveHitMobs,
+      spawnTime: now
+    };
+  }
+}
+
+function cancelPlayerGodEffects(socketId) {
+  if (!socketId) return;
+  let removed = false;
+  if (Array.isArray(state.activeGodEffects)) {
+    for (let i = state.activeGodEffects.length - 1; i >= 0; i--) {
+      if (state.activeGodEffects[i].ownerId === socketId) {
+        state.activeGodEffects.splice(i, 1);
+        removed = true;
+      }
+    }
+  }
+  for (const projId in state.projectiles) {
+    const proj = state.projectiles[projId];
+    if (proj && proj.ownerId === socketId && proj.type === 'god_arrow') {
+      delete state.projectiles[projId];
+      removed = true;
+    }
+  }
+  if (removed) {
+    io.emit('godSkillCancel', { ownerId: socketId });
+  }
+}
+
+function executeGodTierSkill(socketId, player) {
+  const orb = player?.equipment?.orb;
+  if (!orb || (orb.orbLevel || 1) < 7) return { ok: false, reason: 'not_level_7' };
+
+  const params = getOrbCombatParams(player);
+  if (!params) return { ok: false, reason: 'invalid_orb' };
+
+  const { orbClass, effDamage: D, effSpeed, godRadius } = params;
+  const godSkill = GOD_TIER_SKILLS[orbClass];
+  if (!godSkill) return { ok: false, reason: 'no_skill' };
+
+  const upgrades = Array.isArray(orb.orbUpgrades) ? orb.orbUpgrades : [];
+  if (!upgrades.includes(godSkill.id)) return { ok: false, reason: 'not_unlocked' };
+
+  const now = Date.now();
+  if (orb.godTierCooldownUntil && now < orb.godTierCooldownUntil) {
+    return { ok: false, reason: 'cooldown', remainingMs: orb.godTierCooldownUntil - now };
+  }
+
+  // Iniciar cooldown independiente de 30 segundos en la orbe
+  orb.godTierCooldownUntil = now + GOD_TIER_COOLDOWN_MS;
+  const pcx = player.x + PLAYER_SIZE / 2;
+  const pcy = player.y + PLAYER_SIZE / 2;
+
+  if (orbClass === 'Arquero') {
+    // 🟢 NATURE'S APOCALYPSE: 8 oleadas x 24 flechas (192 total), 500ms intervalo, 0.40D, pierce 3
+    const arrowDmg = Math.max(1, Math.floor(D * 0.40));
+    const arrowSpeed = Math.max(1, effSpeed);
+    spawnArcherGodWave(socketId, player, 0, arrowSpeed, arrowDmg, godRadius);
+    state.activeGodEffects.push({
+      id: 'godeff_' + nextGodEffectId++,
+      type: 'natures_apocalypse',
+      orbClass: 'Arquero',
+      ownerId: socketId,
+      nextWaveIndex: 1,
+      totalWaves: 8,
+      nextWaveAt: now + 500,
+      intervalMs: 500,
+      arrowSpeed,
+      arrowDmg,
+      maxDistance: godRadius
+    });
+    io.emit('godSkillVfx', {
+      type: 'natures_apocalypse',
+      x: pcx,
+      y: pcy,
+      radius: godRadius,
+      ownerId: socketId,
+      duration: 4000
+    });
+  } else if (orbClass === 'Mago') {
+    // 🟣 ABSOLUTE ANNIHILATION: 3D inicial a mobs y jugadores (PvP), ejecución débiles, máx 8% élites, 0% jefes
+    const targets = getTargetsInRadius(pcx, pcy, godRadius, socketId);
+    const executedTargets = [];
+    const hitTargets = [];
+
+    for (const { entity, isPlayer, cx: mcx, cy: mcy } of targets) {
+      if (isPlayer) {
+        applyDamageToPlayer(entity, 3 * D, socketId, { now });
+        hitTargets.push({ x: mcx, y: mcy });
+      } else if (entity.isBoss) {
+        applyDamageToMob(entity, 3 * D, socketId, { now });
+        hitTargets.push({ x: mcx, y: mcy });
+      } else if (entity.isElite) {
+        applyDamageToMob(entity, 3 * D, socketId, { now, skipKill: true });
+        if (entity.hp <= 0) {
+          killMob(entity, socketId);
+          hitTargets.push({ x: mcx, y: mcy });
+        } else {
+          const execChance = Math.min(0.08, (0.4 * D) / entity.hp);
+          if (Math.random() < execChance) {
+            entity.hp = 0;
+            killMob(entity, socketId);
+            executedTargets.push({ x: mcx, y: mcy, isElite: true });
+            io.to(socketId).emit('floatingText', { x: entity.x, y: entity.y - 12, text: '💀 ANNIHILATED!', color: '#d946ef' });
+          } else {
+            hitTargets.push({ x: mcx, y: mcy });
+          }
+        }
+      } else {
+        // Enemigo normal: ejecuta si nivel <= player.level - 3 Y maxHp <= 4 * D
+        if ((entity.level || 1) <= (player.level || 1) - 3 && (entity.maxHp || 0) <= 4 * D) {
+          entity.hp = 0;
+          killMob(entity, socketId);
+          executedTargets.push({ x: mcx, y: mcy, isElite: false });
+          io.to(socketId).emit('floatingText', { x: entity.x, y: entity.y - 12, text: '☠️ ANNIHILATED', color: '#a855f7' });
+        } else {
+          applyDamageToMob(entity, 3 * D, socketId, { now });
+          hitTargets.push({ x: mcx, y: mcy });
+        }
+      }
+    }
+
+    io.emit('godSkillVfx', {
+      type: 'absolute_annihilation',
+      ownerId: socketId,
+      x: pcx,
+      y: pcy,
+      radius: godRadius,
+      executedTargets,
+      hitTargets
+    });
+  } else if (orbClass === 'Lightning') {
+    // 🟡 DIVINE CATACLYSM: 3.2D inicial a mobs y PvP, 33% cadena de 0.8D (máx 8 saltos), 20% stun
+    const targets = getTargetsInRadius(pcx, pcy, godRadius, socketId);
+    const stunResolved = new Set();
+    const stunnedTargets = [];
+    const strikes = [];
+    const arcs = [];
+
+    const tryStun = (targetEntity, isPlayer, tx, ty) => {
+      const tid = targetEntity.id;
+      if (stunResolved.has(tid)) return;
+      stunResolved.add(tid);
+      if (!isPlayer && targetEntity.isBoss) return; // Jefes inmunes al stun
+      if (Math.random() < 0.20) {
+        const stunDur = (!isPlayer && targetEntity.isElite) ? 350 : 700;
+        targetEntity.stunnedUntil = Math.max(targetEntity.stunnedUntil || 0, now + stunDur);
+        stunnedTargets.push({ x: tx, y: ty });
+        io.to(socketId).emit('floatingText', { x: targetEntity.x, y: targetEntity.y - 12, text: '⚡ STUN', color: '#fde047' });
+      }
+    };
+
+    for (const { entity, isPlayer, id: tid, cx: mcx, cy: mcy } of targets) {
+      if (isPlayer ? entity.hp <= 0 : !entity.alive) continue;
+      if (isPlayer) applyDamageToPlayer(entity, 3.2 * D, socketId, { now });
+      else applyDamageToMob(entity, 3.2 * D, socketId, { now });
+      strikes.push({ x: mcx, y: mcy });
+      tryStun(entity, isPlayer, mcx, mcy);
+
+      // 33% chance independiente de iniciar cadena (salta entre mobs y jugadores PvP)
+      if (Math.random() < 0.33) {
+        const visited = new Set([tid]);
+        let currX = mcx;
+        let currY = mcy;
+        let jumps = 0;
+
+        while (jumps < 8) {
+          let bestCand = null;
+          let bestIsPlayer = false;
+          let bestDistSq = Infinity;
+          let bestX = 0;
+          let bestY = 0;
+
+          const allCandidates = getTargetsInRadius(pcx, pcy, godRadius, socketId);
+          for (const cand of allCandidates) {
+            if (visited.has(cand.id)) continue;
+            const jdx = cand.cx - currX;
+            const jdy = cand.cy - currY;
+            const dSq = jdx * jdx + jdy * jdy;
+            if (dSq < bestDistSq) {
+              bestDistSq = dSq;
+              bestCand = cand.entity;
+              bestIsPlayer = cand.isPlayer;
+              bestX = cand.cx;
+              bestY = cand.cy;
+            }
+          }
+
+          if (!bestCand) break;
+
+          if (bestIsPlayer) applyDamageToPlayer(bestCand, 0.8 * D, socketId, { now });
+          else applyDamageToMob(bestCand, 0.8 * D, socketId, { now });
+          tryStun(bestCand, bestIsPlayer, bestX, bestY);
+          arcs.push({ fromX: currX, fromY: currY, toX: bestX, toY: bestY });
+          visited.add(bestCand.id);
+          currX = bestX;
+          currY = bestY;
+          jumps++;
+
+          if (Math.random() >= 0.33) break;
+        }
+      }
+    }
+
+    io.emit('godSkillVfx', {
+      type: 'divine_cataclysm',
+      ownerId: socketId,
+      x: pcx,
+      y: pcy,
+      radius: godRadius,
+      strikes,
+      arcs,
+      stunnedTargets
+    });
+  } else if (orbClass === 'Ice') {
+    // 🔵 ABSOLUTE ZERO: congela mobs y PvP (x2 vuln) + 4 oleadas de 0.35D
+    const targets = getTargetsInRadius(pcx, pcy, godRadius, socketId);
+    const frozenTargets = [];
+    for (const { entity, isPlayer, cx: mcx, cy: mcy } of targets) {
+      const freezeDur = (!isPlayer && entity.isBoss) ? 500 : ((!isPlayer && entity.isElite) ? 1000 : 2000);
+      entity.frozenUntil = Math.max(entity.frozenUntil || 0, now + freezeDur);
+      frozenTargets.push({ x: mcx, y: mcy });
+      io.to(socketId).emit('floatingText', { x: entity.x, y: entity.y - 12, text: '❄️ FROZEN x2', color: '#60a5fa' });
+    }
+
+    state.activeGodEffects.push({
+      id: 'godeff_' + nextGodEffectId++,
+      type: 'absolute_zero_storm',
+      orbClass: 'Ice',
+      ownerId: socketId,
+      centerX: pcx,
+      centerY: pcy,
+      radius: godRadius,
+      waveDamage: 0.35 * D,
+      waveTimes: [now + 250, now + 750, now + 1250, now + 1750],
+      nextWaveIndex: 0
+    });
+
+    io.emit('godSkillVfx', {
+      type: 'absolute_zero',
+      ownerId: socketId,
+      x: pcx,
+      y: pcy,
+      radius: godRadius,
+      frozenTargets
+    });
+  } else if (orbClass === 'Fire') {
+    // 🔴 INFERNAL APOCALYPSE: meteoritos sobre mobs y PvP (2.6D directo) + zonas de fuego 4s (0.25D/s, máx 1D)
+    const targets = getTargetsInRadius(pcx, pcy, godRadius, socketId);
+    const meteors = targets.map(({ cx, cy }) => ({ x: cx, y: cy }));
+    // Si no hay objetivos en rango, igualmente cae un meteorito visual en el centro del área
+    if (meteors.length === 0) {
+      meteors.push({ x: pcx, y: pcy });
+    }
+
+    state.activeGodEffects.push({
+      id: 'godeff_' + nextGodEffectId++,
+      type: 'infernal_apocalypse',
+      orbClass: 'Fire',
+      ownerId: socketId,
+      centerX: pcx,
+      centerY: pcy,
+      radius: godRadius,
+      directDamage: 2.6 * D,
+      dotPerSec: 0.25 * D,
+      maxDotTotal: 1.0 * D,
+      meteors,
+      impactAt: now + 300,
+      impacted: false,
+      zones: [],
+      directHitMobIds: new Set(),
+      fireDmgByMob: {},
+      nextTickAt: now + 800,
+      endTime: now + 4650
+    });
+
+    io.emit('godSkillVfx', {
+      type: 'infernal_apocalypse_start',
+      ownerId: socketId,
+      x: pcx,
+      y: pcy,
+      radius: godRadius,
+      meteors
+    });
+  }
+
+  io.to(socketId).emit('inventoryUpdate', { equipment: player.equipment, gold: player.gold });
+  saveCharacter(socketId);
+  return { ok: true, godSkill, cooldownUntil: orb.godTierCooldownUntil };
+}
+
+function processActiveGodEffects(now) {
+  if (!state.activeGodEffects || state.activeGodEffects.length === 0) return;
+
+  for (let i = state.activeGodEffects.length - 1; i >= 0; i--) {
+    const eff = state.activeGodEffects[i];
+
+    // Doble seguridad: si el dueño se quitó/cambió la orbe, murió o se desconectó, detener al instante
+    const effOwner = state.players[eff.ownerId];
+    const currentOrbClass = effOwner?.equipment?.orb ? getOrbElementClass(effOwner.equipment.orb) : null;
+    if (!effOwner || effOwner.hp <= 0 || !currentOrbClass || (eff.orbClass && currentOrbClass !== eff.orbClass)) {
+      cancelPlayerGodEffects(eff.ownerId);
+      continue;
+    }
+
+    if (eff.type === 'natures_apocalypse') {
+      const owner = state.players[eff.ownerId];
+      if (!owner || owner.hp <= 0) {
+        state.activeGodEffects.splice(i, 1);
+        continue;
+      }
+      if (now >= eff.nextWaveAt) {
+        spawnArcherGodWave(eff.ownerId, owner, eff.nextWaveIndex, eff.arrowSpeed, eff.arrowDmg, eff.maxDistance);
+        eff.nextWaveIndex++;
+        if (eff.nextWaveIndex >= eff.totalWaves) {
+          state.activeGodEffects.splice(i, 1);
+        } else {
+          eff.nextWaveAt += eff.intervalMs;
+        }
+      }
+    } else if (eff.type === 'absolute_zero_storm') {
+      if (now >= eff.waveTimes[eff.nextWaveIndex]) {
+        const targets = getTargetsInRadius(eff.centerX, eff.centerY, eff.radius, eff.ownerId);
+        for (const { entity, isPlayer } of targets) {
+          if (isPlayer) applyDamageToPlayer(entity, eff.waveDamage, eff.ownerId, { now });
+          else applyDamageToMob(entity, eff.waveDamage, eff.ownerId, { now });
+        }
+        io.emit('godSkillVfx', {
+          type: 'absolute_zero_wave',
+          ownerId: eff.ownerId,
+          x: eff.centerX,
+          y: eff.centerY,
+          radius: eff.radius,
+          waveIndex: eff.nextWaveIndex
+        });
+        eff.nextWaveIndex++;
+        if (eff.nextWaveIndex >= eff.waveTimes.length) {
+          state.activeGodEffects.splice(i, 1);
+        }
+      }
+    } else if (eff.type === 'infernal_apocalypse') {
+      if (!eff.impacted && now >= eff.impactAt) {
+        eff.impacted = true;
+        for (const m of eff.meteors) {
+          // Evitar apilar zonas visuales redundantes a <35px para mantener alto FPS
+          const tooClose = eff.zones.some(z => {
+            const dx = z.x - m.x;
+            const dy = z.y - m.y;
+            return (dx * dx + dy * dy) < (35 * 35);
+          });
+          if (!tooClose) {
+            // Forma irregular estilo Meteoro de Diablo 2 (núcleo + 4 lóbulos asimétricos)
+            const lobes = [{ dx: 0, dy: 0, r: 42 }];
+            const baseAng = Math.random() * Math.PI * 2;
+            for (let li = 0; li < 4; li++) {
+              const ang = baseAng + (li * Math.PI * 0.5) + (Math.random() - 0.5) * 0.45;
+              const dist = 24 + Math.random() * 14;
+              lobes.push({
+                dx: Math.round(Math.cos(ang) * dist),
+                dy: Math.round(Math.sin(ang) * dist * 0.72), // achatado 2.5D
+                r: Math.round(26 + Math.random() * 10)
+              });
+            }
+            eff.zones.push({ x: m.x, y: m.y, radius: 65, lobes });
+          }
+          const impactTargets = getTargetsInRadius(m.x, m.y, 55, eff.ownerId);
+          for (const { entity, isPlayer, id: tid } of impactTargets) {
+            if (eff.directHitMobIds.has(tid)) continue;
+            eff.directHitMobIds.add(tid);
+            if (isPlayer) applyDamageToPlayer(entity, eff.directDamage, eff.ownerId, { now });
+            else applyDamageToMob(entity, eff.directDamage, eff.ownerId, { now });
+          }
+        }
+        io.emit('godSkillVfx', {
+          type: 'infernal_apocalypse_impact',
+          ownerId: eff.ownerId,
+          x: eff.centerX,
+          y: eff.centerY,
+          zones: eff.zones,
+          duration: Math.max(500, eff.endTime - now)
+        });
+      }
+
+      if (eff.impacted && now >= eff.nextTickAt && now <= eff.endTime) {
+        // Tick cada 500ms (0.125D por tick = 0.25D/s, tope 1D) para que pisar el fuego sea súper responsivo
+        eff.nextTickAt += 500;
+        const tickAmount = eff.dotPerSec * 0.5;
+        const hitThisTick = new Set();
+        const allCandidates = [];
+        for (const mob of state.mobs) {
+          if (!mob.alive) continue;
+          const mw = mob.isElite ? MOB_WIDTH * 1.5 : MOB_WIDTH;
+          const mh = mob.isElite ? MOB_HEIGHT * 1.5 : MOB_HEIGHT;
+          allCandidates.push({ entity: mob, isPlayer: false, id: mob.id, cx: mob.x + mw / 2, cy: mob.y + mh / 2 });
+        }
+        for (const pid in state.players) {
+          if (pid === eff.ownerId) continue;
+          const p = state.players[pid];
+          if (!p || p.hp <= 0) continue;
+          allCandidates.push({ entity: p, isPlayer: true, id: pid, cx: p.x + PLAYER_SIZE / 2, cy: p.y + PLAYER_SIZE / 2 });
+        }
+
+        for (const { entity, isPlayer, id: tid, cx: tcx, cy: tcy } of allCandidates) {
+          if (hitThisTick.has(tid)) continue;
+          const prevDot = eff.fireDmgByMob[tid] || 0;
+          if (prevDot >= eff.maxDotTotal) continue;
+
+          // Hitbox real por lóbulos irregulares (coincide con el fuego dibujado en el suelo)
+          let inFire = false;
+          for (const z of eff.zones) {
+            const lobes = z.lobes || [{ dx: 0, dy: 0, r: z.radius }];
+            for (const l of lobes) {
+              const dx = tcx - (z.x + l.dx);
+              const dy = tcy - (z.y + l.dy);
+              if (dx * dx + dy * dy <= l.r * l.r) {
+                inFire = true;
+                break;
+              }
+            }
+            if (inFire) break;
+          }
+
+          if (inFire) {
+            hitThisTick.add(tid);
+            const rawTick = Math.min(tickAmount, eff.maxDotTotal - prevDot);
+            if (rawTick > 0) {
+              eff.fireDmgByMob[tid] = prevDot + rawTick;
+              const applied = isPlayer
+                ? applyDamageToPlayer(entity, rawTick, eff.ownerId, { now })
+                : applyDamageToMob(entity, rawTick, eff.ownerId, { now });
+              if (eff.ownerId && applied > 0) {
+                io.to(eff.ownerId).emit('floatingText', { x: entity.x + 11, y: entity.y - 10, text: `-${applied} 🔥`, color: '#fb923c' });
+              }
+            }
+          }
+        }
+      }
+
+      if (now >= eff.endTime) {
+        state.activeGodEffects.splice(i, 1);
+      }
+    }
+  }
+}
+
 function calculateTotalStats(player) {
   let total = {
     maxHp: player.statsBase.maxHp,
@@ -1741,6 +2681,10 @@ function calculateTotalStats(player) {
     critDamage: player.statsBase.critDamage,
     regen: 0, // HP regen per second (ticks applied in game loop)
     penetration: player.statsBase.penetration || 0,
+    magicDamage: 0,
+    magicCastSpeed: 0,
+    magicCritChance: 0,
+    magicCritDamage: 0,
   };
 
   const equipSlots = ['helmet', 'chestplate', 'weapon', 'ring1', 'ring2', 'amulet', 'orb'];
@@ -1758,6 +2702,56 @@ function calculateTotalStats(player) {
     }
   }
   return total;
+}
+
+function canPlayerPickUpItem(player, item) {
+  if (!player || !player.equipment || !item) return false;
+  
+  const slot = item.slot;
+
+  // Frutas: se consumen directamente al pisarlas (curación/estamina)
+  if (slot === 'fruit') return true;
+
+  // Oro: se acumula en player.gold directamente, no usa slots
+  if (slot === 'gold') return true;
+
+  // Recursos: pueden apilarse hasta 24 por slot o ocupar un slot vacío
+  if (slot === 'resource') {
+    // 1. Stack existente con espacio
+    for (let i = 0; i < 20; i++) {
+      const cur = player.equipment[`inv${i}`];
+      if (cur && cur.id === item.id && cur.amount < 24) {
+        return true;
+      }
+    }
+    // 2. Slot de inventario vacío
+    for (let i = 0; i < 20; i++) {
+      if (!player.equipment[`inv${i}`]) {
+        return true;
+      }
+    }
+    return false;
+  }
+
+  // Equipamiento (weapon, helmet, chestplate, ring, amulet, orb, etc.)
+  if (slot === 'ring') {
+    // Si alguno de los 2 anillos está libre, se equipa directo
+    if (!player.equipment.ring1 || !player.equipment.ring2) {
+      return true;
+    }
+  } else if (!player.equipment[slot]) {
+    // Si el slot correspondiente está libre, se equipa directo
+    return true;
+  }
+
+  // Si el slot de equipamiento ya está ocupado, necesita un slot libre en la mochila
+  for (let i = 0; i < 20; i++) {
+    if (!player.equipment[`inv${i}`]) {
+      return true;
+    }
+  }
+
+  return false;
 }
 
 function killPlayerByPlayer(victimId, killerId) {
@@ -1782,8 +2776,11 @@ function killPlayerByPlayer(victimId, killerId) {
   io.emit('notification', { message: `💀 ${killer.name || killer.id.substring(0,4)} mató a ${victim.name || victim.id.substring(0,4)}`, type: 'error' });
 
   const keepRPG = {
-    level: victim.level, exp: victim.exp, expToNext: victim.expToNext, gold: 0, statsBase: { ...victim.statsBase },
-    characterId: victim.characterId, name: victim.name, charClass: victim.charClass, color: victim.color
+    level: victim.level, exp: victim.exp, expToNext: victim.expToNext,
+    gold: victim.gold || 0, statsBase: { ...victim.statsBase },
+    characterId: victim.characterId, name: victim.name, charClass: victim.charClass, color: victim.color,
+    skin: victim.skin || victim.equipment?.skin || 'default',
+    equipment: { ...(victim.equipment || {}) }
   };
   const s = victim.score;
   delete state.players[victimId];
@@ -1841,12 +2838,15 @@ function addOrbExp(socketId, amount) {
   if (!orb.orbUpgrades) orb.orbUpgrades = [];
   if (!orb.orbStats) orb.orbStats = { rangeBonus: 0, cooldownBonus: 0, speedBonus: 0, damageBonus: 0 };
 
-  if (orb.orbLevel >= 5) return;
+  if (orb.orbLevel >= ORB_MAX_LEVEL) return;
 
   orb.orbXP += amount;
   if (orb.orbXP >= orb.orbXPToNext) {
     orb.orbXP -= orb.orbXPToNext;
-    orb.orbXPToNext = Math.floor(orb.orbXPToNext * 2); orbLevelUp(socketId, orb);
+    if (orb.orbLevel + 1 < ORB_MAX_LEVEL) {
+      orb.orbXPToNext = Math.floor(orb.orbXPToNext * 2);
+    }
+    orbLevelUp(socketId, orb);
   }
   
   io.to(socketId).emit('inventoryUpdate', { equipment: player.equipment, gold: player.gold });
@@ -1854,70 +2854,159 @@ function addOrbExp(socketId, amount) {
 
 function orbLevelUp(socketId, orb) {
   orb.orbLevel++;
-  
-  const allStats = [
-    { id: 'stat_range', label: '+ Rango', description: `+${ORB_STAT_RANGE_BONUS}px de rango.` },
-    { id: 'stat_cooldown', label: '+ Velocidad de Ataque', description: `-${ORB_STAT_COOLDOWN_BONUS}ms de cooldown.` },
-    { id: 'stat_speed', label: '+ Velocidad de Proyectil', description: `+${ORB_STAT_SPEED_BONUS}px/tick.` },
-    { id: 'stat_damage', label: '+ Daño de Impacto', description: `+${ORB_STAT_DAMAGE_BONUS * 100}% de daño.` }
-  ];
-  
-  const shuffledStats = allStats.sort(() => 0.5 - Math.random());
-  const stat1 = shuffledStats[0];
-  const stat2 = shuffledStats[1];
-  
-  // Helper: returns the skill definition for this orb type
-  const getBaseSkill = () => {
-    if (orb.id === 'orb_green'  || orb.color === '#22c55e' || (orb.name && orb.name.toLowerCase().includes('verde')))
-      return { id: 'skill_net',      label: 'Red Enraizadora',  description: 'Cada 6 impactos rootea al enemigo.' };
-    if (orb.id === 'orb_violet' || orb.color === '#a855f7' || (orb.name && orb.name.toLowerCase().includes('violeta')))
-      return { id: 'skill_deathray', label: 'Rayo Mortal',      description: '3% de chance de matar instantáneamente.' };
-    if (orb.id === 'orb_yellow' || orb.color === '#eab308' || (orb.name && orb.name.toLowerCase().includes('amarill')))
-      return { id: 'skill_chain',    label: 'Rayo en Cadena',   description: 'El rayo salta a 2 enemigos cercanos.' };
-    if (orb.id === 'orb_blue'   || orb.color === '#3b82f6' || (orb.name && orb.name.toLowerCase().includes('azul')))
-      return { id: 'skill_slow',     label: 'Escarcha',         description: 'Ralentiza un 50% al objetivo por 2s.' };
-    if (orb.id === 'orb_red'    || orb.color === '#ef4444' || (orb.name && orb.name.toLowerCase().includes('rojo')))
-      return { id: 'skill_burn',     label: 'Quemadura',        description: 'Deja quemando al objetivo por 3.5s.' };
-    return null;
-  };
-  const tier2Skills = {
-    skill_net:      { id: 'skill_net_2',      label: 'Red Avanzada',               description: 'Aumenta la duración de root +500ms.' },
-    skill_deathray: { id: 'skill_deathray_2', label: 'Rayo Mortal Avanzado',        description: 'Aumenta la chance a 5%.' },
-    skill_chain:    { id: 'skill_chain_2',    label: 'Rayo en Cadena Avanzado',     description: 'El rayo salta a 3 enemigos.' },
-    skill_slow:     { id: 'skill_slow_2',     label: 'Escarcha Avanzada',           description: 'Aumenta la duración de ralentización a 3s.' },
-    skill_burn:     { id: 'skill_burn_2',     label: 'Quemadura Avanzada',          description: 'Aumenta el daño de quemadura x1.5.' },
-  };
 
-  const baseSkill = getBaseSkill();
-  const hasBase   = baseSkill && orb.orbUpgrades.includes(baseSkill.id);
-  const hasTier2  = baseSkill && orb.orbUpgrades.includes(baseSkill.id + '_2');
+  // Nivel 7 GOD TIER: desbloqueo automático de la definitiva exclusiva del orbe (sin cartas de elección)
+  if (orb.orbLevel === 7) {
+    if (!Array.isArray(orb.orbUpgrades)) orb.orbUpgrades = [];
+    const orbClass = getOrbElementClass(orb);
+    const godSkill = orbClass ? GOD_TIER_SKILLS[orbClass] : null;
 
-  let skillChoice = null;
-
-  // Decide which skill slot to offer at this level:
-  if (orb.orbLevel <= 3) {
-    if (!hasBase) {
-      // Didn't take the base skill yet — offer it again
-      skillChoice = baseSkill;
-    } else if (!hasTier2) {
-      // Has base, offer tier-2 upgrade
-      skillChoice = tier2Skills[baseSkill.id] || null;
+    if (godSkill && !orb.orbUpgrades.includes(godSkill.id)) {
+      orb.orbUpgrades.push(godSkill.id);
     }
-    // If both taken, no skill slot this level
-  } else if (orb.orbLevel === 4 || orb.orbLevel === 5) {
-    // Level 4 & 5: 3 stats to choose from — no skill
-    skillChoice = null;
+
+    const unlockPayload = godSkill ? {
+      orbName: orb.name,
+      orbColor: orb.color,
+      orbClass,
+      level: 7,
+      skill: godSkill
+    } : null;
+
+    saveCharacter(socketId);
+
+    // Compatibilidad con ASCENDED: si aún hay mejoras pendientes (ej. Mega Stat nivel 6),
+    // respetar el orden: resolver ASCENDED primero y luego presentar GOD TIER.
+    if (Array.isArray(orb.pendingUpgrades) && orb.pendingUpgrades.length > 0) {
+      if (unlockPayload) orb.pendingGodUnlock = unlockPayload;
+    } else if (unlockPayload) {
+      io.to(socketId).emit('orbGodTierUnlocked', unlockPayload);
+    }
+    return;
   }
 
-  const choices = (orb.orbLevel === 4 || orb.orbLevel === 5)
-    ? [shuffledStats[0], shuffledStats[1], shuffledStats[2]]
-    : [stat1, stat2];
-  if (skillChoice) choices.push(skillChoice);
+  let choices;
+  const isAscendedLevel = orb.orbLevel === 6;
 
+  if (isAscendedLevel) {
+    // Nivel 6 ASCENDED: 3 cartas únicas aleatorias entre 4 Mega Stats
+    const megaStats = [
+      {
+        id: 'stat_range_mega',
+        label: 'Rango Ascendido',
+        bonusText: '+100 px',
+        icon: '🎯',
+        isAscended: true,
+        description: 'Incrementa permanentemente el rango de tu orbe en +100 px.'
+      },
+      {
+        id: 'stat_cooldown_mega',
+        label: 'Velocidad de Ataque Ascendida',
+        bonusText: '-200 ms',
+        icon: '⚡',
+        isAscended: true,
+        description: 'Reduce el cooldown de ataque en 200 ms (mínimo 100 ms).'
+      },
+      {
+        id: 'stat_speed_mega',
+        label: 'Velocidad de Proyectil Ascendida',
+        bonusText: '+8 px/tick',
+        icon: '☄️',
+        isAscended: true,
+        description: 'Aumenta permanentemente la velocidad de tus proyectiles en +8 px/tick.'
+      },
+      {
+        id: 'stat_damage_mega',
+        label: 'Daño Ascendido',
+        bonusText: '+50%',
+        icon: '💥',
+        isAscended: true,
+        description: 'Incrementa permanentemente el daño de impacto en un +50%.'
+      }
+    ];
+
+    // Fisher-Yates shuffle para seleccionar exactamente 3 opciones únicas
+    for (let i = megaStats.length - 1; i > 0; i--) {
+      const j = Math.floor(Math.random() * (i + 1));
+      [megaStats[i], megaStats[j]] = [megaStats[j], megaStats[i]];
+    }
+    choices = megaStats.slice(0, 3);
+  } else {
+    const allStats = [
+      { id: 'stat_range', label: '+ Rango', description: `+${ORB_STAT_RANGE_BONUS}px de rango.` },
+      { id: 'stat_cooldown', label: '+ Velocidad de Ataque', description: `-${ORB_STAT_COOLDOWN_BONUS}ms de cooldown.` },
+      { id: 'stat_speed', label: '+ Velocidad de Proyectil', description: `+${ORB_STAT_SPEED_BONUS}px/tick.` },
+      { id: 'stat_damage', label: '+ Daño de Impacto', description: `+${ORB_STAT_DAMAGE_BONUS * 100}% de daño.` }
+    ];
+    
+    const shuffledStats = allStats.sort(() => 0.5 - Math.random());
+    const stat1 = shuffledStats[0];
+    const stat2 = shuffledStats[1];
+    
+    // Helper: returns the skill definition for this orb type
+    const getBaseSkill = () => {
+      if (orb.id === 'orb_green'  || orb.color === '#22c55e' || (orb.name && orb.name.toLowerCase().includes('verde')))
+        return { id: 'skill_net',      label: 'Red Enraizadora',  description: 'Cada 6 impactos rootea al enemigo.' };
+      if (orb.id === 'orb_violet' || orb.color === '#a855f7' || (orb.name && orb.name.toLowerCase().includes('violeta')))
+        return { id: 'skill_deathray', label: 'Rayo Mortal',      description: '3% de chance de matar instantáneamente.' };
+      if (orb.id === 'orb_yellow' || orb.color === '#eab308' || (orb.name && orb.name.toLowerCase().includes('amarill')))
+        return { id: 'skill_chain',    label: 'Rayo en Cadena',   description: 'El rayo salta a 2 enemigos cercanos.' };
+      if (orb.id === 'orb_blue'   || orb.color === '#3b82f6' || (orb.name && orb.name.toLowerCase().includes('azul')))
+        return { id: 'skill_slow',     label: 'Escarcha',         description: 'Ralentiza un 50% al objetivo por 2s.' };
+      if (orb.id === 'orb_red'    || orb.color === '#ef4444' || (orb.name && orb.name.toLowerCase().includes('rojo')))
+        return { id: 'skill_burn',     label: 'Quemadura',        description: 'Deja quemando al objetivo por 3.5s.' };
+      return null;
+    };
+    const tier2Skills = {
+      skill_net:      { id: 'skill_net_2',      label: 'Red Avanzada',               description: 'Aumenta la duración de root +500ms.' },
+      skill_deathray: { id: 'skill_deathray_2', label: 'Rayo Mortal Avanzado',        description: 'Aumenta la chance a 5%.' },
+      skill_chain:    { id: 'skill_chain_2',    label: 'Rayo en Cadena Avanzado',     description: 'El rayo salta a 3 enemigos.' },
+      skill_slow:     { id: 'skill_slow_2',     label: 'Escarcha Avanzada',           description: 'Aumenta la duración de ralentización a 3s.' },
+      skill_burn:     { id: 'skill_burn_2',     label: 'Quemadura Avanzada',          description: 'Aumenta el daño de quemadura x1.5.' },
+    };
+
+    const baseSkill = getBaseSkill();
+    const hasBase   = baseSkill && orb.orbUpgrades.includes(baseSkill.id);
+    const hasTier2  = baseSkill && orb.orbUpgrades.includes(baseSkill.id + '_2');
+
+    let skillChoice = null;
+
+    // Decide which skill slot to offer at this level:
+    if (orb.orbLevel <= 3) {
+      if (!hasBase) {
+        // Didn't take the base skill yet — offer it again
+        skillChoice = baseSkill;
+      } else if (!hasTier2) {
+        // Has base, offer tier-2 upgrade
+        skillChoice = tier2Skills[baseSkill.id] || null;
+      }
+      // If both taken, no skill slot this level
+    } else if (orb.orbLevel === 4 || orb.orbLevel === 5) {
+      // Level 4 & 5: 3 stats to choose from — no skill
+      skillChoice = null;
+    }
+
+    choices = (orb.orbLevel === 4 || orb.orbLevel === 5)
+      ? [shuffledStats[0], shuffledStats[1], shuffledStats[2]]
+      : [stat1, stat2];
+    if (skillChoice) choices.push(skillChoice);
+  }
+
+  if (!Array.isArray(orb.pendingUpgrades)) orb.pendingUpgrades = [];
+  orb.pendingUpgrades.push({
+    level: orb.orbLevel,
+    isAscended: isAscendedLevel,
+    choices
+  });
+
+  const currentPending = orb.pendingUpgrades[0];
   io.to(socketId).emit('orbLevelUpChoices', {
     orbName: orb.name,
     orbColor: orb.color,
-    choices: choices
+    level: currentPending.level,
+    isAscended: !!currentPending.isAscended || currentPending.level === 6,
+    pendingCount: orb.pendingUpgrades.length,
+    choices: currentPending.choices
   });
 }
 
@@ -1928,7 +3017,7 @@ function spawnPlayer(socketId, initialScore = 0, keepRPG = null) {
       level: 1,
       exp: 0,
       expToNext: calculateExpToNext(1),
-      gold: 10000,
+      gold: 0,
       statsBase: {
         maxHp: 50,
         attack: 5,
@@ -1942,11 +3031,23 @@ function spawnPlayer(socketId, initialScore = 0, keepRPG = null) {
 
   // Si viene una posicion forzada del bootstrap la usamos, sino buscamos una valida
   const spawn = keepRPG?.forceSpawn || getValidSpawnPoint(true);
+  const fallbackSkinColor = Math.abs(hashCode(socketId)) % 10;
+  const fallbackClothesColor = Math.abs(hashCode(socketId + '_c')) % 10;
+  const skinColor = keepRPG?.skinColor !== undefined
+    ? keepRPG.skinColor
+    : (keepRPG?.equipment?.skinColor !== undefined ? keepRPG.equipment.skinColor : fallbackSkinColor);
+  const clothesColor = keepRPG?.clothesColor !== undefined
+    ? keepRPG.clothesColor
+    : (keepRPG?.equipment?.clothesColor !== undefined ? keepRPG.equipment.clothesColor : fallbackClothesColor);
+
   const newPlayer = {
     id: socketId,
     characterId: keepRPG?.characterId || null,
     name: keepRPG?.name || state.players[socketId]?.name || 'Aventurero_' + socketId.substring(0, 4),
     charClass: keepRPG?.charClass || 'Guerrero',
+    skin: keepRPG?.skin || keepRPG?.equipment?.skin || 'default',
+    skinColor,
+    clothesColor,
     x: spawn.x,
     y: spawn.y,
     color: keepRPG?.color || state.players[socketId]?.color || getRandomColor(),
@@ -1965,16 +3066,23 @@ function spawnPlayer(socketId, initialScore = 0, keepRPG = null) {
       weapon: null, helmet: null, chestplate: null, amulet: null, ring1: null, ring2: null, orb: null,
       ...Object.fromEntries(Array.from({ length: 20 }, (_, i) => [`inv${i}`, null])),
       ...Object.fromEntries(Array.from({ length: 4 }, (_, i) => [`craft${i}`, null])),
-      ...(keepRPG?.equipment || {})
+      ...(keepRPG?.equipment || {}),
+      skinColor,
+      clothesColor,
     },
     statsTotal: {}
   };
 
   newPlayer.statsTotal = calculateTotalStats(newPlayer);
   newPlayer.hp = newPlayer.statsTotal.maxHp;
+  newPlayer.stamina = 100;
+  newPlayer.maxStamina = 100;
+  newPlayer.exhausted = false;
 
   state.players[socketId] = newPlayer;
   updatePlayerLevelBounds();
+
+
   syncInventory(socketId);
 }
 
@@ -1995,8 +3103,8 @@ async function saveCharacter(socketId) {
       exp:         p.exp,
       exp_to_next: p.expToNext,
       gold:        p.gold,
-      stats_base:  p.statsBase,
-      equipment:   p.equipment,
+      stats_base:  { ...(p.statsBase || {}), skin: (p.skin || p.equipment?.skin || 'default'), skinColor: p.skinColor ?? 0, clothesColor: p.clothesColor ?? 0 },
+      equipment:   { ...(p.equipment || {}), skin: (p.skin || p.equipment?.skin || 'default'), skinColor: p.skinColor ?? 0, clothesColor: p.clothesColor ?? 0 },
       kills:       p.kills,
       score:       p.score,
       last_seen:   new Date().toISOString(),
@@ -2099,11 +3207,20 @@ app.get('/api/characters', requireAuth, async (req, res) => {
 
 // POST /api/characters — crear personaje
 app.post('/api/characters', requireAuth, async (req, res) => {
-  const { name, char_class } = req.body || {};
+  const { name, char_class, skin, skinColor, clothesColor } = req.body || {};
   if (!name || name.trim().length < 2)
     return res.status(400).json({ error: 'Nombre de al menos 2 caracteres' });
 
   const finalClass = 'Guerrero';
+  const selectedSkin = (skin === 'recruit_female' || skin === 'base1') ? skin : 'recruit';
+
+  // Si no se especifica, elegir aleatoriamente entre 0 y 9 para piel y vestimenta (10 variantes de cada uno)
+  const finalSkinColor = (typeof skinColor === 'number' && skinColor >= 0 && skinColor <= 9)
+    ? Math.floor(skinColor)
+    : Math.floor(Math.random() * 10);
+  const finalClothesColor = (typeof clothesColor === 'number' && clothesColor >= 0 && clothesColor <= 9)
+    ? Math.floor(clothesColor)
+    : Math.floor(Math.random() * 10);
 
   // Máximo 3 personajes
   const { count } = await supabase
@@ -2114,6 +3231,9 @@ app.post('/api/characters', requireAuth, async (req, res) => {
     return res.status(400).json({ error: 'Máximo 3 personajes por cuenta' });
 
   const initialEquipment = {
+    skin: selectedSkin,
+    skinColor: finalSkinColor,
+    clothesColor: finalClothesColor,
     weapon: null, helmet: null, chestplate: null, amulet: null, ring1: null, ring2: null, orb: null,
     inv0: { id: 'orb_red', name: 'Orbe Roja', slot: 'orb', type: 'orb', color: '#ef4444', rarity: 1, rarityName: 'normal', description: 'Una resplandeciente orbe de fuego.' },
     inv1: { id: 'orb_blue', name: 'Orbe Azul', slot: 'orb', type: 'orb', color: '#3b82f6', rarity: 1, rarityName: 'normal', description: 'Una resplandeciente orbe de agua.' },
@@ -2126,7 +3246,14 @@ app.post('/api/characters', requireAuth, async (req, res) => {
 
   const { data, error } = await supabase
     .from('characters')
-    .insert({ user_id: req.user.id, name: name.trim().substring(0, 16), char_class: finalClass, equipment: initialEquipment })
+    .insert({
+      user_id: req.user.id,
+      name: name.trim().substring(0, 16),
+      char_class: finalClass,
+      gold: 0,
+      equipment: initialEquipment,
+      stats_base: { skin: selectedSkin, skinColor: finalSkinColor, clothesColor: finalClothesColor, maxHp: 80, attack: 10, defense: 2, speed: 4.5 }
+    })
     .select()
     .single();
   if (error) return res.status(500).json({ error: error.message });
@@ -2184,6 +3311,15 @@ io.on('connection', async (socket) => {
           critDamage: 1.5
         };
 
+        const fallbackSkinColor = Math.abs(hashCode(charData.id || 'char')) % 10;
+        const fallbackClothesColor = Math.abs(hashCode((charData.id || 'char') + '_c')) % 10;
+        const charSkinColor = charData.equipment?.skinColor !== undefined
+          ? charData.equipment.skinColor
+          : (charData.stats_base?.skinColor !== undefined ? charData.stats_base.skinColor : fallbackSkinColor);
+        const charClothesColor = charData.equipment?.clothesColor !== undefined
+          ? charData.equipment.clothesColor
+          : (charData.stats_base?.clothesColor !== undefined ? charData.stats_base.clothesColor : fallbackClothesColor);
+
         const keepRPG = {
           level:     charData.level,
           exp:       charData.exp,
@@ -2194,8 +3330,14 @@ io.on('connection', async (socket) => {
             weapon: null, helmet: null, chestplate: null, amulet: null, ring1: null, ring2: null, orb: null,
             ...Object.fromEntries(Array.from({ length: 20 }, (_, i) => [`inv${i}`, null])),
             ...Object.fromEntries(Array.from({ length: 4 }, (_, i) => [`craft${i}`, null])),
-            ...(charData.equipment || {})
+            ...(charData.equipment || {}),
+            skin: charData.equipment?.skin || charData.stats_base?.skin || charData.skin || 'default',
+            skinColor: charSkinColor,
+            clothesColor: charClothesColor
           },
+          skin: charData.equipment?.skin || charData.stats_base?.skin || charData.skin || 'default',
+          skinColor: charSkinColor,
+          clothesColor: charClothesColor,
           kills:     charData.kills || 0,
           score:     charData.score || 0,
           name:      charData.name,
@@ -2248,16 +3390,27 @@ io.on('connection', async (socket) => {
     console.log(`[Bootstrap] Socket ${socket.id} pre-conectado, esperando eventos...`);
     
     socket.on('prepareWorld', async ({ token: tok, characterId: charId }) => {
-      if (!tok || !charId) return;
+      if (!charId) return;
       
-      const res = await fetchCharacterRPG(tok, charId);
-      if (res.success) {
+      try {
+        const res = tok ? await fetchCharacterRPG(tok, charId) : { success: false };
         socket.bootstrapSpawn = getValidSpawnPoint(true);
         socket.emit('worldPrepared', {
           spawn: socket.bootstrapSpawn,
           minimapData: generateMinimapData()
         });
-        console.log(`[Bootstrap] prepareWorld listo para ${charId}`);
+        if (res.success) {
+          console.log(`[Bootstrap] prepareWorld listo para ${charId}`);
+        } else {
+          console.warn(`[Bootstrap] prepareWorld fallback para ${charId}: ${res.error || 'sin sesión'}`);
+        }
+      } catch (err) {
+        console.error('[Bootstrap] Error en prepareWorld:', err);
+        socket.bootstrapSpawn = getValidSpawnPoint(true);
+        socket.emit('worldPrepared', {
+          spawn: socket.bootstrapSpawn,
+          minimapData: generateMinimapData()
+        });
       }
     });
 
@@ -2384,11 +3537,75 @@ io.on('connection', async (socket) => {
       if (!orb.orbStats) orb.orbStats = { rangeBonus: 0, cooldownBonus: 0, speedBonus: 0, damageBonus: 0 };
     }
 
+    // Si se quitó o cambió la orbe equipada, detener de inmediato cualquier habilidad GOD TIER activa
+    if (sourceSlot === 'orb' || targetSlot === 'orb') {
+      cancelPlayerGodEffects(socket.id);
+    }
+
     p.statsTotal = calculateTotalStats(p);
     if (p.hp > p.statsTotal.maxHp) p.hp = p.statsTotal.maxHp;
     
     syncInventory(socket.id);
   });
+
+  function getItemSellPrice(item) {
+    if (!item) return 0;
+
+    let basePrice = (typeof item.price === 'number' && item.price > 0) ? item.price : 0;
+
+    const RESOURCE_PRICES = {
+      superior_essence: 300,
+      essence: 50,
+      ore1: 20,
+      ore2: 15,
+      wood: 5,
+      stone: 10,
+      fiber: 15,
+      resortera: 120,
+      bow: 120,
+      staff: 120,
+      sword: 100,
+      axe: 120,
+      spear: 80,
+      dagger: 60,
+      leather_armor: 80,
+      chainmail: 150,
+      plate_armor: 250,
+      leather_helmet: 50,
+      iron_helmet: 100,
+      steel_helmet: 180,
+      ring_str: 120,
+      ring_def: 120,
+      ring_hp: 150,
+      ring_crit: 200,
+      ring_regen: 350,
+      ring_speed: 300,
+      ring_speed_ex: 600,
+      orb_red: 250,
+      orb_blue: 250,
+      orb_green: 250,
+      orb_yellow: 250,
+      orb_violet: 250,
+    };
+
+    if (!basePrice && item.id && RESOURCE_PRICES[item.id]) {
+      basePrice = RESOURCE_PRICES[item.id];
+    }
+
+    // Fallback para equipamiento o armas creadas/looteadas
+    if (!basePrice) {
+      if (item.rarityName === 'legendary') basePrice = 1000;
+      else if (item.rarityName === 'rare' || item.rarity === 3) basePrice = 200;
+      else if (item.rarityName === 'magic' || item.rarity === 2) basePrice = 100;
+      else if (item.rarityName === 'normal' || item.rarity === 1) basePrice = 50;
+      else if (item.stats || item.type || item.slot) basePrice = 50;
+      else basePrice = 10;
+    }
+
+    const unitSellPrice = Math.max(1, Math.floor(basePrice * 0.5));
+    const amount = item.amount || 1;
+    return unitSellPrice * amount;
+  }
 
   socket.on('sellItem', ({ slot }) => {
     const p = state.players[socket.id];
@@ -2398,44 +3615,29 @@ io.on('connection', async (socket) => {
     if (!p.gold || isNaN(p.gold)) p.gold = 0;
 
     const item = p.equipment[slot];
+    const sellPrice = getItemSellPrice(item);
 
-    // Price table for resources that don't have a price field
-    const RESOURCE_PRICES = {
-      superior_essence: 300, // esencia superior vale 300g base → 150g al vender
-      essence: 50,  // esencia vale 50g base → 25g al vender
-      ore1: 20,     // mineral de oro
-      ore2: 15,     // mineral de hierro
-      wood: 5,      // madera
-    };
-
-    const basePrice = item.price ?? (item.id ? RESOURCE_PRICES[item.id] : undefined) ?? 0;
-    const amount = item.amount || 1;
-    const sellPrice = Math.floor(basePrice * 0.5) * amount;
-
-    if (sellPrice <= 0 && basePrice <= 0) {
-      socket.emit('notification', { message: `${item.name} no se puede vender.`, type: 'error' });
+    if (sellPrice <= 0) {
+      socket.emit('notification', { message: `${item.name || 'Ítem'} no se puede vender.`, type: 'error' });
       return;
     }
 
     p.gold += sellPrice;
     p.equipment[slot] = null;
+    if (slot === 'orb') {
+      cancelPlayerGodEffects(socket.id);
+    }
     p.statsTotal = calculateTotalStats(p);
     if (p.hp > p.statsTotal.maxHp) p.hp = p.statsTotal.maxHp;
     syncInventory(socket.id);
+    saveCharacter(socket.id);
+    socket.emit('notification', { message: `Vendiste ${item.name || 'ítem'} por ${sellPrice}g 💰`, type: 'gold' });
   });
 
   socket.on('sellAll', () => {
     const p = state.players[socket.id];
     if (!p) return;
     if (!p.gold || isNaN(p.gold)) p.gold = 0;
-
-    const RESOURCE_PRICES_SA = {
-      superior_essence: 300,
-      essence: 50,
-      ore1: 20,
-      ore2: 15,
-      wood: 5,
-    };
 
     let totalEarned = 0;
     let itemsSold = 0;
@@ -2444,8 +3646,7 @@ io.on('connection', async (socket) => {
       const slotKey = `inv${i}`;
       const it = p.equipment[slotKey];
       if (!it) continue;
-      const bp = it.price ?? (it.id ? RESOURCE_PRICES_SA[it.id] : undefined) ?? 0;
-      const sp = Math.floor(bp * 0.5) * (it.amount || 1);
+      const sp = getItemSellPrice(it);
       if (sp > 0) {
         p.gold += sp;
         totalEarned += sp;
@@ -2457,6 +3658,7 @@ io.on('connection', async (socket) => {
     p.statsTotal = calculateTotalStats(p);
     if (p.hp > p.statsTotal.maxHp) p.hp = p.statsTotal.maxHp;
     syncInventory(socket.id);
+    saveCharacter(socket.id);
 
     if (itemsSold > 0) {
       socket.emit('notification', { message: `Vendiste ${itemsSold} ítems por ${totalEarned}g 💰`, type: 'gold' });
@@ -2467,6 +3669,9 @@ io.on('connection', async (socket) => {
 
   // CRAFTING v1.0
   const CRAFT_RECIPES = {
+    resortera:  { wood: 2, stone: 1, fiber: 1 }, // 2 madera + 1 piedra + 1 fibra vegetal (hilo)
+    resortera2: { wood: 2, ore2: 1, fiber: 1 },  // Alternativa con mineral de hierro
+    bow:        { wood: 2, fiber: 2 }, // 2 madera + 2 fibra vegetal
     weapon:     { wood: 2, ore2: 3 },  // ore2 = hierro
     chestplate: { ore2: 5 },
     helmet:     { ore2: 2 },
@@ -2529,11 +3734,58 @@ io.on('connection', async (socket) => {
     commonCount = usedCommon;
     superiorCount = usedSuperior;
 
+    // Transmutación especial: 4 Esencias Comunes -> 1 Esencia Superior (cuesta 1.000g)
+    if (!baseEquip && commonCount >= 4 && Object.keys(materialCounts).length === 0 && superiorCount === 0) {
+      const transGold = 1000;
+      if ((p.gold || 0) < transGold) {
+        socket.emit('craftResult', {
+          success: false,
+          error: `Oro insuficiente. Transmutar a Esencia Superior requiere ${transGold.toLocaleString()}g 🪙 (tienes ${(p.gold || 0).toLocaleString()}g).`
+        });
+        return;
+      }
+      p.gold = Math.max(0, (p.gold || 0) - transGold);
+      io.to(socket.id).emit('floatingText', { x: p.x, y: p.y - 30, text: `-${transGold} 🪙`, color: '#eab308' });
+
+      // Consumir 4 esencias comunes
+      let toConsume = 4;
+      for (const slot of craftSlots) {
+        const it = p.equipment[slot];
+        if (it && it.id === 'essence') {
+          if (it.amount > toConsume) { it.amount -= toConsume; toConsume = 0; }
+          else { toConsume -= it.amount; p.equipment[slot] = null; }
+          if (toConsume <= 0) break;
+        }
+      }
+
+      const newSuperior = { id: 'superior_essence', name: 'Esencia Mágica Superior', slot: 'resource', amount: 1 };
+      let placed = false;
+      for (const slot of craftSlots) {
+        if (!p.equipment[slot]) { p.equipment[slot] = newSuperior; placed = true; break; }
+      }
+      if (!placed) {
+        for (let i = 0; i < 20; i++) {
+          if (!p.equipment[`inv${i}`]) { p.equipment[`inv${i}`] = newSuperior; placed = true; break; }
+        }
+      }
+      if (!placed) {
+        const dropId = 'drop_' + nextDropId++;
+        state.droppedItems[dropId] = { id: dropId, x: p.x, y: p.y, item: newSuperior, spawnTime: Date.now() };
+      }
+
+      syncInventory(socket.id);
+      saveCharacter(socket.id);
+      socket.emit('craftResult', { success: true, item: newSuperior });
+      return;
+    }
+
     // Determinar el tipo de objeto a craftear y sus costos
     let targetType = null;
     let requiredWood = 0;
     let requiredIron = 0;
     let requiredGold = 0;
+    let requiredFiber = 0;
+    let requiredStone = 0;
     let baseEquipSlot = null;
 
     if (baseEquip) {
@@ -2556,10 +3808,12 @@ io.on('connection', async (socket) => {
           }
         }
         if (matches) {
-          targetType = recipeType;
+          targetType = (recipeType === 'resortera2') ? 'resortera' : recipeType;
           requiredWood = required.wood || 0;
           requiredIron = required.ore2 || 0;
           requiredGold = required.ore1 || 0;
+          requiredFiber = required.fiber || 0;
+          requiredStone = required.stone || 0;
           break;
         }
       }
@@ -2567,6 +3821,25 @@ io.on('connection', async (socket) => {
         socket.emit('craftResult', { success: false, error: 'Materiales insuficientes o receta inválida.' });
         return;
       }
+    }
+
+    // Costo en oro para crafteos con esencias:
+    // Esencia Superior: 3.000g
+    // Esencia Común: 1.000g
+    let requiredGoldCoins = 0;
+    if (usedSuperior > 0) {
+      requiredGoldCoins = 3000;
+    } else if (usedCommon > 0) {
+      requiredGoldCoins = 1000;
+    }
+
+    if (requiredGoldCoins > 0 && (p.gold || 0) < requiredGoldCoins) {
+      const essLabel = usedSuperior > 0 ? 'Esencia Superior' : 'Esencia Común';
+      socket.emit('craftResult', {
+        success: false,
+        error: `Oro insuficiente. Craftear con ${essLabel} requiere ${requiredGoldCoins.toLocaleString()}g 🪙 (tienes ${(p.gold || 0).toLocaleString()}g).`
+      });
+      return;
     }
 
     // ESENCIAS:
@@ -2595,6 +3868,13 @@ io.on('connection', async (socket) => {
     // usedCommon = tiradas extra por stat, usedSuperior ya fue usado para rareza
     const newItem = generateProceduralItem(null, targetType, forcedRarity, usedCommon, baseEquip ? baseEquip.stats : null);
 
+    // Descontar oro si se usaron esencias
+    if (requiredGoldCoins > 0) {
+      p.gold = Math.max(0, (p.gold || 0) - requiredGoldCoins);
+      io.to(socket.id).emit('floatingText', { x: p.x, y: p.y - 30, text: `-${requiredGoldCoins} 🪙`, color: '#eab308' });
+      saveCharacter(socket.id);
+    }
+
     // Consumir materiales, esencias y objeto base
     let toConsumeCommon = usedCommon;
     let toConsumeSuperior = usedSuperior;
@@ -2621,6 +3901,12 @@ io.on('connection', async (socket) => {
       } else if (item.id === 'ore1' && requiredGold > 0) {
         if (item.amount > requiredGold) { item.amount -= requiredGold; requiredGold = 0; }
         else { requiredGold -= item.amount; p.equipment[slot] = null; }
+      } else if (item.id === 'fiber' && requiredFiber > 0) {
+        if (item.amount > requiredFiber) { item.amount -= requiredFiber; requiredFiber = 0; }
+        else { requiredFiber -= item.amount; p.equipment[slot] = null; }
+      } else if (item.id === 'stone' && requiredStone > 0) {
+        if (item.amount > requiredStone) { item.amount -= requiredStone; requiredStone = 0; }
+        else { requiredStone -= item.amount; p.equipment[slot] = null; }
       }
     }
 
@@ -2660,6 +3946,145 @@ io.on('connection', async (socket) => {
     syncInventory(socket.id);
 
     socket.emit('craftResult', { success: true, item: newItem });
+  });
+
+  // Llenar automáticamente la mesa de crafteo con los ingredientes de una receta
+  socket.on('fillCraftRecipe', ({ recipeKey }) => {
+    const p = state.players[socket.id];
+    if (!p) return;
+
+    const RECIPE_DEFS = {
+      resortera:  { name: 'Resortera', requirements: { wood: 2, stone: 1, fiber: 1 } },
+      resortera2: { name: 'Resortera (Hierro)', requirements: { wood: 2, ore2: 1, fiber: 1 } },
+      bow:        { name: 'Arco de Caza', requirements: { wood: 2, fiber: 2 } },
+      weapon:     { name: 'Espada de Hierro', requirements: { wood: 2, ore2: 3 } },
+      chestplate: { name: 'Pechera de Hierro', requirements: { ore2: 5 } },
+      helmet:     { name: 'Casco de Hierro', requirements: { ore2: 2 } },
+      ring:       { name: 'Anillo Forjado', requirements: { ore2: 1, ore1: 2 } },
+      amulet:     { name: 'Amuleto de Oro', requirements: { ore1: 3 } },
+      superior_essence: { name: 'Esencia Superior', requirements: { essence: 4 } }
+    };
+
+    const recipe = RECIPE_DEFS[recipeKey];
+    if (!recipe) {
+      socket.emit('notification', { message: 'Receta desconocida.', type: 'error' });
+      return;
+    }
+
+    const craftSlots = ['craft0', 'craft1', 'craft2', 'craft3'];
+    const invSlots = Array.from({ length: 20 }, (_, i) => `inv${i}`);
+    const allSlots = [...invSlots, ...craftSlots];
+
+    // Contar materiales disponibles en inventario y mesa de crafteo
+    const availableCounts = {};
+    for (const s of allSlots) {
+      const it = p.equipment[s];
+      if (it && it.slot === 'resource') {
+        availableCounts[it.id] = (availableCounts[it.id] || 0) + (it.amount || 1);
+      }
+    }
+
+    // Verificar si el jugador tiene todos los ingredientes
+    for (const [matId, reqQty] of Object.entries(recipe.requirements)) {
+      if ((availableCounts[matId] || 0) < reqQty) {
+        socket.emit('notification', {
+          message: `Faltan materiales para ${recipe.name}.`,
+          type: 'error'
+        });
+        return;
+      }
+    }
+
+    // Metadatos de recursos para recrear los stacks exactos en la mesa
+    const RESOURCE_METAS = {
+      wood:  { name: 'Madera', emoji: '🪵', price: 5 },
+      stone: { name: 'Piedra', emoji: '🪨', price: 10 },
+      fiber: { name: 'Fibra Vegetal', emoji: '🧵', price: 15 },
+      ore2:  { name: 'Mineral de Hierro', emoji: '⛏️', price: 15 },
+      ore1:  { name: 'Mineral de Oro', emoji: '🪙', price: 20 },
+      essence: { name: 'Esencia Mágica', emoji: '✨', price: 50 },
+      superior_essence: { name: 'Esencia Mágica Superior', emoji: '💎', price: 300 }
+    };
+
+    // 1. Extraer las cantidades requeridas de los slots del jugador
+    const gatheredItems = [];
+    for (const [matId, reqQty] of Object.entries(recipe.requirements)) {
+      let needed = reqQty;
+      // Primero buscar en craftSlots, luego en invSlots
+      for (const s of [...craftSlots, ...invSlots]) {
+        const it = p.equipment[s];
+        if (it && it.slot === 'resource' && it.id === matId) {
+          const itAmt = it.amount || 1;
+          if (itAmt > needed) {
+            it.amount -= needed;
+            needed = 0;
+            break;
+          } else {
+            needed -= itAmt;
+            p.equipment[s] = null;
+            if (needed <= 0) break;
+          }
+        }
+      }
+      const meta = RESOURCE_METAS[matId] || { name: matId, emoji: '📦', price: 10 };
+      gatheredItems.push({
+        id: matId,
+        name: meta.name,
+        slot: 'resource',
+        amount: reqQty,
+        emoji: meta.emoji,
+        price: meta.price
+      });
+    }
+
+    // 2. Mover cualquier ítem restante en craftSlots a la mochila
+    function putInBackpack(item) {
+      if (!item) return;
+      if (item.slot === 'resource') {
+        for (const s of invSlots) {
+          const ex = p.equipment[s];
+          if (ex && ex.id === item.id) {
+            const space = 24 - (ex.amount || 1);
+            if (space > 0) {
+              const toAdd = Math.min(space, item.amount || 1);
+              ex.amount = (ex.amount || 1) + toAdd;
+              item.amount -= toAdd;
+              if (item.amount <= 0) return;
+            }
+          }
+        }
+      }
+      for (const s of invSlots) {
+        if (!p.equipment[s]) {
+          p.equipment[s] = item;
+          return;
+        }
+      }
+      // Si la mochila estuviera llena, dropear en el piso
+      const dropId = 'drop_' + nextDropId++;
+      state.droppedItems[dropId] = { id: dropId, x: p.x, y: p.y, item, spawnTime: Date.now() };
+    }
+
+    for (const s of craftSlots) {
+      if (p.equipment[s]) {
+        const leftover = p.equipment[s];
+        p.equipment[s] = null;
+        putInBackpack(leftover);
+      }
+    }
+
+    // 3. Colocar los ítems recolectados en craft0..craft3
+    for (let i = 0; i < gatheredItems.length && i < craftSlots.length; i++) {
+      p.equipment[craftSlots[i]] = gatheredItems[i];
+    }
+
+    p.statsTotal = calculateTotalStats(p);
+    syncInventory(socket.id);
+    saveCharacter(socket.id);
+    socket.emit('notification', {
+      message: `📥 Ingredientes de ${recipe.name} colocados en la mesa.`,
+      type: 'success'
+    });
   });
 
   socket.on('clientMetrics', (data) => {
@@ -2703,21 +4128,73 @@ io.on('connection', async (socket) => {
 
   socket.on('orbUpgradeChoice', ({ choiceId }) => {
     const p = state.players[socket.id];
-    if (!p || !p.equipment || !p.equipment.orb) return;
+    if (!p || !p.equipment || !p.equipment.orb || typeof choiceId !== 'string') return;
     const orb = p.equipment.orb;
     if (!orb.orbStats) orb.orbStats = { rangeBonus: 0, cooldownBonus: 0, speedBonus: 0, damageBonus: 0 };
     if (!orb.orbUpgrades) orb.orbUpgrades = [];
-    
-    if (choiceId === 'stat_range') orb.orbStats.rangeBonus += ORB_STAT_RANGE_BONUS;
-    else if (choiceId === 'stat_cooldown') orb.orbStats.cooldownBonus -= ORB_STAT_COOLDOWN_BONUS;
-    else if (choiceId === 'stat_speed') orb.orbStats.speedBonus += ORB_STAT_SPEED_BONUS;
-    else if (choiceId === 'stat_damage') orb.orbStats.damageBonus += ORB_STAT_DAMAGE_BONUS;
-    else if (choiceId.startsWith('skill_')) {
+
+    // Validar estrictamente contra las mejoras pendientes ofrecidas por el servidor
+    if (!Array.isArray(orb.pendingUpgrades) || orb.pendingUpgrades.length === 0) return;
+    const currentPending = orb.pendingUpgrades[0];
+    const offeredChoice = Array.isArray(currentPending.choices)
+      ? currentPending.choices.find(c => c.id === choiceId)
+      : null;
+    if (!offeredChoice) return;
+
+    const isMegaChoice = choiceId.endsWith('_mega');
+    if (isMegaChoice) {
+      // Garantizar que solo se pueda elegir una Mega Stat ASCENDED por orbe
+      if (orb.orbUpgrades.some(u => u.endsWith('_mega'))) {
+        orb.pendingUpgrades.shift();
+        return;
+      }
+      if (choiceId === 'stat_range_mega') orb.orbStats.rangeBonus += ORB_MEGA_RANGE_BONUS;
+      else if (choiceId === 'stat_cooldown_mega') orb.orbStats.cooldownBonus += ORB_MEGA_COOLDOWN_BONUS;
+      else if (choiceId === 'stat_speed_mega') orb.orbStats.speedBonus += ORB_MEGA_SPEED_BONUS;
+      else if (choiceId === 'stat_damage_mega') orb.orbStats.damageBonus += ORB_MEGA_DAMAGE_BONUS;
+      orb.orbUpgrades.push(choiceId);
+    } else if (choiceId === 'stat_range') {
+      orb.orbStats.rangeBonus += ORB_STAT_RANGE_BONUS;
+    } else if (choiceId === 'stat_cooldown') {
+      orb.orbStats.cooldownBonus += ORB_STAT_COOLDOWN_BONUS;
+    } else if (choiceId === 'stat_speed') {
+      orb.orbStats.speedBonus += ORB_STAT_SPEED_BONUS;
+    } else if (choiceId === 'stat_damage') {
+      orb.orbStats.damageBonus += ORB_STAT_DAMAGE_BONUS;
+    } else if (choiceId.startsWith('skill_')) {
       if (!orb.orbUpgrades.includes(choiceId)) {
         orb.orbUpgrades.push(choiceId);
       }
     }
+
+    orb.pendingUpgrades.shift();
+
     io.to(socket.id).emit('inventoryUpdate', { equipment: p.equipment, gold: p.gold });
+    saveCharacter(socket.id);
+
+    // Si quedaron mejoras pendientes (de niveles anteriores saltados), mostrar la siguiente de inmediato
+    if (orb.pendingUpgrades.length > 0) {
+      const nextPending = orb.pendingUpgrades[0];
+      io.to(socket.id).emit('orbLevelUpChoices', {
+        orbName: orb.name,
+        orbColor: orb.color,
+        level: nextPending.level,
+        isAscended: !!nextPending.isAscended || nextPending.level === 6,
+        pendingCount: orb.pendingUpgrades.length,
+        choices: nextPending.choices
+      });
+    } else if (orb.pendingGodUnlock) {
+      const unlockPayload = orb.pendingGodUnlock;
+      delete orb.pendingGodUnlock;
+      saveCharacter(socket.id);
+      io.to(socket.id).emit('orbGodTierUnlocked', unlockPayload);
+    }
+  });
+
+  socket.on('activateGodTier', () => {
+    const p = state.players[socket.id];
+    if (!p || p.hp <= 0) return;
+    executeGodTierSkill(socket.id, p);
   });
 
   socket.on('disconnect', async () => {
@@ -2798,6 +4275,8 @@ setInterval(() => {
           if (req.mobType === 'slime') newMob = spawnSlime(req.mobId, req.killerLevel, spawnPos.x, spawnPos.y);
           else if (req.mobType === 'ghost') newMob = spawnGhost(req.mobId, req.killerLevel, spawnPos.x, spawnPos.y);
           else if (req.mobType === 'skeleton') newMob = spawnSkeleton(req.mobId, req.killerLevel, spawnPos.x, spawnPos.y);
+          else if (req.mobType === 'skeleton_archer') newMob = spawnArcherSkeleton(req.mobId, req.killerLevel, spawnPos.x, spawnPos.y);
+          else if (req.mobType === 'skeleton_mage') newMob = spawnMageSkeleton(req.mobId, req.killerLevel, spawnPos.x, spawnPos.y);
           else if (req.mobType === 'golem') {
             newMob = spawnGolem(req.mobId, req.killerLevel, spawnPos.x, spawnPos.y);
             newMob.homeZone = req.homeZone;
@@ -2837,26 +4316,65 @@ setInterval(() => {
   // Fase 1: Movimiento con slow por paredes y proximidad
   for (let id of playerIds) {
     const player = state.players[id];
-    const baseSpd = player.statsTotal.speed || PLAYER_SPEED;
-    
+    const baseSpd = player.statsTotal?.speed || PLAYER_SPEED;
     // Slow multiplicador: 1.0 = normal, <1.0 = más lento
     let slowMult = player.proximitySlowMult ?? 1.0;
-    // Reset para este tick (se recalcula al final del loop de colisiones)
     player.proximitySlowMult = 1.0;
-    
-    const spd = baseSpd * slowMult;
+
     const moving = player.inputs.x !== 0 || player.inputs.y !== 0;
+    if (player.stamina === undefined) player.stamina = 100;
+    if (player.maxStamina === undefined) player.maxStamina = 100;
+
+    const wantsSprint = moving && !!(player.inputs && player.inputs.sprint);
+    let isSprinting = false;
+    const tickSec = 0.05;
+
+    if (wantsSprint && player.stamina > 0 && !player.exhausted) {
+      isSprinting = true;
+      player.stamina = Math.max(0, player.stamina - 24 * tickSec);
+      if (player.stamina <= 0) {
+        player.exhausted = true;
+        isSprinting = false;
+      }
+    } else {
+      isSprinting = false;
+      if (moving) {
+        // Camina normal: recarga un poco (+7/seg)
+        player.stamina = Math.min(player.maxStamina, player.stamina + 7 * tickSec);
+      } else {
+        // Quieto: recarga mejor (+22/seg)
+        player.stamina = Math.min(player.maxStamina, player.stamina + 22 * tickSec);
+      }
+      if (player.stamina >= 15) {
+        player.exhausted = false;
+      }
+    }
+    player.isSprinting = isSprinting;
+
+    const sprintMult = isSprinting ? 1.4 : 1.0;
+    const isPlayerCC = (player.frozenUntil && Date.now() < player.frozenUntil) || (player.stunnedUntil && Date.now() < player.stunnedUntil);
+    const spd = isPlayerCC ? 0 : (baseSpd * slowMult * sprintMult);
 
     // Movimiento X con detección de choque con pared
+    let collidedTile = false;
     let nextX = player.x + player.inputs.x * spd;
     if (isWalkable(nextX, player.y, PLAYER_SIZE)) {
       player.x = nextX;
+    } else if (player.inputs.x !== 0) {
+      collidedTile = true;
     }
     
     // Movimiento Y con detección de choque con pared
     let nextY = player.y + player.inputs.y * spd;
     if (isWalkable(player.x, nextY, PLAYER_SIZE)) {
       player.y = nextY;
+    } else if (player.inputs.y !== 0) {
+      collidedTile = true;
+    }
+
+    if (collidedTile) {
+      player.stamina = Math.max(0, player.stamina - 0.4);
+      if (player.stamina <= 0) player.exhausted = true;
     }
 
     player.x = Math.max(0, Math.min(WORLD_WIDTH - PLAYER_SIZE, player.x));
@@ -2891,10 +4409,42 @@ setInterval(() => {
 
     // --- Archer Auto-Fire ---
     if (player.charClass === 'Arquero') {
-      const effRange = ARCHER_RANGE + orbStats.rangeBonus;
-      const effCooldown = Math.max(100, ARCHER_ATTACK_COOLDOWN - orbStats.cooldownBonus);
-      const effSpeed = ARROW_SPEED + orbStats.speedBonus;
-      const effDamage = Math.floor(player.statsTotal.attack * (1.0 + orbStats.damageBonus));
+      const isResortera = player.equipment.weapon && (player.equipment.weapon.type === 'resortera' || player.equipment.weapon.id?.startsWith('resortera') || (player.equipment.weapon.name && (player.equipment.weapon.name.toLowerCase().includes('resortera') || player.equipment.weapon.name.toLowerCase().includes('gomera'))));
+      const isBowWeapon = player.equipment.weapon && (player.equipment.weapon.type === 'bow' || player.equipment.weapon.id?.startsWith('bow') || (player.equipment.weapon.name && player.equipment.weapon.name.toLowerCase().includes('arco')));
+      const isRangedWeapon = isBowWeapon || isResortera;
+      const hasGreenOrb = player.equipment.orb && (player.equipment.orb.id === 'orb_green' || player.equipment.orb.color === '#22c55e' || (player.equipment.orb.name && player.equipment.orb.name.toLowerCase().includes('verde')));
+
+      // Ajustes específicos de rango, cadencia y daño según el arma a distancia
+      let baseRange = ARCHER_RANGE;
+      let baseDamageMult = 1.0;
+      let baseCooldown = ARCHER_ATTACK_COOLDOWN;
+      let baseSpeed = ARROW_SPEED;
+
+      if (isBowWeapon) {
+        // Arco: cadencia reducida (mayor tiempo entre disparos), menor daño y proyectil más medido
+        if (!hasGreenOrb) {
+          baseRange = 175;
+          baseDamageMult = 0.45; // Daño reducido a 45% del ataque
+          baseCooldown = 950;    // Disparo más pausado (~1 disparo por seg)
+          baseSpeed = 13;
+        } else {
+          baseRange = ARCHER_RANGE;
+          baseDamageMult = 0.75; // Daño reducido a 75% del ataque con orbe verde
+          baseCooldown = 850;    // Cooldown aumentado con orbe verde
+          baseSpeed = 14;
+        }
+      } else if (isResortera && !hasGreenOrb) {
+        baseRange = 175;
+        baseDamageMult = 0.65;
+        baseCooldown = 600;
+        baseSpeed = 16;
+      }
+
+      const effRange = baseRange + orbStats.rangeBonus;
+      const effCooldown = getMagicCooldown(player, baseCooldown, orbStats.cooldownBonus);
+      const effSpeed = baseSpeed + orbStats.speedBonus;
+      const magicRoll = rollMagicCritDamage(player, getMagicBaseAttack(player) * (baseDamageMult + orbStats.damageBonus));
+      const effDamage = magicRoll.damage;
       const pcx = player.x + PLAYER_SIZE / 2;
       const pcy = player.y + PLAYER_SIZE / 2;
 
@@ -2976,11 +4526,12 @@ setInterval(() => {
                   y: pcy,
                   vx: Math.cos(angle) * effSpeed,
                   vy: Math.sin(angle) * effSpeed,
+                  speed: effSpeed,
                   ownerId: id,
                   targetId: player.targetId,
                   damage: effDamage,
                   distanceTraveled: 0,
-                  type: 'arrow'
+                  type: isResortera ? 'pebble' : 'arrow'
                 };
               }
             }
@@ -2992,9 +4543,10 @@ setInterval(() => {
     // --- Mago Auto-Fire ---
     if (player.charClass === 'Mago') {
       const effRange = MAGO_RANGE + orbStats.rangeBonus;
-      const effCooldown = Math.max(100, MAGO_ATTACK_COOLDOWN - orbStats.cooldownBonus);
+      const effCooldown = getMagicCooldown(player, MAGO_ATTACK_COOLDOWN, orbStats.cooldownBonus);
       const effSpeed = ORB_SPEED + orbStats.speedBonus;
-      const effDamage = Math.floor(player.statsTotal.attack * (1.5 + orbStats.damageBonus));
+      const magicRoll = rollMagicCritDamage(player, getMagicBaseAttack(player) * (1.5 + orbStats.damageBonus));
+      const effDamage = magicRoll.damage;
       const pcx = player.x + PLAYER_SIZE / 2;
       const pcy = player.y + PLAYER_SIZE / 2;
 
@@ -3072,6 +4624,7 @@ setInterval(() => {
                   y: pcy,
                   vx: Math.cos(angle) * effSpeed,
                   vy: Math.sin(angle) * effSpeed,
+                  speed: effSpeed,
                   ownerId: id,
                   targetId: player.targetId,
                   damage: effDamage, // Pega un 50% más fuerte
@@ -3087,9 +4640,10 @@ setInterval(() => {
     // --- Lightning Auto-Fire (Orbe Amarilla) ---
     if (player.charClass === 'Lightning') {
       const effRange = LIGHTNING_RANGE + orbStats.rangeBonus;
-      const effCooldown = Math.max(100, LIGHTNING_ATTACK_COOLDOWN - orbStats.cooldownBonus);
+      const effCooldown = getMagicCooldown(player, LIGHTNING_ATTACK_COOLDOWN, orbStats.cooldownBonus);
       const effSpeed = 0;
-      const effDamage = Math.floor(player.statsTotal.attack * (1.3 + orbStats.damageBonus));
+      const magicRoll = rollMagicCritDamage(player, getMagicBaseAttack(player) * (1.3 + orbStats.damageBonus));
+      const effDamage = magicRoll.damage;
       const pcx = player.x + PLAYER_SIZE / 2;
       const pcy = player.y + PLAYER_SIZE / 2;
 
@@ -3181,9 +4735,10 @@ setInterval(() => {
     // --- Ice Auto-Fire (Orbe Azul) ---
     if (player.charClass === 'Ice') {
       const effRange = ICE_RANGE + orbStats.rangeBonus;
-      const effCooldown = Math.max(100, ICE_ATTACK_COOLDOWN - orbStats.cooldownBonus);
+      const effCooldown = getMagicCooldown(player, ICE_ATTACK_COOLDOWN, orbStats.cooldownBonus);
       const effSpeed = ICE_SHARD_SPEED + orbStats.speedBonus;
-      const effDamage = Math.floor(player.statsTotal.attack * (1.1 + orbStats.damageBonus));
+      const magicRoll = rollMagicCritDamage(player, getMagicBaseAttack(player) * (1.1 + orbStats.damageBonus));
+      const effDamage = magicRoll.damage;
       const pcx = player.x + PLAYER_SIZE / 2;
       const pcy = player.y + PLAYER_SIZE / 2;
 
@@ -3257,6 +4812,7 @@ setInterval(() => {
                   y: pcy,
                   vx: Math.cos(angle) * effSpeed,
                   vy: Math.sin(angle) * effSpeed,
+                  speed: effSpeed,
                   ownerId: id,
                   targetId: player.targetId,
                   damage: effDamage,
@@ -3272,9 +4828,10 @@ setInterval(() => {
     // --- Fire Auto-Fire (Orbe Rojo) ---
     if (player.charClass === 'Fire') {
       const effRange = FIRE_RANGE + orbStats.rangeBonus;
-      const effCooldown = Math.max(100, FIRE_ATTACK_COOLDOWN - orbStats.cooldownBonus);
+      const effCooldown = getMagicCooldown(player, FIRE_ATTACK_COOLDOWN, orbStats.cooldownBonus);
       const effSpeed = FIRE_ORB_SPEED + orbStats.speedBonus;
-      const effDamage = Math.floor(player.statsTotal.attack * (1.2 + orbStats.damageBonus));
+      const magicRoll = rollMagicCritDamage(player, getMagicBaseAttack(player) * (1.2 + orbStats.damageBonus));
+      const effDamage = magicRoll.damage;
       const pcx = player.x + PLAYER_SIZE / 2;
       const pcy = player.y + PLAYER_SIZE / 2;
 
@@ -3348,6 +4905,7 @@ setInterval(() => {
                   y: pcy,
                   vx: Math.cos(angle) * effSpeed,
                   vy: Math.sin(angle) * effSpeed,
+                  speed: effSpeed,
                   ownerId: id,
                   targetId: player.targetId,
                   damage: effDamage,
@@ -3356,6 +4914,22 @@ setInterval(() => {
                 };
               }
             }
+          }
+        }
+      }
+    }
+
+    // --- GOD TIER Auto-Activation (Nivel 7: se activa sola cada 5s si hay al menos 1 enemigo o jugador PvP en rango) ---
+    if (player.hp > 0 && player.equipment?.orb && (player.equipment.orb.orbLevel || 1) >= 7) {
+      const godOrb = player.equipment.orb;
+      const nowGodCheck = Date.now();
+      if (!godOrb.godTierCooldownUntil || nowGodCheck >= godOrb.godTierCooldownUntil) {
+        const godParams = getOrbCombatParams(player);
+        if (godParams) {
+          const pcx = player.x + PLAYER_SIZE / 2;
+          const pcy = player.y + PLAYER_SIZE / 2;
+          if (getTargetsInRadius(pcx, pcy, godParams.godRadius, id).length > 0) {
+            executeGodTierSkill(id, player);
           }
         }
       }
@@ -3504,10 +5078,14 @@ setInterval(() => {
     for (const tid in state.trees) {
       const tree = state.trees[tid];
       const isWall = tree.variant && tree.variant.startsWith('wall');
-      const TREE_HB_HW = isWall ? 22 : 12;
-      const TREE_HB_HH = isWall ? 6 : 7;
+      const isOak = (tree.variant === 'tree1' || tree.variant === 'oak');
+      const is3DTree = isOak;
+      // Hitbox solo en la mitad inferior del tronco visible (copa no bloquea paso)
+      const TREE_HB_HW = isWall ? 22 : (is3DTree ? 16 : 12);
+      const TREE_HB_HH = isWall ? 6 : (is3DTree ? 7 : 7);
       const hbCX = tree.x;
-      const hbCY = tree.y + 22; // centro del tronco
+      // 3D Tree (Roble / Pino): centro del tronco inferior
+      const hbCY = is3DTree ? tree.y - 1 : tree.y + 22;
       
       const playerCX = player.x + PLAYER_SIZE / 2;
       const playerCY = player.y + PLAYER_SIZE / 2;
@@ -3543,7 +5121,7 @@ setInterval(() => {
           
           // Chance de soltar fruta al chocar con el árbol (no btree)
           if (!(tree.variant && tree.variant === 'btree1') && Math.random() < FRUIT_DROP_CHANCE) {
-            const fruit = getRandomFruit();
+            const dropItem = createFruitDrop();
             const fruitAngle = Math.random() * Math.PI * 2;
             const fruitDist = 20 + Math.random() * 25;
             let fruitX = tree.x + Math.cos(fruitAngle) * fruitDist;
@@ -3553,7 +5131,7 @@ setInterval(() => {
               id: fruitId,
               x: fruitX, y: fruitY,
               spawnX: tree.x, spawnY: tree.y - 20,
-              item: { id: fruit.id, name: fruit.name, slot: 'fruit', heal: fruit.heal, emoji: fruit.emoji },
+              item: dropItem,
               spawnTime: Date.now()
             };
           }
@@ -3599,10 +5177,14 @@ setInterval(() => {
       const obs = state.obstacles[oid];
       // Walls tienen hitbox más ancho
       const isWall = obs.variant && obs.variant.startsWith('wall');
-      const OB_HB_HW = isWall ? 18 : 12;
-      const OB_HB_HH = isWall ? 6 : 7;
+      const isCactus3D = (obs.variant === 'cactus1' || obs.variant === 'cactus');
+      const isStump3D = (obs.variant === 'btree1' || obs.variant === 'stump');
+      const isVein3D = (obs.variant === 'vetaoro' || obs.variant === 'vetahierro');
+      const OB_HB_HW = isWall ? 18 : (isCactus3D ? 13 : (isStump3D ? 16 : (isVein3D ? 19 : 12)));
+      const OB_HB_HH = isWall ? 6 : (isVein3D ? 10 : 7);
       const hbCX = obs.x;
-      const hbCY = obs.y + 22;
+      // Hitbox en base: cactus tallo bajo (obs.y + 2), tocón 3D base roble (obs.y - 1), vetas 3D centradas en roca (obs.y - 1)
+      const hbCY = isCactus3D ? obs.y + 2 : (isStump3D ? obs.y - 1 : (isVein3D ? obs.y - 1 : obs.y + 22));
 
       const playerCX = player.x + PLAYER_SIZE / 2;
       const playerCY = player.y + PLAYER_SIZE / 2;
@@ -3617,6 +5199,9 @@ setInterval(() => {
                           Math.abs(dy) < OB_HB_HH + PLAYER_SIZE/2;
 
       if (inPushRange) {
+        player.stamina = Math.max(0, player.stamina - 0.3);
+        if (player.stamina <= 0) player.exhausted = true;
+
         const penX = (OB_HB_HW + PLAYER_SIZE/2) - Math.abs(dx);
         const penY = (OB_HB_HH + PLAYER_SIZE/2) - Math.abs(dy);
         
@@ -3667,9 +5252,95 @@ setInterval(() => {
                   spawnTime: Date.now() + i * 150
                 };
               }
+
               io.emit('staticUpdate', { type: 'delete', category: 'obstacles', id: oid });
               delete state.obstacles[oid];
               staticGrid.remove(obs, obs.x, obs.y);
+              continue;
+            }
+          } else if (obs.variant && (obs.variant.startsWith('stone') || obs.variant.startsWith('wall') || obs.variant.startsWith('column'))) {
+            obs.hp = (obs.hp || 2) - 1; // Piedras rompen en 2 golpes
+            if (obs.hp <= 0) {
+              const dropCount = 1 + Math.floor(Math.random() * 2); // 1 a 2 piedras
+              for (let i = 0; i < dropCount; i++) {
+                const dropId = 'drop_' + nextDropId++;
+                let finalX = obs.x;
+                let finalY = obs.y;
+                for (let tries = 0; tries < 10; tries++) {
+                  const angle = Math.random() * Math.PI * 2;
+                  const dist = 15 + Math.random() * 20;
+                  const tx = obs.x + Math.cos(angle) * dist;
+                  const ty = obs.y + Math.sin(angle) * dist;
+                  if (isWalkable(tx, ty, 10)) { finalX = tx; finalY = ty; break; }
+                }
+                state.droppedItems[dropId] = {
+                  id: dropId,
+                  item: { id: 'stone', name: 'Piedra', slot: 'resource', emoji: '🪨', amount: 1, price: 10 },
+                  x: finalX,
+                  y: finalY,
+                  spawnX: obs.x,
+                  spawnY: obs.y,
+                  spawnTime: Date.now() + i * 150
+                };
+              }
+              io.emit('staticUpdate', { type: 'delete', category: 'obstacles', id: oid });
+              delete state.obstacles[oid];
+              staticGrid.remove(obs, obs.x, obs.y);
+
+              // Respawn de piedra tras 45s
+              setTimeout(() => {
+                const newOid = 'obs_' + Math.random().toString(36).substring(2, 9);
+                const newObs = { id: newOid, x: obs.x, y: obs.y, variant: obs.variant || 'wall1', isCactus: false, lastHitBy: {} };
+                state.obstacles[newOid] = newObs;
+                staticGrid.insert(newObs, newObs.x, newObs.y);
+                io.emit('staticUpdate', { type: 'add', category: 'obstacles', id: newOid, data: newObs });
+              }, 45000);
+              continue;
+            }
+          } else if (obs.isCactus) {
+            obs.hp = (obs.hp || 2) - 1; // Cactus rompe en 2 golpes
+            if (obs.hp <= 0) {
+              const dropCount = 1 + Math.floor(Math.random() * 2); // 1 a 2 fibras
+              for (let i = 0; i < dropCount; i++) {
+                const dropId = 'drop_' + nextDropId++;
+                let finalX = obs.x;
+                let finalY = obs.y;
+                for (let tries = 0; tries < 10; tries++) {
+                  const angle = Math.random() * Math.PI * 2;
+                  const dist = 15 + Math.random() * 20;
+                  const tx = obs.x + Math.cos(angle) * dist;
+                  const ty = obs.y + Math.sin(angle) * dist;
+                  if (isWalkable(tx, ty, 10)) { finalX = tx; finalY = ty; break; }
+                }
+                state.droppedItems[dropId] = {
+                  id: dropId,
+                  item: {
+                    id: 'fiber',
+                    name: 'Fibra Vegetal',
+                    slot: 'resource',
+                    emoji: '🧵',
+                    amount: 1,
+                    price: 15
+                  },
+                  x: finalX,
+                  y: finalY,
+                  spawnX: obs.x,
+                  spawnY: obs.y,
+                  spawnTime: Date.now() + i * 150
+                };
+              }
+              io.emit('staticUpdate', { type: 'delete', category: 'obstacles', id: oid });
+              delete state.obstacles[oid];
+              staticGrid.remove(obs, obs.x, obs.y);
+
+              // Respawn de cactus a los 45s para mantener recursos en la arena
+              setTimeout(() => {
+                const newOid = 'obs_' + Math.random().toString(36).substring(2, 9);
+                const newObs = { id: newOid, x: obs.x, y: obs.y, variant: 'cactus1', isCactus: true, lastHitBy: {} };
+                state.obstacles[newOid] = newObs;
+                staticGrid.insert(newObs, newObs.x, newObs.y);
+                io.emit('staticUpdate', { type: 'add', category: 'obstacles', id: newOid, data: newObs });
+              }, 45000);
               continue;
             }
           }
@@ -3690,30 +5361,85 @@ setInterval(() => {
       }
     }
     
-    // --- Autoloot (Items en el piso) ---
+    // --- Autoloot (Items en el piso con Imán / Magnet) ---
     for (const did in state.droppedItems) {
       const drop = state.droppedItems[did];
 
       // Delay pickup if recently spawned (for animation)
-      if (Date.now() - (drop.spawnTime || 0) < 500) continue;
+      if (Date.now() - (drop.spawnTime || 0) < 350) continue;
 
-      const dx = (player.x + PLAYER_SIZE/2) - drop.x;
-      const dy = (player.y + PLAYER_SIZE/2) - drop.y;
-      const dist = Math.sqrt(dx*dx + dy*dy);
+      const pCenterX = player.x + PLAYER_SIZE / 2;
+      const pCenterY = player.y + PLAYER_SIZE / 2;
+      const dx = pCenterX - drop.x;
+      const dy = pCenterY - drop.y;
+      const distSq = dx * dx + dy * dy;
       
+      // Radio de Imán y Radio de Recolección ajustados (casi 1 sola casilla)
+      const MAGNET_RADIUS = 35; // imán solo a 1 casilla de distancia (~32-35px)
+      const MAGNET_RADIUS_SQ = MAGNET_RADIUS * MAGNET_RADIUS;
+      const PICKUP_RADIUS = 8;  // levantar casi encima del ítem
+      const PICKUP_RADIUS_SQ = PICKUP_RADIUS * PICKUP_RADIUS;
+
+      // Si está fuera del rango del imán, ignorar
+      if (distSq > MAGNET_RADIUS_SQ) continue;
+
+      // Si el jugador no tiene espacio para este ítem: NO hacer magnet ni atraerlo
+      if (!canPlayerPickUpItem(player, drop.item)) {
+        if (distSq < PICKUP_RADIUS_SQ) {
+          const now = Date.now();
+          if (!player.lastInvFullWarn || now - player.lastInvFullWarn > 3000) {
+            player.lastInvFullWarn = now;
+            io.to(id).emit('floatingText', { x: player.x, y: player.y - 20, text: '🎒 ¡Inventario Lleno!', color: '#ef4444' });
+          }
+        }
+        continue;
+      }
+
+      const dist = Math.sqrt(distSq);
+
+      if (dist < MAGNET_RADIUS && dist > 1) {
+        // Atracción magnética continua hacia el jugador
+        const pullSpeed = Math.min(dist, Math.max(9, (MAGNET_RADIUS - dist) * 0.28));
+        drop.x += (dx / dist) * pullSpeed;
+        drop.y += (dy / dist) * pullSpeed;
+      }
+
       // Radio de recolección
-      if (dist < 18) {
+      if (dist < PICKUP_RADIUS) {
         // Recoger
         const slot = drop.item.slot;
-        
+
         if (slot === 'fruit') {
-          // Frutas curan vida
+          // Frutas curan vida y estamina
+          const isGolden = !!(drop.item.isGolden || drop.item.id === 'golden_fruit' || (drop.item.id && drop.item.id.startsWith('golden_')) || (drop.item.name && drop.item.name.toLowerCase().includes('dorad')));
           const healAmount = drop.item.heal || 10;
+          const staminaAmount = drop.item.stamina || Math.round(healAmount * 1.5);
+
           const oldHp = player.hp;
           player.hp = Math.min(player.statsTotal.maxHp, player.hp + healAmount);
           const actualHeal = Math.floor(player.hp - oldHp);
+
+          const maxStam = player.maxStamina || 100;
+          const oldStamina = player.stamina !== undefined ? player.stamina : 100;
+          player.stamina = Math.min(maxStam, oldStamina + staminaAmount);
+          if (player.stamina >= 15) {
+            player.exhausted = false;
+          }
+          const actualStamina = Math.floor(player.stamina - oldStamina);
+
           if (actualHeal > 0) {
-            io.to(id).emit('floatingText', { x: player.x, y: player.y - 20, text: `+${actualHeal} ❤️`, color: '#22c55e' });
+            const healColor = isGolden ? '#fbbf24' : '#22c55e';
+            const healLabel = isGolden ? `+${actualHeal} ❤️ (DORADA x2)` : `+${actualHeal} ❤️`;
+            io.to(id).emit('floatingText', { x: player.x, y: player.y - 20, text: healLabel, color: healColor });
+          }
+          if (actualStamina > 0) {
+            io.to(id).emit('floatingText', { x: player.x, y: player.y - (actualHeal > 0 ? 36 : 20), text: `+${actualStamina} ⚡`, color: '#38bdf8' });
+          }
+          // Anuncio especial para fruta dorada
+          if (isGolden) {
+            const fruitName = drop.item.name || 'Fruta Dorada';
+            io.to(id).emit('floatingText', { x: player.x, y: player.y - 54, text: `🌟 ¡${fruitName.toUpperCase()}! 🌟`, color: '#fbbf24' });
+            io.to(id).emit('notification', { message: `🌟 ¡Consumiste ${fruitName}! Cura x2 (+${healAmount} HP)`, type: 'success' });
           }
           delete state.droppedItems[did];
         } else if (slot === 'gold') {
@@ -3926,9 +5652,11 @@ setInterval(() => {
     // === MOTOR (Movement Update) ===
     const isSlowed = (mob.slowedUntil && tickNow < mob.slowedUntil);
     const isRooted = (mob.rootedUntil && tickNow < mob.rootedUntil);
+    const isFrozen = (mob.frozenUntil && tickNow < mob.frozenUntil);
+    const isStunned = (mob.stunnedUntil && tickNow < mob.stunnedUntil);
     let mChaseSpeed = isSlowed ? mob.chaseSpeed * 0.5 : mob.chaseSpeed;
     let mSpeed = isSlowed ? mob.speed * 0.5 : mob.speed;
-    if (isRooted) {
+    if (isRooted || isFrozen || isStunned) {
       mChaseSpeed = 0;
       mSpeed = 0;
     }
@@ -3937,7 +5665,8 @@ setInterval(() => {
     if (mob.burningUntil && tickNow < mob.burningUntil) {
       if (!mob.lastBurnTick || tickNow - mob.lastBurnTick >= 1000) {
         mob.lastBurnTick = tickNow;
-        const burnDmg = mob.burnDamage || 3;
+        let burnDmg = mob.burnDamage || 3;
+        if (isFrozen) burnDmg *= 2;
         mob.hp -= burnDmg;
         // Feedback visual de quemadura
         if (mob.burnKillerId) {
@@ -3950,11 +5679,107 @@ setInterval(() => {
       }
     }
 
-    if (mob.state === 'chase' && mob.targetPlayerId) {
+    const mWidth = mob.isElite ? MOB_WIDTH * 1.5 : MOB_WIDTH;
+    const mHeight = mob.isElite ? MOB_HEIGHT * 1.5 : MOB_HEIGHT;
+
+    if (mob.isShooting && tickNow > mob.shootingUntil) {
+      mob.isShooting = false;
+    }
+
+    // === IA ESPECIAL: ARQUERO Y MAGO ESQUELETO (RANGED) ===
+    if (mob.type === 'skeleton_archer' || (mob.type === 'skeleton_mage' && mob.targetPlayerId)) {
+      const isMage = mob.type === 'skeleton_mage';
+      const safeDist = isMage ? MAGE_MOB_SAFE_DIST : ARCHER_MOB_SAFE_DIST;
+      const baseAttackRange = isMage ? MAGE_MOB_ATTACK_RANGE : ARCHER_MOB_ATTACK_RANGE;
+      const cooldownMs = isMage ? MAGE_MOB_COOLDOWN : ARCHER_MOB_COOLDOWN;
+      const lastShotKey = isMage ? 'lastOrbTime' : 'lastArrowTime';
+      const projSpeed = isMage ? MAGE_MOB_ORB_SPEED : ARCHER_MOB_ARROW_SPEED;
+      const projType = isMage ? 'mob_saturn_orb' : 'mob_arrow';
+      const shootAnimMs = isMage ? 720 : 600;
+
+      const p = mob.targetPlayerId ? state.players[mob.targetPlayerId] : null;
+      if (p) {
+        const mcx = mob.x + mWidth / 2;
+        const mcy = mob.y + mHeight / 2;
+        const pcx = p.x + PLAYER_SIZE / 2;
+        const pcy = p.y + PLAYER_SIZE / 2;
+        const dx = pcx - mcx;
+        const dy = pcy - mcy;
+        const dist = Math.sqrt(dx * dx + dy * dy);
+
+        // Actualizar dirección visual hacia el jugador
+        if (Math.abs(dx) > Math.abs(dy)) {
+          mob.direction = dx > 0 ? 'right' : 'left';
+        } else {
+          mob.direction = dy > 0 ? 'down' : 'up';
+        }
+
+        // Si el jugador está demasiado cerca, retroceder
+        if (dist < safeDist && !isRooted) {
+          const nx = dx / (dist || 1);
+          const ny = dy / (dist || 1);
+          const rx = mob.x - nx * mChaseSpeed;
+          const ry = mob.y - ny * mChaseSpeed;
+          if (isMobClear(rx, ry, mWidth, mHeight)) { mob.x = rx; mob.y = ry; moving = true; }
+          else if (isMobClear(rx, mob.y, mWidth, mHeight)) { mob.x = rx; moving = true; }
+          else if (isMobClear(mob.x, ry, mWidth, mHeight)) { mob.y = ry; moving = true; }
+        }
+
+        // Disparar si está en rango de ataque y el cooldown lo permite (no si está congelado o aturdido)
+        const effRange = mob.isElite ? baseAttackRange * 1.3 : baseAttackRange;
+        if (dist <= effRange && !isRooted && !isFrozen && !isStunned && (tickNow - (mob[lastShotKey] || 0)) >= cooldownMs) {
+          mob[lastShotKey] = tickNow;
+          mob.isShooting = true;
+          mob.shootingUntil = tickNow + shootAnimMs;
+
+          const angle = Math.atan2(dy, dx);
+          const effDamage = mob.isElite ? mob.attack * 2 : mob.attack;
+          const projId = (isMage ? 'mmproj_' : 'maproj_') + nextProjectileId++;
+          state.projectiles[projId] = {
+            id: projId,
+            x: mcx,
+            y: mcy,
+            vx: Math.cos(angle) * projSpeed,
+            vy: Math.sin(angle) * projSpeed,
+            ownerId: mob.id,          // ID del mob, no de un jugador
+            mobOwner: true,           // flag para distinguir de proyectiles de jugador
+            targetId: p.id,
+            damage: effDamage,
+            distanceTraveled: 0,
+            type: projType,
+            spawnTime: tickNow,
+          };
+        }
+
+        // Actualizar flag visual de disparo / casteo
+        if (mob.isShooting && tickNow > mob.shootingUntil) {
+          mob.isShooting = false;
+        }
+
+        mob.moving = moving;
+      } else {
+        // Sin target: wander lentísimo
+        mob.moveTimer = (mob.moveTimer || 0) - 1;
+        if (mob.moveTimer <= 0) {
+          const dirs = [[-1,0],[1,0],[0,-1],[0,1],[0,0],[0,0]]; // 2 de 6 parado
+          const chosen = dirs[Math.floor(Math.random() * dirs.length)];
+          mob.moveDirX = chosen[0];
+          mob.moveDirY = chosen[1];
+          mob.moveTimer = 80 + Math.floor(Math.random() * 120);
+        }
+        if ((mob.moveDirX !== 0 || mob.moveDirY !== 0) && !isRooted) {
+          const wx = mob.x + mob.moveDirX * mSpeed;
+          const wy = mob.y + mob.moveDirY * mSpeed;
+          if (isMobClear(wx, wy, mWidth, mHeight)) { mob.x = wx; mob.y = wy; moving = true; }
+        }
+        mob.isShooting = false;
+        mob.moving = moving;
+      }
+
+      // Fin de IA especial del arquero; continúa al clamp, animación y colisiones compartidas
+    } else if (mob.state === 'chase' && mob.targetPlayerId) {
       const p = state.players[mob.targetPlayerId];
       if (p) {
-        const mWidth = mob.isElite ? MOB_WIDTH * 1.5 : MOB_WIDTH;
-        const mHeight = mob.isElite ? MOB_HEIGHT * 1.5 : MOB_HEIGHT;
         const dx = (p.x + PLAYER_SIZE / 2) - (mob.x + mWidth / 2);
         const dy = (p.y + PLAYER_SIZE / 2) - (mob.y + mHeight / 2);
         const dist = Math.sqrt(dx * dx + dy * dy);
@@ -3965,7 +5790,7 @@ setInterval(() => {
              mob.path_recovery--;
              const nx = mob.x + mob.recoveryDirX * mChaseSpeed;
              const ny = mob.y + mob.recoveryDirY * mChaseSpeed;
-             if (isMobClear(nx, ny)) {
+             if (isMobClear(nx, ny, mWidth, mHeight)) {
                mob.x = nx;
                mob.y = ny;
                moving = true;
@@ -3990,7 +5815,7 @@ setInterval(() => {
             const nXPos = mob.x + steerNx * mChaseSpeed;
             const nYPos = mob.y + steerNy * mChaseSpeed;
 
-            const pathClear = isMobClear(nXPos, nYPos);
+            const pathClear = isMobClear(nXPos, nYPos, mWidth, mHeight);
 
             if (pathClear) {
               mob.x = nXPos;
@@ -4016,9 +5841,9 @@ setInterval(() => {
                  const sa = baseAngle + mob.steerAngle;
                  const sx = mob.x + Math.cos(sa) * mChaseSpeed;
                  const sy = mob.y + Math.sin(sa) * mChaseSpeed;
-                 if (isMobClear(sx, sy)) { mob.x = sx; mob.y = sy; }
-                 else if (isMobClear(sx, mob.y)) { mob.x = sx; }
-                 else if (isMobClear(mob.x, sy)) { mob.y = sy; }
+                 if (isMobClear(sx, sy, mWidth, mHeight)) { mob.x = sx; mob.y = sy; }
+                 else if (isMobClear(sx, mob.y, mWidth, mHeight)) { mob.x = sx; }
+                 else if (isMobClear(mob.x, sy, mWidth, mHeight)) { mob.y = sy; }
                }
             }
             moving = true;
@@ -4044,7 +5869,7 @@ setInterval(() => {
         const nXPos = mob.x + mob.moveDirX * mSpeed;
         const nYPos = mob.y + mob.moveDirY * mSpeed;
         
-        if (!isMobClear(nXPos, nYPos)) {
+        if (!isMobClear(nXPos, nYPos, mWidth, mHeight)) {
           mob.moveTimer = 0;
           mob.stuckFrames = (mob.stuckFrames || 0) + 1;
           if (mob.stuckFrames > 30) {
@@ -4067,7 +5892,7 @@ setInterval(() => {
           mob.path_recovery--;
           const rx = mob.x + mob.recoveryDirX * mSpeed;
           const ry = mob.y + mob.recoveryDirY * mSpeed;
-          if (isMobClear(rx, ry)) {
+          if (isMobClear(rx, ry, mWidth, mHeight)) {
             mob.x = rx;
             mob.y = ry;
             moving = true;
@@ -4076,10 +5901,9 @@ setInterval(() => {
       }
     }
 
-    const mWidth = mob.isElite ? MOB_WIDTH * 1.5 : MOB_WIDTH;
-    const mHeight = mob.isElite ? MOB_HEIGHT * 1.5 : MOB_HEIGHT;
     mob.x = Math.max(0, Math.min(WORLD_WIDTH - mWidth, mob.x));
     mob.y = Math.max(0, Math.min(WORLD_HEIGHT - mHeight, mob.y));
+    ensureMobOnLand(mob, oldX, oldY);
 
     // === DIRECCIÓN VISUAL Y ANIMACIÓN ===
     // La dirección depende estrictamente del movimiento real físico que acaba de ocurrir
@@ -4087,15 +5911,19 @@ setInterval(() => {
     const realDy = mob.y - oldY;
     
     // Solo actualizamos dirección si realmente se movió (evita jitter y permite mantener la última dirección)
-    if (Math.abs(realDx) > 0.01 || Math.abs(realDy) > 0.01) {
+    if (Math.abs(realDx) > 0.001 || Math.abs(realDy) > 0.001) {
        moving = true;
-       if (Math.abs(realDx) > Math.abs(realDy)) {
-         mob.direction = realDx > 0 ? 'right' : 'left';
-       } else {
-         mob.direction = realDy > 0 ? 'down' : 'up';
+       mob.moving = true;
+       if ((mob.type !== 'skeleton_archer' && mob.type !== 'skeleton_mage') || !mob.targetPlayerId) {
+         if (Math.abs(realDx) > Math.abs(realDy)) {
+           mob.direction = realDx > 0 ? 'right' : 'left';
+         } else {
+           mob.direction = realDy > 0 ? 'down' : 'up';
+         }
        }
     } else {
-       moving = false; // Bloqueado, no animar
+       moving = false;
+       mob.moving = false;
     }
 
     if (shouldAdvanceFrame) {
@@ -4137,6 +5965,9 @@ setInterval(() => {
       }
 
       if (dist < hardDist) {
+        player.stamina = Math.max(0, player.stamina - 0.4);
+        if (player.stamina <= 0) player.exhausted = true;
+
         // Knockback exactamente opuesto al ángulo de colisión
         const angle = Math.atan2(dy, dx);
         const pushPx = player.x + Math.cos(angle) * KNOCKBACK_FORCE;
@@ -4147,18 +5978,19 @@ setInterval(() => {
         const pushMx = mob.x - Math.cos(angle) * KNOCKBACK_FORCE;
         const pushMy = mob.y - Math.sin(angle) * KNOCKBACK_FORCE;
         if (mob.type !== 'golem') {
-          if (isWalkableRect(pushMx, mob.y, mWidth, mHeight)) mob.x = pushMx;
-          if (isWalkableRect(mob.x, pushMy, mWidth, mHeight)) mob.y = pushMy;
+          if (isMobClear(pushMx, mob.y, mWidth, mHeight)) mob.x = pushMx;
+          if (isMobClear(mob.x, pushMy, mWidth, mHeight)) mob.y = pushMy;
         }
         
-        const dmgToPlayer = Math.max(1, mob.attack - Math.floor(player.statsTotal.defense * 0.5));
+        const dmgToPlayer = (isFrozen || isStunned) ? 0 : Math.max(1, mob.attack - Math.floor(player.statsTotal.defense * 0.5));
         
         // Penalización de daño melee para clases de rango
         let effectiveMeleeAttack = player.statsTotal.attack;
         if (player.charClass === 'Arquero' || player.charClass === 'Mago' || player.charClass === 'Lightning') {
           effectiveMeleeAttack = Math.max(1, Math.floor(effectiveMeleeAttack * 0.2));
         }
-        const dmgToMob = Math.max(1, effectiveMeleeAttack - Math.floor(mob.defense * 0.5));
+        let dmgToMob = Math.max(1, effectiveMeleeAttack - Math.floor(mob.defense * 0.5));
+        if (isFrozen) dmgToMob *= 2;
 
         player.hp -= dmgToPlayer;
         mob.hp -= dmgToMob;
@@ -4170,16 +6002,18 @@ setInterval(() => {
         if (player.hp <= 0 && state.players[pid]) {
           const keepRPG = {
             level: player.level, exp: player.exp, expToNext: player.expToNext,
-            gold: 0, statsBase: { ...player.statsBase },
+            gold: player.gold || 0, statsBase: { ...player.statsBase },
             characterId: player.characterId,
             name: player.name,
             charClass: player.charClass,
-            color: player.color
+            color: player.color,
+            skin: player.skin || player.equipment?.skin || 'default',
+            equipment: { ...(player.equipment || {}) }
           };
           const s = player.score;
           delete state.players[pid];
           io.to(pid).emit('playerDied', { respawnTime: RESPAWN_TIME });
-          const mobName = mob.type === 'ghost' ? 'fantasma' : mob.type === 'golem' ? 'gólem' : mob.type === 'skeleton' ? 'esqueleto' : 'slime';
+          const mobName = mob.type === 'ghost' ? 'zombie' : mob.type === 'golem' ? 'gólem' : mob.type === 'skeleton' ? 'esqueleto' : mob.type === 'skeleton_archer' ? 'arquero esqueleto' : mob.type === 'skeleton_mage' ? 'mago esqueleto' : 'slime';
           io.emit('notification', { message: `💀 Un ${mobName} mató a ${player.name || pid.substring(0,4)}`, type: 'error' });
           if (respawnTimers[pid]) clearTimeout(respawnTimers[pid]);
           respawnTimers[pid] = setTimeout(() => spawnPlayer(pid, s, keepRPG), RESPAWN_TIME);
@@ -4229,10 +6063,15 @@ setInterval(() => {
         const ny = distance === 0 ? 0 : dy / distance;
         const pushForce = 2; // Repulsión suave para que no se superpongan
 
-        m1.x -= nx * pushForce;
-        m1.y -= ny * pushForce;
-        m2.x += nx * pushForce;
-        m2.y += ny * pushForce;
+        const m1nx = m1.x - nx * pushForce;
+        const m1ny = m1.y - ny * pushForce;
+        if (isMobClear(m1nx, m1.y, m1W, m1H)) m1.x = m1nx;
+        if (isMobClear(m1.x, m1ny, m1W, m1H)) m1.y = m1ny;
+
+        const m2nx = m2.x + nx * pushForce;
+        const m2ny = m2.y + ny * pushForce;
+        if (isMobClear(m2nx, m2.y, m2W, m2H)) m2.x = m2nx;
+        if (isMobClear(m2.x, m2ny, m2W, m2H)) m2.y = m2ny;
       }
     }
   }
@@ -4258,6 +6097,7 @@ setInterval(() => {
   phaseStart = phaseEnd;
 
   const nowMs = Date.now();
+  processActiveGodEffects(nowMs);
   for (const projId in state.projectiles) {
     const proj = state.projectiles[projId];
 
@@ -4284,7 +6124,8 @@ setInterval(() => {
           const isMob = targetEntity.type !== undefined;
           if (isMob && targetEntity.alive) {
             const defVal = targetEntity.defense || 0;
-            const dmgToMob = Math.max(1, (proj.damage || 10) - Math.floor(defVal * 0.5));
+            let dmgToMob = Math.max(1, (proj.damage || 10) - Math.floor(defVal * 0.5));
+            if (targetEntity.frozenUntil && nowMs < targetEntity.frozenUntil) dmgToMob *= 2;
             targetEntity.hp -= dmgToMob;
             if (targetEntity.hp <= 0) {
               killMob(targetEntity, proj.ownerId);
@@ -4301,7 +6142,8 @@ setInterval(() => {
                 const dx = mob.x - targetEntity.x;
                 const dy = mob.y - targetEntity.y;
                 if (Math.sqrt(dx * dx + dy * dy) <= ORB_CHAIN_RADIUS) {
-                  const chainDmg = Math.max(1, Math.floor(dmgToMob * 0.6) - Math.floor((mob.defense || 0) * 0.5));
+                  let chainDmg = Math.max(1, Math.floor(dmgToMob * 0.6) - Math.floor((mob.defense || 0) * 0.5));
+                  if (mob.frozenUntil && nowMs < mob.frozenUntil) chainDmg *= 2;
                   mob.hp -= chainDmg;
                   if (mob.hp <= 0) killMob(mob, proj.ownerId);
                   chained++;
@@ -4333,31 +6175,34 @@ setInterval(() => {
     }
 
     // Per-type physics constants
-    const projSpeed    = proj.type === 'orb' ? ORB_SPEED : (proj.type === 'ice_shard' ? ICE_SHARD_SPEED : (proj.type === 'fire_orb' ? FIRE_ORB_SPEED : ARROW_SPEED));
-    const projHoming   = proj.type === 'orb' ? ORB_HOMING_STRENGTH : (proj.type === 'ice_shard' ? ARROW_HOMING_STRENGTH * 1.2 : (proj.type === 'fire_orb' ? ORB_HOMING_STRENGTH * 0.9 : ARROW_HOMING_STRENGTH));
-    const projLifetime = proj.type === 'orb' ? ORB_LIFETIME : (proj.type === 'ice_shard' ? ICE_SHARD_LIFETIME : (proj.type === 'fire_orb' ? FIRE_ORB_LIFETIME : ARROW_LIFETIME));
+    const baseProjSpeed = proj.type === 'orb' ? ORB_SPEED : (proj.type === 'ice_shard' ? ICE_SHARD_SPEED : (proj.type === 'fire_orb' ? FIRE_ORB_SPEED : (proj.type === 'mob_arrow' ? ARCHER_MOB_ARROW_SPEED : (proj.type === 'mob_saturn_orb' ? MAGE_MOB_ORB_SPEED : ARROW_SPEED))));
+    const projSpeed    = (typeof proj.speed === 'number' && proj.speed > 0) ? proj.speed : baseProjSpeed;
+    const projHoming   = proj.type === 'orb' ? ORB_HOMING_STRENGTH : (proj.type === 'ice_shard' ? ARROW_HOMING_STRENGTH * 1.2 : (proj.type === 'fire_orb' ? ORB_HOMING_STRENGTH * 0.9 : (proj.type === 'mob_saturn_orb' ? MAGE_MOB_ORB_HOMING : ARROW_HOMING_STRENGTH)));
+    const projLifetime = proj.type === 'orb' ? ORB_LIFETIME : (proj.type === 'ice_shard' ? ICE_SHARD_LIFETIME : (proj.type === 'fire_orb' ? FIRE_ORB_LIFETIME : (proj.type === 'mob_arrow' ? ARCHER_MOB_ARROW_LIFETIME : (proj.type === 'mob_saturn_orb' ? MAGE_MOB_ORB_LIFETIME : ARROW_LIFETIME))));
 
-    // Homing: si el target sigue vivo, corregir dirección suavemente
-    const targetEntity = getTargetEntity(proj.targetId);
-    const isMob = targetEntity && targetEntity.type !== undefined;
-    const isValidAlive = targetEntity && (isMob ? targetEntity.alive : targetEntity.hp > 0);
+    // Homing: si el target sigue vivo, corregir dirección suavemente (las flechas de mob y GOD TIER son rectas)
+    if (proj.type !== 'mob_arrow' && !proj.isStraight) {
+      const targetEntity = getTargetEntity(proj.targetId);
+      const isMob = targetEntity && targetEntity.type !== undefined;
+      const isValidAlive = targetEntity && (isMob ? targetEntity.alive : targetEntity.hp > 0);
 
-    if (isValidAlive) {
-      const tx = targetEntity.x + (isMob ? MOB_WIDTH / 2 : PLAYER_SIZE / 2);
-      const ty = targetEntity.y + (isMob ? MOB_HEIGHT / 2 : PLAYER_SIZE / 2);
-      const dx = tx - proj.x;
-      const dy = ty - proj.y;
-      const dist = Math.sqrt(dx * dx + dy * dy);
-      if (dist > 0) {
-        const desiredVx = (dx / dist) * projSpeed;
-        const desiredVy = (dy / dist) * projSpeed;
-        proj.vx += (desiredVx - proj.vx) * projHoming;
-        proj.vy += (desiredVy - proj.vy) * projHoming;
-        // Renormalizar para mantener velocidad constante
-        const curSpeed = Math.sqrt(proj.vx * proj.vx + proj.vy * proj.vy);
-        if (curSpeed > 0) {
-          proj.vx = (proj.vx / curSpeed) * projSpeed;
-          proj.vy = (proj.vy / curSpeed) * projSpeed;
+      if (isValidAlive) {
+        const tx = targetEntity.x + (isMob ? MOB_WIDTH / 2 : PLAYER_SIZE / 2);
+        const ty = targetEntity.y + (isMob ? MOB_HEIGHT / 2 : PLAYER_SIZE / 2);
+        const dx = tx - proj.x;
+        const dy = ty - proj.y;
+        const dist = Math.sqrt(dx * dx + dy * dy);
+        if (dist > 0) {
+          const desiredVx = (dx / dist) * projSpeed;
+          const desiredVy = (dy / dist) * projSpeed;
+          proj.vx += (desiredVx - proj.vx) * projHoming;
+          proj.vy += (desiredVy - proj.vy) * projHoming;
+          // Renormalizar para mantener velocidad constante
+          const curSpeed = Math.sqrt(proj.vx * proj.vx + proj.vy * proj.vy);
+          if (curSpeed > 0) {
+            proj.vx = (proj.vx / curSpeed) * projSpeed;
+            proj.vy = (proj.vy / curSpeed) * projSpeed;
+          }
         }
       }
     }
@@ -4366,6 +6211,12 @@ setInterval(() => {
     proj.x += proj.vx;
     proj.y += proj.vy;
     proj.distanceTraveled += projSpeed;
+
+    // Max distance check (usado por Nature's Apocalypse para limpiar al salir del radio)
+    if (proj.maxDistance && proj.distanceTraveled >= proj.maxDistance) {
+      delete state.projectiles[projId];
+      continue;
+    }
 
     // Lifetime check
     if (!proj.spawnTime) proj.spawnTime = nowMs;
@@ -4376,17 +6227,90 @@ setInterval(() => {
 
     // Colisión con mobs usando mobGrid
     let hit = false;
+
+    // Proyectiles de enemigos (flechas de arquero y orbe saturno del mago) solo golpean a jugadores
+    if (proj.type === 'mob_arrow' || proj.type === 'mob_saturn_orb') {
+      const isSaturnOrb = proj.type === 'mob_saturn_orb';
+      const fallbackDmg = isSaturnOrb ? MAGE_MOB_ORB_DAMAGE : ARCHER_MOB_ARROW_DAMAGE;
+      for (const pid of playerIds) {
+        const p = state.players[pid];
+        if (!p || p.hp <= 0) continue;
+        let isHit = false;
+        if (isSaturnOrb) {
+          // Hitbox ajustada al cuerpo visual del jugador y al radio real del orbe Saturno (14px)
+          const clampedDx = Math.max(0, Math.abs(proj.x - (p.x + PLAYER_SIZE / 2)) - PLAYER_SIZE / 2);
+          const clampedDy = Math.max(0, Math.abs(proj.y - (p.y + 5)) - 9);
+          isHit = Math.hypot(clampedDx, clampedDy) < 14;
+        } else {
+          const pcx = p.x + PLAYER_SIZE / 2;
+          const pcy = p.y + PLAYER_SIZE / 2;
+          isHit = Math.hypot(proj.x - pcx, proj.y - pcy) < (PLAYER_SIZE + 4);
+        }
+        if (isHit) {
+          const defVal = p.statsTotal?.defense || 0;
+          const dmg = Math.max(1, (proj.damage || fallbackDmg) - Math.floor(defVal * 0.5));
+          p.hp -= dmg;
+          io.to(pid).emit('floatingText', { x: p.x, y: p.y - 10, text: `-${dmg}`, color: isSaturnOrb ? '#c084fc' : '#ef4444' });
+          io.emit('playerHit', { px: proj.x, py: proj.y, type: 'projectile' });
+          if (p.hp <= 0 && state.players[pid]) {
+            const keepRPG = {
+              level: p.level, exp: p.exp, expToNext: p.expToNext,
+              gold: p.gold || 0, statsBase: { ...p.statsBase },
+              characterId: p.characterId, name: p.name, charClass: p.charClass,
+              color: p.color,
+              skin: p.skin || p.equipment?.skin || 'default',
+              equipment: { ...(p.equipment || {}) }
+            };
+            const s = p.score;
+            delete state.players[pid];
+            io.to(pid).emit('playerDied', { respawnTime: RESPAWN_TIME });
+            io.emit('notification', { message: isSaturnOrb ? `🔮 Un mago esqueleto mató a ${p.name || pid.substring(0,4)}` : `🏹 Un arquero esqueleto mató a ${p.name || pid.substring(0,4)}`, type: 'error' });
+            if (respawnTimers[pid]) clearTimeout(respawnTimers[pid]);
+            respawnTimers[pid] = setTimeout(() => spawnPlayer(pid, s, keepRPG), RESPAWN_TIME);
+          }
+          delete state.projectiles[projId];
+          hit = true;
+          break;
+        }
+      }
+      // También eliminarse si golpea pared (tiles check abajo aplica)
+      if (hit) continue;
+    }
+
     const nearbyMobs = mobGrid.query(proj.x, proj.y);
     for (const mob of nearbyMobs) {
       if (!mob.alive) continue;
+      if (proj.type === 'mob_arrow' || proj.type === 'mob_saturn_orb') continue; // proyectiles de mobs no golpean mobs
       const mcx = mob.x + MOB_WIDTH / 2;
       const mcy = mob.y + MOB_HEIGHT / 2;
       const dx = proj.x - mcx;
       const dy = proj.y - mcy;
       const collisionRadius = (MOB_WIDTH + MOB_HEIGHT) / 4 + 4;
       if (Math.sqrt(dx * dx + dy * dy) < collisionRadius) {
-        // Aplicar daño con la misma fórmula del melee
-        const dmg = Math.max(1, proj.damage - Math.floor(mob.defense * 0.5));
+        // Caso especial: flecha penetrante GOD TIER (Nature's Apocalypse)
+        if (proj.type === 'god_arrow') {
+          if (proj.hitMobIds && proj.hitMobIds.has(mob.id)) continue;
+          if (proj.waveHitMobs && proj.waveHitMobs.has(mob.id)) continue;
+
+          if (!proj.hitMobIds) proj.hitMobIds = new Set();
+          proj.hitMobIds.add(mob.id);
+          if (proj.waveHitMobs) proj.waveHitMobs.add(mob.id);
+
+          applyDamageToMob(mob, proj.damage, proj.ownerId, { now: nowMs });
+          io.to(proj.ownerId).emit('playerHit', { px: proj.x, py: proj.y, type: 'projectile' });
+
+          proj.pierceLeft = (proj.pierceLeft ?? 1) - 1;
+          if (proj.pierceLeft <= 0) {
+            delete state.projectiles[projId];
+            hit = true;
+            break;
+          }
+          continue;
+        }
+
+        // Aplicar daño con la misma fórmula del melee (respetando vulnerabilidad x2 si está congelado)
+        let dmg = Math.max(1, proj.damage - Math.floor(mob.defense * 0.5));
+        if (mob.frozenUntil && nowMs < mob.frozenUntil) dmg *= 2;
         mob.hp -= dmg;
         
         const shooterPlayer = state.players[proj.ownerId];
@@ -4423,7 +6347,8 @@ setInterval(() => {
             const cdx = cmob.x - mob.x;
             const cdy = cmob.y - mob.y;
             if (Math.sqrt(cdx * cdx + cdy * cdy) <= ORB_CHAIN_RADIUS) {
-              const chainDmg = Math.max(1, Math.floor(dmg * 0.6) - Math.floor((cmob.defense || 0) * 0.5));
+              let chainDmg = Math.max(1, Math.floor(dmg * 0.6) - Math.floor((cmob.defense || 0) * 0.5));
+              if (cmob.frozenUntil && nowMs < cmob.frozenUntil) chainDmg *= 2;
               cmob.hp -= chainDmg;
               if (cmob.hp <= 0) killMob(cmob, proj.ownerId);
               chained++;
@@ -4463,8 +6388,8 @@ setInterval(() => {
           killMob(mob, proj.ownerId);
         }
 
-        // Emitir feedback visual al owner de la flecha
-        io.to(proj.ownerId).emit('playerHit', { px: proj.x, py: proj.y });
+        // Emitir feedback visual al owner del proyectil (flecha / orbe)
+        io.to(proj.ownerId).emit('playerHit', { px: proj.x, py: proj.y, type: 'projectile' });
 
         delete state.projectiles[projId];
         hit = true;
@@ -4473,8 +6398,8 @@ setInterval(() => {
     }
     if (hit) continue;
 
-    // Colisión con jugadores (PvP)
-    for (const pid of playerIds) {
+    // Colisión con jugadores (PvP) — no aplica para mob_arrow ni mob_saturn_orb (ya procesado arriba)
+    if (proj.type !== 'mob_arrow' && proj.type !== 'mob_saturn_orb') for (const pid of playerIds) {
       if (pid === proj.ownerId) continue;
       const p = state.players[pid];
       if (!p || p.hp <= 0) continue;
@@ -4486,10 +6411,31 @@ setInterval(() => {
       const collisionRadius = PLAYER_SIZE / 2 + 4;
       
       if (Math.sqrt(dx * dx + dy * dy) < collisionRadius) {
-        const dmg = Math.max(1, proj.damage - Math.floor(p.statsTotal.defense * 0.5));
+        if (proj.type === 'god_arrow') {
+          if (proj.hitMobIds && proj.hitMobIds.has(pid)) continue;
+          if (proj.waveHitMobs && proj.waveHitMobs.has(pid)) continue;
+
+          if (!proj.hitMobIds) proj.hitMobIds = new Set();
+          proj.hitMobIds.add(pid);
+          if (proj.waveHitMobs) proj.waveHitMobs.add(pid);
+
+          applyDamageToPlayer(p, proj.damage, proj.ownerId, { now: nowMs });
+          io.to(proj.ownerId).emit('playerHit', { px: proj.x, py: proj.y, type: 'projectile' });
+
+          proj.pierceLeft = (proj.pierceLeft ?? 1) - 1;
+          if (proj.pierceLeft <= 0) {
+            delete state.projectiles[projId];
+            hit = true;
+            break;
+          }
+          continue;
+        }
+
+        let dmg = Math.max(1, proj.damage - Math.floor(p.statsTotal.defense * 0.5));
+        if (p.frozenUntil && nowMs < p.frozenUntil) dmg *= 2;
         p.hp -= dmg;
         
-        io.to(proj.ownerId).emit('playerHit', { px: proj.x, py: proj.y });
+        io.to(proj.ownerId).emit('playerHit', { px: proj.x, py: proj.y, type: 'projectile' });
         
         if (p.hp <= 0) {
           killPlayerByPlayer(p.id, proj.ownerId);
@@ -4580,6 +6526,9 @@ setInterval(() => {
           y: Math.round(m.y),
           direction: m.direction,
           frame: m.frame,
+          moving: !!m.moving,
+          isChasing: m.state === 'chase',
+          isShooting: !!m.isShooting,
           hp: m.hp,
           maxHp: m.maxHp,
           isElite: m.isElite,
@@ -4587,6 +6536,7 @@ setInterval(() => {
           chainLightningUntil: m.chainLightningUntil,
           chainLightningFrom: m.chainLightningFrom,
           frozenUntil: m.frozenUntil,
+          stunnedUntil: m.stunnedUntil,
           burnUntil: m.burnUntil,
           rootedUntil: m.rootedUntil
         });
@@ -4606,8 +6556,12 @@ setInterval(() => {
         } else {
           localPlayers[opid] = {
             id: op.id,
+            characterId: op.characterId,
             name: op.name,
             charClass: op.charClass,
+            skin: op.skin || op.equipment?.skin || 'default',
+            skinColor: op.skinColor !== undefined ? op.skinColor : (op.equipment?.skinColor ?? 0),
+            clothesColor: op.clothesColor !== undefined ? op.clothesColor : (op.equipment?.clothesColor ?? 0),
             x: op.x,
             y: op.y,
             hp: op.hp,
@@ -4616,6 +6570,15 @@ setInterval(() => {
             color: op.color,
             direction: op.direction,
             frame: op.frame,
+            isSprinting: !!op.isSprinting,
+            stamina: Math.round(op.stamina ?? 100),
+            maxStamina: op.maxStamina ?? 100,
+            hasWeapon: !!(op.equipment && op.equipment.weapon),
+            isBow: !!(op.equipment?.weapon && (op.equipment.weapon.type === 'bow' || op.equipment.weapon.id?.startsWith('bow') || (op.equipment.weapon.name && op.equipment.weapon.name.toLowerCase().includes('arco')))),
+            isStaff: !!(op.equipment?.weapon && (op.equipment.weapon.type === 'staff' || op.equipment.weapon.id?.startsWith('staff') || (op.equipment.weapon.name && (op.equipment.weapon.name.toLowerCase().includes('báculo') || op.equipment.weapon.name.toLowerCase().includes('bastón') || op.equipment.weapon.name.toLowerCase().includes('cetro') || op.equipment.weapon.name.toLowerCase().includes('vara'))))),
+            orbColor: op.equipment?.orb?.color || null,
+            hasHelmet: !!(op.equipment && op.equipment.helmet),
+            hasChestplate: !!(op.equipment && op.equipment.chestplate),
           };
         }
       }

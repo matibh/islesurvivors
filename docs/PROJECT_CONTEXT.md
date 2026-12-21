@@ -352,6 +352,24 @@ Armaduras:
 
 ---
 
+# SISTEMA DE ORBES Y HABILIDADES ELEMENTALES
+
+Las orbes transforman la clase del personaje y cuentan con progresión propia (Nivel 1 al 5).
+Referencia completa detallada en: `docs/ORBS_REFERENCE.md`
+
+Orbes disponibles:
+- 🟢 **Orbe Verde**: Clase Arquero (flechas, habilidad enraizadora `skill_net` / `skill_net_2`).
+- 🟣 **Orbe Violeta**: Clase Mago (magia arcana, rayo mortal `skill_deathray` / `skill_deathray_2`).
+- 🟡 **Orbe Amarilla**: Clase Lightning (trueno, rayo en cadena `skill_chain` / `skill_chain_2`).
+- 🔵 **Orbe Azul**: Clase Ice (hielo, ralentización `skill_slow` / `skill_slow_2`).
+- 🔴 **Orbe Roja**: Clase Fire (fuego, quemadura periódica `skill_burn` / `skill_burn_2`).
+
+Niveles y Mejoras (1 a 5):
+- Niveles 2 y 3: Se eligen entre 2 stats aleatorios y 1 habilidad (Tier 1 o Tier 2).
+- Niveles 4 y 5: Se eligen entre 3 stats aleatorios (+Rango, +Vel. Ataque, +Vel. Proyectil, +Daño).
+
+---
+
 # FILOSOFÍA DEL PROYECTO
 
 Prioridades:
