@@ -801,8 +801,8 @@ export default function App() {
       const MARGIN = 1; // Un mínimo margen extra en cliente para evitar "pegajosidad"
 
       // Paredes del mundo
-      const WORLD_WIDTH = 25000;
-      const WORLD_HEIGHT = 25000;
+      const WORLD_WIDTH = minimapDataRef.current?.worldWidth || 14000;
+      const WORLD_HEIGHT = minimapDataRef.current?.worldHeight || 9000;
       if (x - hw < 0 || x + hw > WORLD_WIDTH || y - hh < 0 || y + hh > WORLD_HEIGHT) return false;
 
       // Árboles y obstáculos (hitbox idéntica a server.js inPushRange)

@@ -53,8 +53,8 @@ function hashCode(str) {
 }
 
 // --- GAME CONSTANTS ---
-const WORLD_WIDTH = 8333;
-const WORLD_HEIGHT = 8333;
+const WORLD_WIDTH = 14000;
+const WORLD_HEIGHT = 9000;
 const TILE_SIZE = 40;
 const COLS = Math.floor(WORLD_WIDTH / TILE_SIZE);
 const ROWS = Math.floor(WORLD_HEIGHT / TILE_SIZE);
@@ -516,6 +516,49 @@ let nextMobId = 1;
 // 6: Piso cabaña
 
 let worldMap = [];
+let regionMap = []; // 'LEFT' | 'CENTER' | 'RIGHT' por tile [r][c]
+
+function getRegionAt(x, y) {
+  const c = Math.max(0, Math.min(COLS - 1, Math.floor(x / TILE_SIZE)));
+  const r = Math.max(0, Math.min(ROWS - 1, Math.floor(y / TILE_SIZE)));
+  return (regionMap[r] && regionMap[r][c]) || 'LEFT';
+}
+
+function getRegionStats() {
+  const stats = {
+    LEFT: { landTiles: 0, grassTiles: 0, sandTiles: 0 },
+    CENTER: { landTiles: 0, grassTiles: 0, sandTiles: 0, bridgeTiles: 0 },
+    RIGHT: { landTiles: 0, grassTiles: 0, sandTiles: 0 }
+  };
+  for (let r = 0; r < ROWS; r++) {
+    for (let c = 0; c < COLS; c++) {
+      const t = worldMap[r][c];
+      const reg = (regionMap[r] && regionMap[r][c]) || 'LEFT';
+      if (t === 0) continue;
+      if (t === 4 && stats.CENTER) {
+        stats.CENTER.bridgeTiles++;
+        stats.CENTER.landTiles++;
+        continue;
+      }
+      if (stats[reg]) {
+        stats[reg].landTiles++;
+        if (t === 1) stats[reg].grassTiles++;
+        else if (t === 2) stats[reg].sandTiles++;
+      }
+    }
+  }
+  return stats;
+}
+
+function createSeededRng(seed) {
+  let s = (seed >>> 0) || 1;
+  return function() {
+    s += 0x6D2B79F5;
+    let t = Math.imul(s ^ (s >>> 15), 1 | s);
+    t ^= t + Math.imul(t ^ (t >>> 7), 61 | t);
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
 
 // Algoritmo de Ruido Procedimental (Value Noise)
 function hash(x, y) {
@@ -559,79 +602,114 @@ function fBm(x, y, octaves) {
   return total / maxValue;
 }
 
-function generateIsland() {
-  worldMap = new Array(ROWS).fill(0).map(() => new Array(COLS).fill(0));
-  const cx = COLS / 2;
-  const cy = ROWS / 2;
-  const maxRadius = Math.min(cx, cy) - 5;
+function generateIsland(seed = null) {
+  const genStart = performance.now();
+  const rng = seed !== null ? createSeededRng(seed) : Math.random;
+  const noiseOx = seed !== null ? (seed % 10000) * 17 + 1234 : 1234;
+  const noiseOy = seed !== null ? (seed % 10000) * 31 + 5678 : 5678;
 
+  // Limpiar estado estático para permitir re-generación limpia en pruebas multi-semilla
+  state.trees = {};
+  state.obstacles = {};
+  state.chests = {};
+  state.droppedItems = {};
+  staticGrid.clear();
+  for (const k in chunkEntityIndex) delete chunkEntityIndex[k];
+
+  worldMap = new Array(ROWS).fill(0).map(() => new Array(COLS).fill(0));
+  regionMap = new Array(ROWS).fill(null).map(() => new Array(COLS).fill('LEFT'));
+
+  // Dos masas terrestres asimétricas:
+  // - Isla izquierda (~30% de la tierra): centro en 19% X, 50% Y
+  // - Canal amplio en el medio (~34%..46% X)
+  // - Isla derecha (~70% de la tierra): centro en 70% X, 50% Y
+  const cxLeft = COLS * 0.22;
+  const cyLeft = ROWS * 0.50;
+  const rxLeft = COLS * 0.17;
+  const ryLeft = ROWS * 0.36;
+
+  const cxRight = COLS * 0.67;
+  const cyRight = ROWS * 0.50;
+  const rxRight = COLS * 0.33;
+  const ryRight = ROWS * 0.48;
+
+  const channelMinCol = Math.floor(COLS * 0.33);
+  const channelMaxCol = Math.floor(COLS * 0.38);
+
+  const terrainStart = genStart;
   for (let r = 0; r < ROWS; r++) {
     for (let c = 0; c < COLS; c++) {
-      const dx = c - cx;
-      const dy = r - cy;
-      
-      // 1. Gradiente circular: 1.0 en el centro, 0.0 en los bordes
-      const dist = Math.sqrt(dx * dx + dy * dy);
-      const gradient = 1.0 - Math.min(1.0, dist / maxRadius);
-      
-      // 2. Ruido Fractal: Escala ajustada para continentes grandes
-      // Sumamos un offset aleatorio para que cada mapa sea único
-      const noise = fBm((c + 1234) * 0.015, (r + 5678) * 0.015, 6);
-      
-      // 3. Combinación: El gradiente fuerza que sea una isla central
-      // El ruido le da la forma extremadamente caótica a las costas
-      const height = (gradient * 0.6) + (noise * 0.4);
+      // Gradiente elíptico izquierdo
+      const dxL = (c - cxLeft) / rxLeft;
+      const dyL = (r - cyLeft) / ryLeft;
+      const distL = Math.sqrt(dxL * dxL + dyL * dyL);
+      const gradL = 1.0 - Math.min(1.0, distL);
 
-      // 4. Umbrales de Biomas (Thresholding)
-      if (height < 0.35) {
+      // Gradiente elíptico derecho
+      const dxR = (c - cxRight) / rxRight;
+      const dyR = (r - cyRight) / ryRight;
+      const distR = Math.sqrt(dxR * dxR + dyR * dyR);
+      const gradR = 1.0 - Math.min(1.0, distR);
+
+      let gradient = Math.max(gradL, gradR);
+
+      // Garantizar canal abierto entre ambas islas para que nunca se fusionen por ruido
+      if (c >= channelMinCol && c <= channelMaxCol) {
+        gradient = 0;
+      }
+
+      const noise = fBm((c + noiseOx) * 0.015, (r + noiseOy) * 0.015, 6);
+      const height = (gradient * 0.62) + (noise * 0.38);
+
+      if (c >= channelMinCol && c <= channelMaxCol) {
+        worldMap[r][c] = 0; // Agua del canal
+      } else if (height < 0.35) {
         worldMap[r][c] = 0; // Agua
       } else if (height >= 0.35 && height < 0.45) {
-        worldMap[r][c] = 2; // Arena (Playas inmensas y naturales)
+        worldMap[r][c] = 2; // Arena
       } else {
         worldMap[r][c] = 1; // Pasto
       }
     }
   }
 
-  // --- Limpieza de Islas Huérfanas (Flood Fill desde el centro) ---
-  // Garantiza que solo exista el continente principal y nadie quede atrapado
+  const terrainEnd = performance.now();
+
+  // --- Limpieza de Islas Huérfanas (Flood Fill dual: desde centro izquierdo y derecho) ---
+  const floodStart = performance.now();
   const visited = new Uint8Array(ROWS * COLS);
-  const queue = [];
-  
-  // 1. Buscar punto de inicio válido (tierra) cerca del centro
-  let startR = Math.floor(cy);
-  let startC = Math.floor(cx);
-  if (worldMap[startR][startC] === 0) {
-    let found = false;
-    for (let radius = 1; radius < 100 && !found; radius++) {
-      for (let dr = -radius; dr <= radius; dr++) {
-        for (let dc = -radius; dc <= radius; dc++) {
-          const nr = startR + dr, nc = startC + dc;
-          if (nr >= 0 && nr < ROWS && nc >= 0 && nc < COLS && worldMap[nr][nc] !== 0) {
-             startR = nr; startC = nc; found = true; break;
+  const dirs = [-1, 0, 1, 0, 0, -1, 0, 1];
+
+  function floodFromCenter(centerR, centerC) {
+    let startR = Math.floor(centerR);
+    let startC = Math.floor(centerC);
+    if (worldMap[startR][startC] === 0) {
+      let found = false;
+      for (let radius = 1; radius < 80 && !found; radius++) {
+        for (let dr = -radius; dr <= radius; dr++) {
+          for (let dc = -radius; dc <= radius; dc++) {
+            const nr = startR + dr, nc = startC + dc;
+            if (nr >= 0 && nr < ROWS && nc >= 0 && nc < COLS && worldMap[nr][nc] !== 0) {
+              startR = nr; startC = nc; found = true; break;
+            }
           }
+          if (found) break;
         }
-        if (found) break;
       }
     }
-  }
+    if (worldMap[startR][startC] === 0) return;
 
-  // 2. BFS para marcar todo el continente principal
-  let head = 0;
-  queue.push(startR * COLS + startC);
-  visited[startR * COLS + startC] = 1;
-  const dirs = [-1, 0, 1, 0, 0, -1, 0, 1];
-  
-  while (head < queue.length) {
-    const idx = queue[head++];
-    const r = Math.floor(idx / COLS);
-    const c = idx % COLS;
-    
-    for (let i = 0; i < 4; i++) {
-      const nr = r + dirs[i*2];
-      const nc = c + dirs[i*2 + 1];
-      if (nr >= 0 && nr < ROWS && nc >= 0 && nc < COLS) {
-        if (worldMap[nr][nc] !== 0) {
+    const queue = [startR * COLS + startC];
+    visited[startR * COLS + startC] = 1;
+    let head = 0;
+    while (head < queue.length) {
+      const idx = queue[head++];
+      const r = Math.floor(idx / COLS);
+      const c = idx % COLS;
+      for (let i = 0; i < 4; i++) {
+        const nr = r + dirs[i * 2];
+        const nc = c + dirs[i * 2 + 1];
+        if (nr >= 0 && nr < ROWS && nc >= 0 && nc < COLS && worldMap[nr][nc] !== 0) {
           const nIdx = nr * COLS + nc;
           if (visited[nIdx] === 0) {
             visited[nIdx] = 1;
@@ -642,7 +720,9 @@ function generateIsland() {
     }
   }
 
-  // 3. Eliminar tierra no conectada (islas aisladas)
+  floodFromCenter(cyLeft, cxLeft);
+  floodFromCenter(cyRight, cxRight);
+
   for (let r = 0; r < ROWS; r++) {
     for (let c = 0; c < COLS; c++) {
       if (worldMap[r][c] !== 0 && visited[r * COLS + c] === 0) {
@@ -651,78 +731,120 @@ function generateIsland() {
     }
   }
 
-  // Generar un río más realista (random walk orgánico centrado)
-  let currentCol = cx + (Math.random() * 4 - 2); // Inicia casi en el centro
-  let riverVelocity = (Math.random() - 0.5);
-  
-  const riverDataByRow = [];
+  const floodEnd = performance.now();
 
+  // --- Construir 4 puentes principales, largos y anchos (7 tiles de alto = 280px) ---
+  const bridgesStart = performance.now();
+  const BRIDGE_HEIGHT = 7;
+  const TARGET_BRIDGES = 4;
+  const channelMidCol = Math.floor((channelMinCol + channelMaxCol) / 2);
+  const bandMinR = Math.floor(ROWS * 0.24);
+  const bandMaxR = Math.floor(ROWS * 0.74);
+  const bandSize = Math.floor((bandMaxR - bandMinR) / TARGET_BRIDGES);
+  const builtBridges = [];
+
+  function findBridgeSpanAtRow(r) {
+    if (r < 4 || r + BRIDGE_HEIGHT >= ROWS - 4) return null;
+
+    // Buscar orilla derecha de la isla izquierda y orilla izquierda de la isla derecha
+    let minLeftShore = -1;
+    let maxRightShore = -1;
+    const minLeftSearch = Math.max(2, Math.floor(cxLeft - rxLeft * 0.4));
+    const maxRightSearch = Math.min(COLS - 3, Math.floor(cxRight + rxRight * 0.4));
+
+    for (let y = 0; y < BRIDGE_HEIGHT; y++) {
+      let lCol = -1;
+      for (let c = channelMidCol; c >= minLeftSearch; c--) {
+        if (worldMap[r + y][c] === 1 || worldMap[r + y][c] === 2) {
+          lCol = c;
+          break;
+        }
+      }
+      let rCol = -1;
+      for (let c = channelMidCol; c <= maxRightSearch; c++) {
+        if (worldMap[r + y][c] === 1 || worldMap[r + y][c] === 2) {
+          rCol = c;
+          break;
+        }
+      }
+      if (lCol === -1 || rCol === -1) return null;
+      // Asegurar anclaje sólido (al menos 2 tiles de tierra)
+      if (worldMap[r + y][lCol - 1] === 0 || worldMap[r + y][rCol + 1] === 0) return null;
+
+      if (minLeftShore === -1 || lCol < minLeftShore) minLeftShore = lCol;
+      if (maxRightShore === -1 || rCol > maxRightShore) maxRightShore = rCol;
+    }
+
+    const span = maxRightShore - minLeftShore - 1;
+    if (span < 10 || span > 85) return null;
+
+    // Evitar solapamiento con puentes ya construidos
+    for (const b of builtBridges) {
+      if (Math.abs(b.r - r) < BRIDGE_HEIGHT + 8) return null;
+    }
+
+    return { r, leftCol: minLeftShore, rightCol: maxRightShore, span };
+  }
+
+  for (let b = 0; b < TARGET_BRIDGES; b++) {
+    const bStart = bandMinR + b * bandSize;
+    const bEnd = (b === TARGET_BRIDGES - 1) ? bandMaxR : bStart + bandSize - BRIDGE_HEIGHT;
+    const preferredR = bStart + Math.floor(rng() * Math.max(1, bEnd - bStart));
+
+    let chosen = null;
+    const maxDelta = Math.max(preferredR - bStart, bEnd - preferredR, 20);
+    for (let d = 0; d <= maxDelta; d++) {
+      const candidates = d === 0 ? [preferredR] : [preferredR + d, preferredR - d];
+      for (const cr of candidates) {
+        if (cr < Math.floor(ROWS * 0.14) || cr > Math.floor(ROWS * 0.84)) continue;
+        const res = findBridgeSpanAtRow(cr);
+        if (res) { chosen = res; break; }
+      }
+      if (chosen) break;
+    }
+
+    if (chosen) {
+      for (let y = 0; y < BRIDGE_HEIGHT; y++) {
+        for (let c = chosen.leftCol - 1; c <= chosen.rightCol + 1; c++) {
+          if (c >= 0 && c < COLS) {
+            worldMap[chosen.r + y][c] = 4; // Puente
+          }
+        }
+      }
+      builtBridges.push(chosen);
+    }
+  }
+
+  // --- Clasificación Regional (LEFT / CENTER / RIGHT) ---
+  // LEFT: isla izquierda hasta el canal
+  // CENTER: puentes + franja fronteriza oeste de la isla derecha (~18 tiles = 720px)
+  // RIGHT: resto de la isla derecha hacia el este
+  const FRONTIER_WIDTH = 18;
   for (let r = 0; r < ROWS; r++) {
-    riverVelocity += (Math.random() - 0.5) * 0.8;
-    
-    // Fuerza para mantener el río cerca del centro (cx)
-    const distFromCenter = currentCol - cx;
-    riverVelocity -= distFromCenter * 0.05; 
+    let rightShore = -1;
+    for (let c = channelMidCol; c < COLS; c++) {
+      if (worldMap[r][c] === 1 || worldMap[r][c] === 2) {
+        rightShore = c;
+        break;
+      }
+    }
+    const rightFrontierEnd = rightShore !== -1 ? rightShore + FRONTIER_WIDTH : channelMaxCol + FRONTIER_WIDTH;
 
-    riverVelocity = Math.max(-1.5, Math.min(1.5, riverVelocity)); // clamp
-    currentCol += riverVelocity;
-    
-    // Ancho constante (5 tiles) para que los puentes encajen perfecto y no haya zonas angostas
-    const currentWidth = 5;
-    
-    const startCol = Math.floor(currentCol);
-    riverDataByRow.push({ col: startCol, w: currentWidth });
-
-    for (let w = 0; w < currentWidth; w++) {
-      let rc = startCol + w;
-      if (rc >= 0 && rc < COLS) {
-        if (worldMap[r][rc] === 1 || worldMap[r][rc] === 2) {
-          worldMap[r][rc] = 0; // Agua
-        }
+    for (let c = 0; c < COLS; c++) {
+      if (worldMap[r][c] === 4) {
+        regionMap[r][c] = 'CENTER';
+      } else if (c <= channelMidCol) {
+        regionMap[r][c] = 'LEFT';
+      } else if (c < rightFrontierEnd) {
+        regionMap[r][c] = 'CENTER';
+      } else {
+        regionMap[r][c] = 'RIGHT';
       }
     }
   }
 
-  // Colocar más puentes y mejor anclados (hasta 8 puentes)
-  let bridgeCount = 0;
-  for (let r = 5; r < ROWS - 5; r++) {
-    if (bridgeCount >= 8) break;
-    if (Math.random() < 0.12) { // 12% prob por fila
-      const rData = riverDataByRow[r];
-      const startCol = rData.col;
-      const rWidth = rData.w;
-      
-      const leftOk = worldMap[r][startCol-1] === 1 || worldMap[r][startCol-1] === 2;
-      const rightOk = worldMap[r][startCol+rWidth] === 1 || worldMap[r][startCol+rWidth] === 2;
-      
-      // Asegurarse de que no esté pegado a otro puente
-      let isBridgeClear = true;
-      for (let y = -4; y <= 5; y++) {
-        for (let x = -2; x <= rWidth+2; x++) {
-          if (r+y >= 0 && r+y < ROWS && startCol+x >= 0 && startCol+x < COLS) {
-             if (worldMap[r+y][startCol+x] === 4) isBridgeClear = false;
-          }
-        }
-      }
-      
-      if (leftOk && rightOk && isBridgeClear) {
-        // Puente de 3 tiles de alto
-        for(let y = 0; y < 3; y++) {
-          // Ancla 1 tile en la tierra de cada lado (-1 hasta rWidth)
-          for(let w = -1; w <= rWidth; w++) {
-            if (worldMap[r+y] && startCol+w >= 0 && startCol+w < COLS) {
-              const tile = worldMap[r+y][startCol+w];
-              if (tile === 0 || tile === 1 || tile === 2) {
-                worldMap[r+y][startCol+w] = 4; // Puente
-              }
-            }
-          }
-        }
-        bridgeCount++;
-        r += 10; // Espaciado mínimo
-      }
-    }
-  }
+  const bridgesEnd = performance.now();
+  const structuresStart = performance.now();
 
   // Helper para verificar si hay espacio seguro (sin agua ni puentes cerca)
   function canBuildRoom(r, c, w, h) {
@@ -821,73 +943,100 @@ function generateIsland() {
 
   // Rastrear centros de cabañas para spawnear gólems
   const golemZones = [];
+  const TARGET_CABINS = 30;
+  const TARGET_DUNGEONS = 8;
+  let cabinsAttempted = 0;
+  let cabinsBuilt = 0;
+  let dungeonsAttempted = 0;
+  let dungeonsBuilt = 0;
 
-  // Generar 30 cabañas simples
-  for (let i = 0; i < 30; i++) {
-    let r = Math.floor(ROWS * 0.1 + Math.random() * ROWS * 0.8);
-    let c = Math.floor(COLS * 0.1 + Math.random() * COLS * 0.8);
-    if (worldMap[r][c] === 1) {
-      const w = 7 + Math.floor(Math.random() * 4);
-      const h = 7 + Math.floor(Math.random() * 4);
-      if (canBuildRoom(r, c, w, h)) {
-        buildRoom(r, c, w, h, true);
-        // Guardar el centro de la cabaña como zona de gólem
-        golemZones.push({
-          x: (c + Math.floor(w / 2)) * TILE_SIZE,
-          y: (r + Math.floor(h / 2)) * TILE_SIZE
-        });
+  // Colectar y mezclar tiles de pasto válidos como candidatos de estructuras
+  const structureCandidates = [];
+  const minStructR = Math.floor(ROWS * 0.08);
+  const maxStructR = Math.floor(ROWS * 0.92);
+  const minStructC = Math.floor(COLS * 0.05);
+  const maxStructC = Math.floor(COLS * 0.95);
+  for (let r = minStructR; r < maxStructR; r++) {
+    for (let c = minStructC; c < maxStructC; c++) {
+      if (worldMap[r][c] === 1) {
+        structureCandidates.push({ r, c });
       }
     }
   }
+  for (let i = structureCandidates.length - 1; i > 0; i--) {
+    const j = Math.floor(rng() * (i + 1));
+    [structureCandidates[i], structureCandidates[j]] = [structureCandidates[j], structureCandidates[i]];
+  }
 
-  // Generar 8 mini-dungeons (2-3 cuartos conectados con corredores)
-  for (let i = 0; i < 8; i++) {
-    let r = Math.floor(ROWS * 0.1 + Math.random() * ROWS * 0.8);
-    let c = Math.floor(COLS * 0.1 + Math.random() * COLS * 0.8);
-    if (worldMap[r][c] === 1) {
-      // Verificar espacio amplio para todo el minidungeon (aprox 22x15 tiles)
-      if (!canBuildRoom(r, c, 22, 15)) continue;
+  let candIdx = 0;
 
-      const w1 = 7 + Math.floor(Math.random() * 3);
-      const h1 = 7 + Math.floor(Math.random() * 3);
-      buildRoom(r, c, w1, h1, false); // Sala entrada
+  // Generar 30 cabañas simples con reintentos sobre tiles de pasto válidos
+  while (cabinsBuilt < TARGET_CABINS && candIdx < structureCandidates.length) {
+    const { r, c } = structureCandidates[candIdx++];
+    if (worldMap[r][c] !== 1) continue;
+    cabinsAttempted++;
+    const w = 7 + Math.floor(rng() * 4);
+    const h = 7 + Math.floor(rng() * 4);
+    if (canBuildRoom(r, c, w, h)) {
+      buildRoom(r, c, w, h, true);
+      cabinsBuilt++;
+      golemZones.push({
+        x: (c + Math.floor(w / 2)) * TILE_SIZE,
+        y: (r + Math.floor(h / 2)) * TILE_SIZE
+      });
+    }
+  }
 
-      // Sala 2 a la derecha, conectada con corredor
-      const c2 = c + w1 + 1; // dejar 2 tiles de gap entre salas
-      if (c2 + 10 < COLS && worldMap[r+1] && worldMap[r+1][c2]) {
-        const w2 = 6 + Math.floor(Math.random() * 3);
-        const h2 = 6 + Math.floor(Math.random() * 3);
-        buildRoom(r, c2, w2, h2, false);
-        // Guardar centro del dungeon como zona de gólem
-        golemZones.push({
-          x: (c2 + Math.floor(w2 / 2)) * TILE_SIZE,
-          y: (r  + Math.floor(h2 / 2)) * TILE_SIZE
-        });
+  // Generar 8 mini-dungeons (2-3 cuartos conectados con corredores) con reintentos
+  while (dungeonsBuilt < TARGET_DUNGEONS && candIdx < structureCandidates.length) {
+    const { r, c } = structureCandidates[candIdx++];
+    if (worldMap[r][c] !== 1) continue;
+    dungeonsAttempted++;
+    // Verificar espacio amplio para todo el minidungeon (aprox 22x15 tiles)
+    if (!canBuildRoom(r, c, 22, 15)) continue;
 
-        // Corredor horizontal entre sala 1 y sala 2 (a la altura del centro)
-        const corridorR = r + Math.floor(Math.min(h1, h2) / 2);
-        for (let cx = c + w1 - 1; cx <= c2 + 1; cx++) {
-          if (corridorR >= 0 && corridorR < ROWS && cx >= 0 && cx < COLS) {
-            worldMap[corridorR][cx] = 6; // piso de pasillo
-          }
+    const w1 = 7 + Math.floor(rng() * 3);
+    const h1 = 7 + Math.floor(rng() * 3);
+    buildRoom(r, c, w1, h1, false); // Sala entrada
+
+    // Sala 2 a la derecha, conectada con corredor
+    const c2 = c + w1 + 1; // dejar 2 tiles de gap entre salas
+    if (c2 + 10 < COLS && worldMap[r+1] && worldMap[r+1][c2]) {
+      const w2 = 6 + Math.floor(rng() * 3);
+      const h2 = 6 + Math.floor(rng() * 3);
+      buildRoom(r, c2, w2, h2, false);
+      dungeonsBuilt++;
+      // Guardar centro del dungeon como zona de gólem
+      golemZones.push({
+        x: (c2 + Math.floor(w2 / 2)) * TILE_SIZE,
+        y: (r  + Math.floor(h2 / 2)) * TILE_SIZE
+      });
+
+      // Corredor horizontal entre sala 1 y sala 2 (a la altura del centro)
+      const corridorR = r + Math.floor(Math.min(h1, h2) / 2);
+      for (let cx = c + w1 - 1; cx <= c2 + 1; cx++) {
+        if (corridorR >= 0 && corridorR < ROWS && cx >= 0 && cx < COLS) {
+          worldMap[corridorR][cx] = 6; // piso de pasillo
         }
+      }
 
-        // Sala del tesoro debajo de sala 2, conectada con corredor
-        const r3 = r + h2 + 1;
-        if (r3 + 6 < ROWS) {
-          buildRoom(r3, c2, 5, 5, true); // Sala con cofre
-          // Corredor vertical entre sala 2 y sala tesoro
-          const corridorC = c2 + Math.floor(w2 / 2);
-          for (let ry = r + h2 - 1; ry <= r3 + 1; ry++) {
-            if (ry >= 0 && ry < ROWS && corridorC >= 0 && corridorC < COLS) {
-              worldMap[ry][corridorC] = 6;
-            }
+      // Sala del tesoro debajo de sala 2, conectada con corredor
+      const r3 = r + h2 + 1;
+      if (r3 + 6 < ROWS) {
+        buildRoom(r3, c2, 5, 5, true); // Sala con cofre
+        // Corredor vertical entre sala 2 y sala tesoro
+        const corridorC = c2 + Math.floor(w2 / 2);
+        for (let ry = r + h2 - 1; ry <= r3 + 1; ry++) {
+          if (ry >= 0 && ry < ROWS && corridorC >= 0 && corridorC < COLS) {
+            worldMap[ry][corridorC] = 6;
           }
         }
       }
     }
   }
+  const structuresEnd = performance.now();
   // --- 3.5 Generar caminos de polvo (dust.png) conectando las cabañas (Pathfinding A*) ---
+  const astarStart = performance.now();
   if (golemZones.length > 0) {
     // Nearest neighbor traversal para conectar siempre con la cabaña más cercana
     let unvisited = [...golemZones];
@@ -992,6 +1141,9 @@ function generateIsland() {
 
 
 
+  const astarEnd = performance.now();
+  const resourcesStart = performance.now();
+
   // --- 5. Generar Árboles en Tiles de Pasto ---
   // Solo Roble 3D (tree1). Pino removido sin reemplazo.
   const treeVariants = ['tree1'];
@@ -1024,13 +1176,17 @@ function generateIsland() {
     const j = Math.floor(Math.random() * (i + 1));
     [allGrassTiles[i], allGrassTiles[j]] = [allGrassTiles[j], allGrassTiles[i]];
   }
+  // Grilla espacial temporal para chequear distancias mínimas en O(1) exacto
+  const placementGrid = new SpatialHashGrid(80);
+
   for (const tile of allGrassTiles) {
     if (treesPlaced >= maxTrees) break;
     const tx = tile.c * TILE_SIZE + TILE_SIZE / 2;
     const ty = tile.r * TILE_SIZE + TILE_SIZE / 2;
     // Verificar separacion minima de 70px con otros arboles
     let tooClose = false;
-    for (const existing of Object.values(state.trees)) {
+    const nearbyTrees = placementGrid.queryRadius(tx, ty, 70);
+    for (const existing of nearbyTrees) {
       const edx = tx - existing.x;
       const edy = ty - existing.y;
       if (edx*edx + edy*edy < 70*70) { tooClose = true; break; }
@@ -1038,7 +1194,9 @@ function generateIsland() {
     if (tooClose) continue;
     const variant = treeVariants[Math.floor(Math.random() * treeVariants.length)];
     const tid = 'tree_' + nextTreeId++;
-    state.trees[tid] = { id: tid, x: tx, y: ty, variant, lastHitBy: {} };
+    const treeObj = { id: tid, x: tx, y: ty, variant, lastHitBy: {} };
+    state.trees[tid] = treeObj;
+    placementGrid.insert(treeObj, tx, ty);
     treesPlaced++;
   }
 
@@ -1068,14 +1226,11 @@ function generateIsland() {
     [allSandTiles[i], allSandTiles[j]] = [allSandTiles[j], allSandTiles[i]];
   }
 
-  // Helper: distancia mínima con obstáculos y árboles existentes
+  // Helper: distancia mínima con obstáculos y árboles existentes (O(1) con grilla espacial)
   function isFarFromOthers(tx, ty, minDist) {
-    for (const ob of Object.values(state.obstacles)) {
-      const ex = tx - ob.x; const ey = ty - ob.y;
-      if (ex*ex + ey*ey < minDist*minDist) return false;
-    }
-    for (const tr of Object.values(state.trees)) {
-      const ex = tx - tr.x; const ey = ty - tr.y;
+    const nearby = placementGrid.queryRadius(tx, ty, minDist);
+    for (const item of nearby) {
+      const ex = tx - item.x; const ey = ty - item.y;
       if (ex*ex + ey*ey < minDist*minDist) return false;
     }
     return true;
@@ -1091,7 +1246,9 @@ function generateIsland() {
     if (!isFarFromOthers(tx, ty, 60)) continue;
     const variant = grassObstacleVariants[Math.floor(Math.random() * grassObstacleVariants.length)];
     const oid = 'obs_' + nextObstacleId++;
-    state.obstacles[oid] = { id: oid, x: tx, y: ty, variant, isCactus: false, lastHitBy: {} };
+    const obsObj = { id: oid, x: tx, y: ty, variant, isCactus: false, lastHitBy: {} };
+    state.obstacles[oid] = obsObj;
+    placementGrid.insert(obsObj, tx, ty);
     grassObsPlaced++;
   }
 
@@ -1104,7 +1261,9 @@ function generateIsland() {
     const ty = tile.r * TILE_SIZE + TILE_SIZE / 2;
     if (!isFarFromOthers(tx, ty, 55)) continue;
     const oid = 'obs_' + nextObstacleId++;
-    state.obstacles[oid] = { id: oid, x: tx, y: ty, variant: 'cactus1', isCactus: true, lastHitBy: {} };
+    const obsObj = { id: oid, x: tx, y: ty, variant: 'cactus1', isCactus: true, lastHitBy: {} };
+    state.obstacles[oid] = obsObj;
+    placementGrid.insert(obsObj, tx, ty);
     cactusPlaced++;
   }
 
@@ -1149,10 +1308,42 @@ function generateIsland() {
     registerEntityInChunk(cid, ch.x, ch.y, 'chests');
   }
 
-  return golemZones;
+  const resourcesEnd = performance.now();
+  const genEnd = performance.now();
+  const regStats = getRegionStats();
+  const totalLand = regStats.LEFT.landTiles + regStats.CENTER.landTiles + regStats.RIGHT.landTiles;
+  const leftPct = totalLand > 0 ? ((regStats.LEFT.landTiles / totalLand) * 100).toFixed(1) : '0.0';
+  const rightAllPct = totalLand > 0 ? (((regStats.CENTER.landTiles + regStats.RIGHT.landTiles - regStats.CENTER.bridgeTiles) / totalLand) * 100).toFixed(1) : '0.0';
+  console.log(`[MAPA] Generado en ${(genEnd - genStart).toFixed(1)}ms | Puentes: ${builtBridges.length} | Tierra: LEFT=${leftPct}% RIGHT+FRONTIER=${rightAllPct}% (Total=${totalLand} tiles)`);
+
+  return {
+    golemZones,
+    bridges: builtBridges,
+    regionStats: regStats,
+    structureCounts: {
+      cabinsTarget: TARGET_CABINS,
+      cabinsAttempted,
+      cabinsBuilt,
+      cabinsFailed: TARGET_CABINS - cabinsBuilt,
+      dungeonsTarget: TARGET_DUNGEONS,
+      dungeonsAttempted,
+      dungeonsBuilt,
+      dungeonsFailed: TARGET_DUNGEONS - dungeonsBuilt
+    },
+    timings: {
+      totalMs: genEnd - genStart,
+      terrainMs: terrainEnd - terrainStart,
+      floodMs: floodEnd - floodStart,
+      bridgesMs: bridgesEnd - bridgesStart,
+      structuresMs: structuresEnd - structuresStart,
+      astarMs: astarEnd - astarStart,
+      resourcesMs: resourcesEnd - resourcesStart
+    }
+  };
 }
 
-const golemZones = generateIsland();
+const mapGenResult = generateIsland();
+const golemZones = mapGenResult.golemZones;
 
 function isWalkable(x, y, size) {
   return isWalkableRect(x, y, size, size);
@@ -6688,11 +6879,27 @@ function runCraftingTests() {
   console.log("=== TESTS DE CRAFTING v1.0 FINALIZADOS ===");
 }
 
-runCraftingTests();
+if (require.main === module) {
+  runCraftingTests();
 
+  const PORT = process.env.PORT || 3000;
+  server.listen(PORT, () => {
+    console.log(`Servidor escuchando en el puerto ${PORT}`);
+  });
+}
 
-
-const PORT = process.env.PORT || 3000;
-server.listen(PORT, () => {
-  console.log(`Servidor escuchando en el puerto ${PORT}`);
-});
+module.exports = {
+  generateIsland,
+  getRegionAt,
+  getRegionStats,
+  getWorldSnapshot: () => ({
+    worldMap,
+    regionMap,
+    state,
+    COLS,
+    ROWS,
+    WORLD_WIDTH,
+    WORLD_HEIGHT,
+    TILE_SIZE
+  })
+};
