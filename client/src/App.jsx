@@ -11,6 +11,7 @@ import { oakTreeRenderer, loadOakModel } from './threeTreeRenderer';
 import { cactusRenderer, loadCactusModel } from './threeCactusRenderer';
 import { stumpRenderer, loadStumpModel } from './threeStumpRenderer';
 import { veinRenderer, loadGoldVeinModel, loadIronVeinModel } from './threeVeinRenderer';
+import { merchantRenderer } from './threeMerchantRenderer';
 import { getSkinPalette, getClothesPalette } from './playerPaletteData';
 
 // --- SPRITE CACHING (Fase 2) ---
@@ -682,6 +683,7 @@ export default function App() {
   const [shopTab, setShopTab] = useState('buy');
   const [nearMerchant, setNearMerchant] = useState(false);
   const nearMerchantRef = useRef(false);
+  const merchantQuoteRef = useRef(null);
   const showShopRef = useRef(false);
   useEffect(() => { showShopRef.current = showShop; }, [showShop]);
   const [showInventory, setShowInventory] = useState(false);
@@ -697,6 +699,7 @@ export default function App() {
   const [showPlayersMenu, setShowPlayersMenu] = useState(false);
   const [playerNameInput, setPlayerNameInput] = useState('');
   const [showHelp, setShowHelp] = useState(false);
+  const [showEventsPanel, setShowEventsPanel] = useState(true);
   const [isCrafting, setIsCrafting] = useState(false);
   const [craftResultItem, setCraftResultItem] = useState(null);
   const [showFullMap, setShowFullMap] = useState(false);
@@ -1563,6 +1566,29 @@ export default function App() {
       const worldX = e.clientX + cx;
       const worldY = e.clientY + cy;
 
+      // Click sobre el Mercader Fronterizo -> frase simple de mercader
+      if (e.type === 'pointerdown') {
+        const npcs = minimapDataRef.current?.npcs || [];
+        for (const npc of npcs) {
+          if (npc.type !== 'merchant') continue;
+          const ndx = worldX - npc.x;
+          const ndy = worldY - npc.y;
+          if (ndx * ndx + ndy * ndy <= 34 * 34) {
+            const quotes = [
+              '¡Bienvenido al Mercado Fronterizo!',
+              '¿Trajiste oro o botín de la isla derecha?',
+              'Buen equipo salva vidas al cruzar el puente.',
+              'Presioná [F] cuando quieras ver mi mercancía.',
+              'Cuidado en la frontera, los esqueletos no descansan.'
+            ];
+            const text = quotes[Math.floor(Math.random() * quotes.length)];
+            merchantQuoteRef.current = { npcId: npc.id, text, until: Date.now() + 3500 };
+            isPointerDown = false;
+            return;
+          }
+        }
+      }
+
       // Ranged Target Lock: tap within MOB_TAP_RADIUS px of a mob to target it
       // If click is not near any mob — falls through to movement as normal
       if (e.type === 'pointerdown' && myId && serverWorld.players[myId]) {
@@ -2356,17 +2382,43 @@ export default function App() {
           ctx.strokeStyle = '#fbbf24';
           ctx.stroke();
 
-          ctx.font = '26px Arial';
-          ctx.textAlign = 'center';
-          ctx.textBaseline = 'middle';
-          ctx.fillText('🧙‍♂️', npc.x, npc.y);
+          const drawnMerchant3D = merchantRenderer.draw(ctx, npc);
+          if (!drawnMerchant3D) {
+            ctx.font = '26px Arial';
+            ctx.textAlign = 'center';
+            ctx.textBaseline = 'middle';
+            ctx.fillText('🧙‍♂️', npc.x, npc.y);
+          }
 
           ctx.font = 'bold 12px sans-serif';
           ctx.fillStyle = '#fde68a';
           ctx.strokeStyle = 'rgba(0,0,0,0.85)';
           ctx.lineWidth = 3;
-          ctx.strokeText(npc.name || 'Mercader Fronterizo', npc.x, npc.y - 26);
-          ctx.fillText(npc.name || 'Mercader Fronterizo', npc.x, npc.y - 26);
+          ctx.textAlign = 'center';
+          ctx.strokeText(npc.name || 'Mercader Fronterizo', npc.x, npc.y - 34);
+          ctx.fillText(npc.name || 'Mercader Fronterizo', npc.x, npc.y - 34);
+
+          // Burbuja de diálogo al hacerle click
+          const mq = merchantQuoteRef.current;
+          if (mq && mq.npcId === npc.id && Date.now() < mq.until) {
+            ctx.font = 'bold 12px sans-serif';
+            const padX = 10;
+            const textW = ctx.measureText(mq.text).width;
+            const boxW = textW + padX * 2;
+            const boxH = 24;
+            const boxX = npc.x - boxW / 2;
+            const boxY = npc.y - 68;
+            ctx.fillStyle = 'rgba(15, 23, 42, 0.92)';
+            ctx.strokeStyle = '#fbbf24';
+            ctx.lineWidth = 1.5;
+            ctx.beginPath();
+            ctx.roundRect(boxX, boxY, boxW, boxH, 6);
+            ctx.fill();
+            ctx.stroke();
+            ctx.fillStyle = '#fef3c7';
+            ctx.textBaseline = 'middle';
+            ctx.fillText(mq.text, npc.x, boxY + boxH / 2);
+          }
 
           if (myPlayerObj && myPlayerObj.hp > 0) {
             const dx = (myPlayerObj.x + 7) - npc.x;
@@ -5335,189 +5387,174 @@ export default function App() {
       {gamePhase === 'playing' && (
         <div className="hud-container">
 
-      {/* ── TOP HUD ── */}
-      <div className="hud-top">
-        <div className="hud-left">
-          <div style={{ display: 'flex', alignItems: 'center', marginBottom: '8px' }}>
-            <button 
-              onClick={() => setShowDebugHud(!showDebugHud)}
-              style={{
-                background: 'rgba(0,0,0,0.6)', color: '#4ade80', border: '1px solid #4ade80',
-                borderRadius: '4px', padding: '4px 8px', fontSize: '12px', fontWeight: 'bold',
-                cursor: 'pointer', marginRight: '10px'
-              }}
-            >
-              {showDebugHud ? '[-]' : '[+]'} FPS/Ping
-            </button>
-            <div style={{ display: 'flex', flexDirection: 'column' }}>
-              <span className="hud-title">⚔️ IsleSurvivors</span>
-              <span className="hud-status" style={{ color: isConnected ? '#4ade80' : '#ef4444' }}>
-                {isConnected ? '🟢 Online' : '🔴 Offline'}
+      {/* ── 1. ARRIBA IZQUIERDA: Identidad, Estado, Nivel/EXP, Vida y Energía + FPS/Ping opcional ── */}
+      <div className="hud-corner hud-top-left">
+        <div className="rpg-panel hud-status-card">
+          <div className="hud-card-header">
+            <div className="hud-identity">
+              <span className="hud-char-name">{selectedChar?.name || 'Aventurero'}</span>
+              <span className="hud-status-pill" style={{ color: isConnected ? '#4ade80' : '#f87171' }}>
+                <span className={`status-dot ${isConnected ? 'online' : 'offline'}`} />
+                {isConnected ? 'Online' : 'Offline'}
               </span>
             </div>
-          </div>
-          
-          {showDebugHud && (
-            <div id="debug-hud" style={{ background: 'rgba(0,0,0,0.8)', padding: '6px 10px', borderRadius: '6px', color: '#4ade80', fontWeight: 'bold', fontSize: '12px', fontFamily: 'monospace', border: '1px solid #4ade80', boxShadow: '0 0 8px rgba(74,222,128,0.4)', lineHeight: '1.4' }}>
-              <div id="fps-counter">60 FPS</div>
-              <div style={{ color: getPingColor() }}>RTT: {ping} ms</div>
-              <div id="debug-hud-frame" style={{ color: '#facc15' }}>Frame Delta: 0.0 ms</div>
-              <div id="debug-hud-stats">Pkt: 0.00 KB | Tick: 0.00 ms</div>
-              <div id="debug-hud-mobs" style={{ color: '#f97316', fontWeight: 'bold' }}>👾 Mobs: 0 visibles / 0 total</div>
-              <div id="debug-hud-objects" style={{ color: '#60a5fa' }}>Render: 0ms | Obj: P0 M0 D0 C0</div>
+            <div className="hud-header-right">
+              <span className="level-badge">Nv. {playerStats.level}</span>
+              <button
+                className={`hud-mini-toggle ${showDebugHud ? 'active' : ''}`}
+                onClick={() => setShowDebugHud(!showDebugHud)}
+                title="Mostrar / ocultar FPS y Ping"
+              >
+                {showDebugHud ? '−' : '+'} FPS
+              </button>
             </div>
-          )}
+          </div>
+
+          {/* Barra de Vida */}
+          <div className="hud-bar-row">
+            <span className="hud-bar-icon" title="Vida">❤️</span>
+            <div className="rpg-bar-track hp-track">
+              <div
+                className="rpg-bar-fill hp-fill"
+                style={{ width: `${Math.max(0, Math.min(100, (playerStats.hp / Math.max(1, playerStats.maxHp)) * 100))}%` }}
+              />
+              <span className="rpg-bar-label">{Math.ceil(playerStats.hp)} / {playerStats.maxHp}</span>
+            </div>
+          </div>
+
+          {/* Barra de Energía / Estamina */}
+          <div className="hud-bar-row" title="Estamina (Shift para correr)">
+            <span className="hud-bar-icon">⚡</span>
+            <div className="rpg-bar-track stamina-track">
+              <div
+                ref={staminaBarRef}
+                className="rpg-bar-fill stamina-fill"
+                style={{ width: `${Math.max(0, Math.min(100, playerStats.stamina ?? 100))}%` }}
+              />
+              <span className="rpg-bar-label stamina-label">Energía</span>
+            </div>
+          </div>
+
+          {/* Barra de Experiencia */}
+          <div className="hud-bar-row">
+            <span className="hud-bar-icon" title="Experiencia">⭐</span>
+            <div className="rpg-bar-track exp-track">
+              <div
+                className="rpg-bar-fill exp-fill"
+                style={{ width: `${Math.min(100, (playerStats.exp / (playerStats.expToNext || 1)) * 100)}%` }}
+              />
+              <span className="rpg-bar-label exp-label">{playerStats.exp}/{playerStats.expToNext} EXP</span>
+            </div>
+          </div>
         </div>
 
-        <div className="hud-center">
-          <div className="hud-level">
-            <span className="level-badge">⭐ Nv. {playerStats.level}</span>
-            <div className="exp-bar-container">
-              <div className="exp-bar-fill" style={{ width: Math.min(100, (playerStats.exp / (playerStats.expToNext || 1)) * 100) + '%' }}></div>
+        {showDebugHud && (
+          <div id="debug-hud" className="rpg-panel hud-debug-card">
+            <div className="hud-debug-row">
+              <span id="fps-counter">60 FPS</span>
+              <span style={{ color: getPingColor() }}>RTT: {ping} ms</span>
             </div>
-            <span className="exp-text">{playerStats.exp}/{playerStats.expToNext} EXP</span>
+            <div id="debug-hud-frame" style={{ color: '#facc15' }}>Frame Delta: 0.0 ms</div>
+            <div id="debug-hud-stats">Pkt: 0.00 KB | Tick: 0.00 ms</div>
+            <div id="debug-hud-mobs" style={{ color: '#fb923c' }}>👾 Mobs: 0 visibles / 0 total</div>
+            <div id="debug-hud-objects" style={{ color: '#60a5fa' }}>Render: 0ms | Obj: P0 M0 D0 C0</div>
+          </div>
+        )}
+      </div>
 
-            {inventory.orb && (() => {
-              const orbLvl = inventory.orb.orbLevel || 1;
-              const isAsc = orbLvl === 6;
-              const isGod = orbLvl >= 7;
-              const upgrades = inventory.orb.orbUpgrades || [];
-              const godMeta = upgrades.includes('skill_god_natures_apocalypse')
-                ? { icon: '🌿', name: "Nature's Apocalypse", color: '#22c55e' }
-                : upgrades.includes('skill_god_absolute_annihilation')
-                ? { icon: '🔮', name: 'Absolute Annihilation', color: '#a855f7' }
-                : upgrades.includes('skill_god_divine_cataclysm')
-                ? { icon: '⚡', name: 'Divine Cataclysm', color: '#eab308' }
-                : upgrades.includes('skill_god_absolute_zero')
-                ? { icon: '❄️', name: 'Absolute Zero', color: '#3b82f6' }
-                : upgrades.includes('skill_god_infernal_apocalypse')
-                ? { icon: '🔥', name: 'Infernal Apocalypse', color: '#ef4444' }
-                : null;
-              const cdUntil = inventory.orb.godTierCooldownUntil || 0;
-              const remSec = Math.max(0, Math.ceil((cdUntil - godCooldownTick) / 1000));
-              const isReady = isGod && !!godMeta && remSec === 0;
+      {/* ── 2. ARRIBA DERECHA: Eventos Activos / Orbe (plegable) + Toasts ── */}
+      <div className="hud-corner hud-top-right">
+        <div className="rpg-panel hud-events-card">
+          <button
+            className="hud-events-toggle"
+            onClick={() => setShowEventsPanel(v => !v)}
+            title="Plegar o desplegar eventos activos"
+          >
+            <span>✨ Eventos Activos</span>
+            <span className="hud-events-caret">{showEventsPanel ? '▾' : '▸'}</span>
+          </button>
 
-              return (
-              <div style={{ marginTop: '6px', width: '220px', margin: '6px auto 0' }}>
-                <div 
-                  style={{ cursor: 'pointer' }}
-                  onMouseEnter={(e) => {
-                    const rect = e.currentTarget.getBoundingClientRect();
-                    setActiveTooltip({ item: inventory.orb, slot: 'orb', rect });
-                  }}
-                  onMouseLeave={() => {
-                    setActiveTooltip(null);
-                  }}
-                >
-                  <span style={{ color: isGod ? '#e879f9' : (inventory.orb.color || '#a855f7'), fontWeight: 'bold', fontSize: '12px' }}>
-                    {inventory.orb.name} (Nv. {orbLvl}/7)
-                  </span>
-                  <div className="exp-bar-container" style={{ height: '6px', background: 'rgba(0,0,0,0.5)', marginTop: '2px' }}>
-                    <div 
-                      className="exp-bar-fill" 
-                      style={{ 
-                        background: isGod
-                          ? 'linear-gradient(90deg, #a855f7, #fbbf24, #38bdf8)'
-                          : isAsc
-                          ? 'linear-gradient(90deg, #fbbf24, #f59e0b)'
-                          : (inventory.orb.color || '#a855f7'),
-                        width: isGod ? '100%' : Math.min(100, ((inventory.orb.orbXP || 0) / (inventory.orb.orbXPToNext || 100)) * 100) + '%' 
+          {showEventsPanel && (
+            <div className="hud-events-body">
+              {inventory.orb ? (() => {
+                const orbLvl = inventory.orb.orbLevel || 1;
+                const isAsc = orbLvl === 6;
+                const isGod = orbLvl >= 7;
+                const upgrades = inventory.orb.orbUpgrades || [];
+                const godMeta = upgrades.includes('skill_god_natures_apocalypse')
+                  ? { icon: '🌿', name: "Nature's Apocalypse", color: '#22c55e' }
+                  : upgrades.includes('skill_god_absolute_annihilation')
+                  ? { icon: '🔮', name: 'Absolute Annihilation', color: '#a855f7' }
+                  : upgrades.includes('skill_god_divine_cataclysm')
+                  ? { icon: '⚡', name: 'Divine Cataclysm', color: '#eab308' }
+                  : upgrades.includes('skill_god_absolute_zero')
+                  ? { icon: '❄️', name: 'Absolute Zero', color: '#3b82f6' }
+                  : upgrades.includes('skill_god_infernal_apocalypse')
+                  ? { icon: '🔥', name: 'Infernal Apocalypse', color: '#ef4444' }
+                  : null;
+                const cdUntil = inventory.orb.godTierCooldownUntil || 0;
+                const remSec = Math.max(0, Math.ceil((cdUntil - godCooldownTick) / 1000));
+                const isReady = isGod && !!godMeta && remSec === 0;
+
+                return (
+                  <div className="hud-orb-event">
+                    <div
+                      className="hud-orb-trigger"
+                      onMouseEnter={(e) => {
+                        const rect = e.currentTarget.getBoundingClientRect();
+                        setActiveTooltip({ item: inventory.orb, slot: 'orb', rect });
                       }}
-                    ></div>
+                      onMouseLeave={() => setActiveTooltip(null)}
+                    >
+                      <div className="hud-orb-title" style={{ color: isGod ? '#e879f9' : (inventory.orb.color || '#c084fc') }}>
+                        <span>{inventory.orb.name}</span>
+                        <span>Nv. {orbLvl}/7</span>
+                      </div>
+                      <div className="rpg-bar-track exp-track" style={{ height: '6px' }}>
+                        <div
+                          className="rpg-bar-fill"
+                          style={{
+                            background: isGod
+                              ? 'linear-gradient(90deg, #a855f7, #fbbf24, #38bdf8)'
+                              : isAsc
+                              ? 'linear-gradient(90deg, #fbbf24, #f59e0b)'
+                              : (inventory.orb.color || '#a855f7'),
+                            width: isGod ? '100%' : Math.min(100, ((inventory.orb.orbXP || 0) / (inventory.orb.orbXPToNext || 100)) * 100) + '%'
+                          }}
+                        />
+                      </div>
+                      <div className="hud-orb-sub" style={{ color: isGod ? '#e879f9' : (isAsc ? '#fbbf24' : '#94a3b8') }}>
+                        {isGod
+                          ? '👑 GOD TIER — MAX'
+                          : isAsc
+                          ? `✨ ASCENDED (${Math.floor(inventory.orb.orbXP || 0)}/${inventory.orb.orbXPToNext || 3200})`
+                          : `${Math.floor(inventory.orb.orbXP || 0)}/${inventory.orb.orbXPToNext || 100} EXP`}
+                      </div>
+                    </div>
+
+                    <button
+                      className={`hud-god-btn ${isReady ? 'ready' : ''}`}
+                      onClick={() => {
+                        if (isReady && socketRef.current) socketRef.current.emit('activateGodTier');
+                      }}
+                      disabled={!isReady}
+                      title={isGod && godMeta ? `${godMeta.name} — Auto-activación cada 5s (o tecla Q)` : 'Desbloqueable en Nivel 7 (GOD TIER)'}
+                      style={isReady ? { borderColor: godMeta.color, boxShadow: `0 0 10px ${godMeta.color}55` } : undefined}
+                    >
+                      <span>{isGod && godMeta ? `${godMeta.icon} ${godMeta.name}` : '🔒 GOD TIER'}</span>
+                      <span className="hud-god-badge">{!isGod ? 'Nv. 7' : (remSec > 0 ? `${remSec}s` : 'LISTO [Q]')}</span>
+                    </button>
                   </div>
-                  <span className="exp-text" style={{ fontSize: '10px', marginTop: '1px', color: isGod ? '#e879f9' : (isAsc ? '#fbbf24' : undefined) }}>
-                    {isGod
-                      ? '👑 GOD TIER — MAX LEVEL'
-                      : isAsc
-                      ? `✨ ASCENDED (${Math.floor(inventory.orb.orbXP || 0)}/${inventory.orb.orbXPToNext || 3200} EXP)`
-                      : `${Math.floor(inventory.orb.orbXP || 0)}/${inventory.orb.orbXPToNext || 100} EXP`}
-                  </span>
-                </div>
+                );
+              })() : (
+                <div className="hud-events-empty">Sin eventos ni orbes activas</div>
+              )}
 
-                {/* Botón / Indicador Definitiva GOD TIER [Q] */}
-                <button
-                  onClick={() => {
-                    if (isReady && socketRef.current) socketRef.current.emit('activateGodTier');
-                  }}
-                  disabled={!isReady}
-                  title={isGod && godMeta ? `${godMeta.name} — Auto-activación cada 5s (o tecla Q)` : 'Desbloqueable en Nivel 7 (GOD TIER)'}
-                  style={{
-                    marginTop: '6px',
-                    width: '100%',
-                    padding: '5px 10px',
-                    borderRadius: '8px',
-                    border: isReady
-                      ? `1.5px solid ${godMeta.color}`
-                      : '1px solid rgba(148, 163, 184, 0.35)',
-                    background: isReady
-                      ? `linear-gradient(135deg, rgba(15, 23, 42, 0.92), ${godMeta.color}33)`
-                      : 'rgba(15, 23, 42, 0.72)',
-                    color: isReady ? '#f8fafc' : '#94a3b8',
-                    fontSize: '11px',
-                    fontWeight: 'bold',
-                    cursor: isReady ? 'pointer' : 'not-allowed',
-                    display: 'flex',
-                    alignItems: 'center',
-                    justifyContent: 'space-between',
-                    boxShadow: isReady ? `0 0 12px ${godMeta.color}66` : 'none',
-                    transition: 'all 0.2s ease'
-                  }}
-                >
-                  <span>
-                    {isGod && godMeta ? `${godMeta.icon} ${godMeta.name}` : '🔒 Definitiva GOD TIER'}
-                  </span>
-                  <span style={{
-                    fontSize: '10px',
-                    padding: '1px 6px',
-                    borderRadius: '4px',
-                    background: isReady ? 'rgba(255,255,255,0.18)' : 'rgba(0,0,0,0.35)',
-                    color: isReady ? '#fde047' : '#cbd5e1'
-                  }}>
-                    {!isGod ? 'Nv. 7' : (remSec > 0 ? `⏳ ${remSec}s` : 'AUTO LISTO')}
-                  </span>
-                </button>
-              </div>
-              );
-            })()}
-          </div>
-          <div className="hud-bars-row">
-            <div className="hud-hp">
-              ❤️ {Math.ceil(playerStats.hp)}/{playerStats.maxHp}
+              {nearMerchant && (
+                <div className="hud-merchant-alert">🛒 Mercado Fronterizo cerca [F]</div>
+              )}
             </div>
-            <div className="hud-stamina" title="Estamina (Shift para correr)">
-              <span className="stamina-icon">⚡</span>
-              <div className="stamina-bar-bg">
-                <div 
-                  ref={staminaBarRef}
-                  className="stamina-bar-fill" 
-                  style={{ width: `${Math.max(0, Math.min(100, playerStats.stamina ?? 100))}%` }}
-                />
-              </div>
-            </div>
-          </div>
-        </div>
-
-        <div className="hud-right">
-          <span className="gold-display">🪙 {playerStats.gold}</span>
-          <button 
-            className="hud-btn shop-btn"
-            style={{ background: '#4f46e5' }}
-            onClick={() => {
-              setShowPlayersMenu(true);
-              const me = playersList.find(p => p.id === socketRef.current?.id);
-              if (me && !playerNameInput) setPlayerNameInput(me.name);
-            }}
-          >👥 Jugadores ({playersList.length})</button>
-          {nearMerchant && (
-            <button className="hud-btn shop-btn" onClick={openShop}>🛒 Tienda [F]</button>
           )}
-          <button className="hud-btn inv-btn" onClick={() => { setShowInventory(true); setShowShop(false); }}>🎒 Equipo</button>
-          <button className="hud-btn" style={{ background: '#0f766e' }} onClick={() => setShowHelp(h => !h)}>❓</button>
-          <button className="hud-btn" style={{ background: '#ef4444' }} onClick={() => {
-            if (socketRef.current) socketRef.current.disconnect();
-            setGamePhase('characters');
-            setSelectedChar(null);
-          }}>Salir</button>
         </div>
 
         {/* ── TOAST NOTIFICATIONS ── */}
@@ -5525,6 +5562,70 @@ export default function App() {
           {notifications.map(n => (
             <div key={n.id} className={'toast toast-' + n.type}>{n.message}</div>
           ))}
+        </div>
+      </div>
+
+      {/* ── 3. ABAJO IZQUIERDA: Oro discreto ── */}
+      <div className="hud-corner hud-bottom-left">
+        <div className="rpg-panel hud-gold-pill" title="Oro disponible">
+          <span className="gold-coin">🪙</span>
+          <span className="gold-amount">{playerStats.gold}</span>
+        </div>
+      </div>
+
+      {/* ── 4. ABAJO DERECHA (al lado del minimapa): Barra compacta de acciones ── */}
+      <div className="hud-corner hud-bottom-right">
+        <div className="rpg-panel hud-actions-bar">
+          <button
+            className="hud-action-btn"
+            onClick={() => {
+              setShowPlayersMenu(true);
+              const me = playersList.find(p => p.id === socketRef.current?.id);
+              if (me && !playerNameInput) setPlayerNameInput(me.name);
+            }}
+            title="Jugadores conectados"
+          >
+            <span>👥</span>
+            <span className="hud-btn-label">Jugadores ({playersList.length})</span>
+          </button>
+
+          {nearMerchant && (
+            <button className="hud-action-btn accent-gold" onClick={openShop} title="Abrir Tienda [F]">
+              <span>🛒</span>
+              <span className="hud-btn-label">Tienda</span>
+            </button>
+          )}
+
+          <button
+            className="hud-action-btn accent-blue"
+            onClick={() => { setShowInventory(true); setShowShop(false); }}
+            title="Equipo e Inventario [E]"
+          >
+            <span>🎒</span>
+            <span className="hud-btn-label">Equipo</span>
+          </button>
+
+          <button
+            className="hud-action-btn"
+            onClick={() => setShowHelp(h => !h)}
+            title="Ayuda y Controles"
+          >
+            <span>❓</span>
+            <span className="hud-btn-label hide-mobile">Ayuda</span>
+          </button>
+
+          <button
+            className="hud-action-btn accent-danger"
+            onClick={() => {
+              if (socketRef.current) socketRef.current.disconnect();
+              setGamePhase('characters');
+              setSelectedChar(null);
+            }}
+            title="Salir al menú de personajes"
+          >
+            <span>🚪</span>
+            <span className="hud-btn-label hide-mobile">Salir</span>
+          </button>
         </div>
       </div>
 

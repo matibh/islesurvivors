@@ -24,169 +24,426 @@ body {
   overflow: visible;
 }
 
-/* ───────────── TOP HUD ───────────── */
-.hud-top {
-  position: absolute;
-  top: 0;
-  left: 50%;
-  transform: translateX(-50%);
+/* ───────────── RPG 4-CORNER HUD ───────────── */
+.hud-container {
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  z-index: 20;
+}
+
+.hud-corner {
+  position: fixed;
+  pointer-events: none;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  z-index: 25;
+}
+
+.hud-corner > * {
+  pointer-events: auto;
+}
+
+.rpg-panel {
+  background: linear-gradient(160deg, rgba(12, 16, 28, 0.88), rgba(7, 10, 18, 0.92));
+  border: 1px solid rgba(212, 175, 55, 0.34);
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.55), inset 0 1px 0 rgba(255, 226, 138, 0.12);
+  backdrop-filter: blur(8px);
+  border-radius: 12px;
+  color: #f1f5f9;
+}
+
+/* 1. Arriba Izquierda */
+.hud-top-left {
+  top: 12px;
+  left: 12px;
+  align-items: flex-start;
+}
+
+.hud-status-card {
+  width: 248px;
+  padding: 10px 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.hud-card-header {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  width: 100%;
-  max-width: 800px;
-  background: rgba(0, 0, 0, 0.7);
-  border: 1px solid rgba(167,139,250,0.2);
-  border-top: none;
-  border-radius: 0 0 10px 10px;
-  padding: 8px 14px;
-  gap: 10px;
-  flex-wrap: wrap;
-  z-index: 10;
+  gap: 8px;
+  border-bottom: 1px solid rgba(212, 175, 55, 0.18);
+  padding-bottom: 6px;
 }
 
-.hud-left {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-}
-
-.hud-title {
-  font-weight: 800;
-  font-size: 15px;
-  color: #ffd700;
-  white-space: nowrap;
-}
-
-.hud-status {
-  font-size: 12px;
-  font-weight: bold;
-}
-
-.hud-center {
+.hud-identity {
   display: flex;
   flex-direction: column;
-  align-items: center;
-  gap: 4px;
-  flex: 1;
-  min-width: 160px;
+  min-width: 0;
 }
 
-.hud-level {
+.hud-char-name {
+  font-size: 13px;
+  font-weight: 700;
+  color: #fef3c7;
+  letter-spacing: 0.2px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.hud-status-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.3px;
+  text-transform: uppercase;
+}
+
+.status-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  display: inline-block;
+}
+
+.status-dot.online {
+  background: #4ade80;
+  box-shadow: 0 0 6px #4ade80;
+}
+
+.status-dot.offline {
+  background: #ef4444;
+  box-shadow: 0 0 6px #ef4444;
+}
+
+.hud-header-right {
   display: flex;
   align-items: center;
-  gap: 0px;
-  width: 100%;
-  justify-content: center;
+  gap: 6px;
+  flex-shrink: 0;
 }
 
 .level-badge {
-  font-size: 13px;
-  font-weight: 800;
-  color: #ffd700;
-  white-space: nowrap;
-}
-
-.exp-bar-container {
-  flex: 1;
-  max-width: 130px;
-  height: 8px;
-  background: rgba(255,255,255,0.15);
-  border-radius: 4px;
-  overflow: visible;
-  border: 1px solid rgba(255,255,255,0.2);
-}
-
-.exp-bar-fill {
-  height: 100%;
-  background: linear-gradient(90deg, #7c3aed, #a78bfa);
-  border-radius: 4px;
-  transition: width 0.4s ease;
-}
-
-.exp-text {
-  font-size: 10px;
-  color: #aaa;
-  white-space: nowrap;
-}
-
-.hud-bars-row {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-}
-
-.hud-hp {
-  font-size: 12px;
-  color: #ff8888;
-  font-weight: bold;
-}
-
-.hud-stamina {
-  display: flex;
-  align-items: center;
-  gap: 4px;
-}
-
-.stamina-icon {
   font-size: 11px;
-  color: #38bdf8;
-  filter: drop-shadow(0 0 4px rgba(56, 189, 248, 0.6));
-}
-
-.stamina-bar-bg {
-  width: 65px;
-  height: 6px;
-  background: rgba(0, 0, 0, 0.6);
-  border-radius: 4px;
-  overflow: hidden;
-  border: 1px solid rgba(56, 189, 248, 0.4);
-  box-shadow: 0 0 5px rgba(56, 189, 248, 0.2);
-}
-
-.stamina-bar-fill {
-  height: 100%;
-  background: linear-gradient(90deg, #0284c7, #38bdf8);
-  border-radius: 4px;
-  transition: width 0.15s ease-out;
-}
-
-.hud-right {
-  display: flex;
-  align-items: center;
-  gap: 0px;
-  flex-wrap: wrap;
-  justify-content: flex-end;
-}
-
-.gold-display {
-  font-size: 14px;
   font-weight: 800;
-  color: #ffd700;
+  color: #fde68a;
+  background: rgba(212, 175, 55, 0.16);
+  border: 1px solid rgba(212, 175, 55, 0.42);
+  padding: 2px 7px;
+  border-radius: 999px;
   white-space: nowrap;
 }
 
-.hud-btn {
-  padding: 5px 12px;
-  font-size: 12px;
+.hud-mini-toggle {
+  background: rgba(15, 23, 42, 0.8);
+  color: #94a3b8;
+  border: 1px solid rgba(148, 163, 184, 0.25);
+  border-radius: 6px;
+  padding: 2px 6px;
+  font-size: 10px;
   font-weight: 700;
-  border: none;
-  border-radius: 20px;
   cursor: pointer;
   transition: all 0.2s ease;
+}
+
+.hud-mini-toggle:hover,
+.hud-mini-toggle.active {
+  color: #4ade80;
+  border-color: rgba(74, 222, 128, 0.5);
+}
+
+.hud-bar-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.hud-bar-icon {
+  font-size: 11px;
+  width: 14px;
+  text-align: center;
+  flex-shrink: 0;
+}
+
+.rpg-bar-track {
+  position: relative;
+  flex: 1;
+  height: 13px;
+  background: rgba(2, 6, 23, 0.78);
+  border-radius: 999px;
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  overflow: hidden;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.rpg-bar-fill {
+  position: absolute;
+  left: 0;
+  top: 0;
+  bottom: 0;
+  border-radius: 999px;
+  transition: width 0.2s ease-out;
+}
+
+.hp-fill {
+  background: linear-gradient(90deg, #b91c1c, #ef4444);
+  box-shadow: 0 0 8px rgba(239, 68, 68, 0.45);
+}
+
+.stamina-track {
+  height: 11px;
+}
+
+.stamina-fill {
+  background: linear-gradient(90deg, #0284c7, #38bdf8);
+  box-shadow: 0 0 8px rgba(56, 189, 248, 0.35);
+}
+
+.exp-track {
+  height: 10px;
+}
+
+.exp-fill {
+  background: linear-gradient(90deg, #6d28d9, #a855f7);
+}
+
+.rpg-bar-label {
+  position: relative;
+  z-index: 1;
+  font-size: 10px;
+  font-weight: 700;
+  color: #f8fafc;
+  text-shadow: 0 1px 2px rgba(0, 0, 0, 0.9);
+  letter-spacing: 0.2px;
+}
+
+.stamina-label,
+.exp-label {
+  font-size: 9px;
+  color: #e2e8f0;
+}
+
+.hud-debug-card {
+  padding: 6px 10px;
+  font-family: monospace;
+  font-size: 11px;
+  line-height: 1.4;
+  color: #4ade80;
+  border-color: rgba(74, 222, 128, 0.35);
+}
+
+.hud-debug-row {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  font-weight: 700;
+}
+
+/* 2. Arriba Derecha */
+.hud-top-right {
+  top: 12px;
+  right: 12px;
+  align-items: flex-end;
+  max-width: 240px;
+}
+
+.hud-events-card {
+  width: 215px;
+  overflow: hidden;
+}
+
+.hud-events-toggle {
+  width: 100%;
+  background: transparent;
+  border: none;
+  color: #fde68a;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.3px;
+  padding: 7px 10px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  cursor: pointer;
+}
+
+.hud-events-toggle:hover {
+  background: rgba(212, 175, 55, 0.08);
+}
+
+.hud-events-caret {
+  color: #94a3b8;
+  font-size: 12px;
+}
+
+.hud-events-body {
+  padding: 0 10px 9px;
+  border-top: 1px solid rgba(212, 175, 55, 0.14);
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.hud-orb-event {
+  padding-top: 6px;
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+
+.hud-orb-trigger {
+  cursor: pointer;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.hud-orb-title {
+  display: flex;
+  justify-content: space-between;
+  font-size: 11px;
+  font-weight: 700;
+}
+
+.hud-orb-sub {
+  font-size: 10px;
+  font-weight: 600;
+}
+
+.hud-god-btn {
+  width: 100%;
+  padding: 5px 8px;
+  border-radius: 7px;
+  border: 1px solid rgba(148, 163, 184, 0.3);
+  background: rgba(15, 23, 42, 0.85);
+  color: #94a3b8;
+  font-size: 10px;
+  font-weight: 700;
+  cursor: not-allowed;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  transition: all 0.2s ease;
+}
+
+.hud-god-btn.ready {
+  color: #f8fafc;
+  cursor: pointer;
+  background: linear-gradient(135deg, rgba(15, 23, 42, 0.95), rgba(168, 85, 247, 0.25));
+}
+
+.hud-god-badge {
+  font-size: 9px;
+  padding: 1px 5px;
+  border-radius: 4px;
+  background: rgba(0, 0, 0, 0.45);
+  color: #fde047;
+}
+
+.hud-events-empty {
+  padding-top: 6px;
+  font-size: 11px;
+  color: #64748b;
+  text-align: center;
+}
+
+.hud-merchant-alert {
+  font-size: 11px;
+  font-weight: 700;
+  color: #fde68a;
+  background: rgba(217, 119, 6, 0.18);
+  border: 1px solid rgba(251, 191, 36, 0.35);
+  border-radius: 6px;
+  padding: 4px 8px;
+  text-align: center;
+}
+
+/* 3. Abajo Izquierda (Oro) */
+.hud-bottom-left {
+  bottom: 10px;
+  left: 296px;
+}
+
+.hud-gold-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 12px;
+  border-radius: 999px;
+}
+
+.gold-coin {
+  font-size: 14px;
+}
+
+.gold-amount {
+  font-size: 14px;
+  font-weight: 800;
+  color: #fbbf24;
+  text-shadow: 0 1px 4px rgba(251, 191, 36, 0.35);
+}
+
+/* 4. Abajo Derecha (Acciones al lado del minimapa 200x200) */
+.hud-bottom-right {
+  bottom: 10px;
+  right: 222px;
+}
+
+.hud-actions-bar {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px;
+  border-radius: 12px;
+}
+
+.hud-action-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 7px 11px;
+  border-radius: 8px;
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  background: rgba(15, 23, 42, 0.85);
+  color: #e2e8f0;
+  font-size: 12px;
+  font-weight: 700;
+  cursor: pointer;
+  transition: transform 0.15s ease, border-color 0.2s ease, background 0.2s ease;
   white-space: nowrap;
 }
 
-.hud-btn:hover { transform: scale(1.06); filter: brightness(1.15); }
-
-.shop-btn {
-  background: linear-gradient(135deg, #f59e0b, #d97706);
-  color: #1a1a1a;
+.hud-action-btn:hover {
+  transform: translateY(-1px);
+  border-color: rgba(212, 175, 55, 0.55);
+  background: rgba(30, 41, 59, 0.95);
 }
 
-.inv-btn {
-  background: linear-gradient(135deg, #3b82f6, #2563eb);
-  color: #fff;
+.hud-action-btn.accent-gold {
+  border-color: rgba(251, 191, 36, 0.5);
+  background: linear-gradient(135deg, rgba(217, 119, 6, 0.35), rgba(146, 64, 14, 0.45));
+  color: #fef3c7;
+}
+
+.hud-action-btn.accent-blue {
+  border-color: rgba(59, 130, 246, 0.45);
+  background: linear-gradient(135deg, rgba(37, 99, 235, 0.3), rgba(30, 58, 138, 0.4));
+}
+
+.hud-action-btn.accent-danger {
+  border-color: rgba(239, 68, 68, 0.35);
+  color: #fca5a5;
+}
+
+.hud-action-btn.accent-danger:hover {
+  background: rgba(185, 28, 28, 0.45);
 }
 
 /* ───────────── CANVAS ───────────── */
@@ -643,17 +900,15 @@ canvas {
 
 /* ───────────── TOASTS ───────────── */
 .toast-container {
-  position: absolute;
-  top: 100%; /* anchor to bottom of HUD */
-  right: 0;
-  margin-top: 8px;
-  padding-right: 14px;
+  position: static;
+  margin-top: 6px;
   display: flex;
   flex-direction: column;
+  align-items: flex-end;
   gap: 6px;
   z-index: 200;
   pointer-events: none;
-  max-width: 300px;
+  max-width: 240px;
 }
 
 .toast {
@@ -734,11 +989,30 @@ canvas {
 
 /* ───────────── MOBILE ───────────── */
 @media (max-width: 600px) {
-  .hud-top { padding: 6px 10px; gap: 6px; }
-  .hud-title { font-size: 13px; }
-  .hud-btn { padding: 4px 9px; font-size: 11px; }
-  .gold-display { font-size: 12px; }
-  .exp-text { display: none; }
+  .hud-top-left { top: 8px; left: 8px; }
+  .hud-status-card { width: 176px; padding: 7px 9px; gap: 4px; }
+  .hud-char-name { font-size: 11px; }
+  .level-badge { font-size: 10px; padding: 1px 5px; }
+  .rpg-bar-track { height: 11px; }
+  .rpg-bar-label { font-size: 9px; }
+  .exp-label { display: none; }
+
+  .hud-top-right { top: 8px; right: 8px; max-width: 160px; }
+  .hud-events-card { width: 146px; }
+  .hud-events-toggle { font-size: 10px; padding: 5px 8px; }
+
+  .hud-bottom-left { bottom: 50px; left: 8px; }
+  .hud-gold-pill { padding: 4px 10px; }
+  .gold-amount { font-size: 12px; }
+
+  /* En mobile el minimapa es 120x120 en bottom-right (10px), las acciones quedan arriba-izquierda del minimapa sin tapar al jugador */
+  .hud-bottom-right { bottom: 8px; right: 138px; }
+  .hud-actions-bar { padding: 4px; gap: 4px; flex-wrap: wrap; max-width: 210px; justify-content: flex-end; }
+  .hud-action-btn { padding: 8px 10px; min-height: 36px; font-size: 13px; }
+  .hud-btn-label { display: none; }
+  .hide-mobile { display: none; }
+
+  #chat-panel { width: 175px !important; bottom: 8px !important; left: 8px !important; }
 
   /* Modal responsive en mobile */
   .modal-overlay { padding: 8px; align-items: flex-start; padding-top: 20px; }
