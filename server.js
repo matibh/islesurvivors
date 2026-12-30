@@ -233,6 +233,7 @@ const MAGE_MOB_SAFE_DIST = 90;        // distancia mínima al jugador (retrocede
 
 const STATIC_KNOCKBACK_FORCE = 25; // Knockback más suave para objetos inanimados
 const RESPAWN_TIME = 3000;
+const MERCHANT_INTERACT_RANGE = 150;
 
 const state = {
   players: {},
@@ -242,6 +243,7 @@ const state = {
   puddles: {},
   trees: {},
   obstacles: {},  // stone1, stone2, btree1, cactus1
+  npcs: {},       // NPCs estáticos (Mercader Fronterizo, etc.)
   chat: [],  // últimos 20 mensajes
   projectiles: {}, // Arquero arrows
   activeGodEffects: [], // Efectos activos de habilidades GOD TIER (oleadas, tormentas, zonas de fuego)
@@ -284,10 +286,14 @@ function updatePlayerLevelBounds() {
   maxPlayerLevel = maxL;
 }
 
-function applyMobScaling(mob, killerLevel = null) {
-  // Rango de nivel dinámico por mob en el momento que spawnea
-  const minL = killerLevel !== null ? killerLevel : minPlayerLevel;
-  const maxL = minL + MOB_RESPAWN_LEVEL_RANGE;
+function applyMobScaling(mob, forcedRegion = null) {
+  const region = forcedRegion || mob.region || getRegionAt(mob.x, mob.y);
+  mob.region = region;
+  if (mob.originX === undefined) mob.originX = mob.x;
+  if (mob.originY === undefined) mob.originY = mob.y;
+
+  // Nivel regional independiente de minPlayerLevel y de los jugadores conectados
+  const { min: minL, max: maxL } = getRegionLevelRange(mob.x, mob.y, region);
   const level = Math.floor(Math.random() * (maxL - minL + 1)) + minL;
 
   mob.level = level;
@@ -491,7 +497,15 @@ function generateMinimapData() {
     }
     data.push(row);
   }
-  return { rows: ROWS, cols: COLS, tileSize: TILE_SIZE, worldWidth: WORLD_WIDTH, worldHeight: WORLD_HEIGHT, data };
+  return {
+    rows: ROWS,
+    cols: COLS,
+    tileSize: TILE_SIZE,
+    worldWidth: WORLD_WIDTH,
+    worldHeight: WORLD_HEIGHT,
+    data,
+    npcs: Object.values(state.npcs)
+  };
 }
 
 // --- MOB CONSTANTS ---
@@ -517,11 +531,28 @@ let nextMobId = 1;
 
 let worldMap = [];
 let regionMap = []; // 'LEFT' | 'CENTER' | 'RIGHT' por tile [r][c]
+let rightRegionBounds = { minX: WORLD_WIDTH * 0.45, maxX: WORLD_WIDTH * 0.95 };
 
 function getRegionAt(x, y) {
   const c = Math.max(0, Math.min(COLS - 1, Math.floor(x / TILE_SIZE)));
   const r = Math.max(0, Math.min(ROWS - 1, Math.floor(y / TILE_SIZE)));
   return (regionMap[r] && regionMap[r][c]) || 'LEFT';
+}
+
+function getRegionLevelRange(x, y, forcedRegion = null) {
+  const region = forcedRegion || getRegionAt(x, y);
+  if (region === 'LEFT') {
+    return { min: 1, max: 4 };
+  }
+  if (region === 'CENTER') {
+    return { min: 5, max: 9 };
+  }
+  // RIGHT: progresión continua desde 10-14 en la entrada oeste hasta 25-30 hacia el extremo este
+  const span = Math.max(1, rightRegionBounds.maxX - rightRegionBounds.minX);
+  const progress = Math.max(0, Math.min(1, (x - rightRegionBounds.minX) / span));
+  const min = Math.round(10 + progress * 15);
+  const max = Math.round(14 + progress * 16);
+  return { min, max };
 }
 
 function getRegionStats() {
@@ -613,6 +644,7 @@ function generateIsland(seed = null) {
   state.obstacles = {};
   state.chests = {};
   state.droppedItems = {};
+  state.npcs = {};
   staticGrid.clear();
   for (const k in chunkEntityIndex) delete chunkEntityIndex[k];
 
@@ -815,11 +847,64 @@ function generateIsland(seed = null) {
     }
   }
 
+  // --- Plataforma comercial en Puente 2 (índice 1, o 0 como fallback) ---
+  // Corredor principal de 7 tiles queda intacto; la plataforma se anexa al norte
+  const marketBridge = builtBridges[1] || builtBridges[0];
+  if (marketBridge) {
+    const platW = 12;
+    const platH = 8;
+    const midCol = Math.floor((marketBridge.leftCol + marketBridge.rightCol) / 2);
+    const platStartC = Math.max(2, midCol - Math.floor(platW / 2));
+    const platEndC = Math.min(COLS - 3, platStartC + platW - 1);
+    const platStartR = Math.max(2, marketBridge.r - platH);
+    const platEndR = marketBridge.r - 1;
+
+    for (let rr = platStartR; rr <= platEndR; rr++) {
+      for (let cc = platStartC; cc <= platEndC; cc++) {
+        const isBorder = (rr === platStartR || cc === platStartC || cc === platEndC);
+        worldMap[rr][cc] = isBorder ? 4 : 6; // Borde madera de puente, interior piso de mercado
+      }
+    }
+
+    const npcCenterC = Math.floor((platStartC + platEndC) / 2);
+    const npcCenterR = Math.floor((platStartR + platEndR) / 2);
+    const npcX = npcCenterC * TILE_SIZE + TILE_SIZE / 2;
+    const npcY = npcCenterR * TILE_SIZE + TILE_SIZE / 2;
+
+    state.npcs['merchant_bridge_2'] = {
+      id: 'merchant_bridge_2',
+      type: 'merchant',
+      name: 'Mercader Fronterizo',
+      x: npcX,
+      y: npcY,
+      radius: MERCHANT_INTERACT_RANGE
+    };
+
+    // Columnas decorativas en esquinas externas (sin obstruir corredor ni NPC)
+    const decoCorners = [
+      { r: platStartR + 1, c: platStartC + 1, variant: 'column1' },
+      { r: platStartR + 1, c: platEndC - 1, variant: 'column2' }
+    ];
+    for (const dc of decoCorners) {
+      const oid = 'obs_' + nextObstacleId++;
+      state.obstacles[oid] = {
+        id: oid,
+        x: dc.c * TILE_SIZE + TILE_SIZE / 2,
+        y: dc.r * TILE_SIZE + TILE_SIZE / 2,
+        variant: dc.variant,
+        isCactus: false,
+        lastHitBy: {}
+      };
+    }
+  }
+
   // --- Clasificación Regional (LEFT / CENTER / RIGHT) ---
   // LEFT: isla izquierda hasta el canal
   // CENTER: puentes + franja fronteriza oeste de la isla derecha (~18 tiles = 720px)
   // RIGHT: resto de la isla derecha hacia el este
   const FRONTIER_WIDTH = 18;
+  let minRightCol = COLS - 1;
+  let maxRightCol = 0;
   for (let r = 0; r < ROWS; r++) {
     let rightShore = -1;
     for (let c = channelMidCol; c < COLS; c++) {
@@ -839,8 +924,18 @@ function generateIsland(seed = null) {
         regionMap[r][c] = 'CENTER';
       } else {
         regionMap[r][c] = 'RIGHT';
+        if (worldMap[r][c] !== 0) {
+          if (c < minRightCol) minRightCol = c;
+          if (c > maxRightCol) maxRightCol = c;
+        }
       }
     }
+  }
+  if (maxRightCol > minRightCol) {
+    rightRegionBounds = {
+      minX: minRightCol * TILE_SIZE,
+      maxX: maxRightCol * TILE_SIZE + TILE_SIZE
+    };
   }
 
   const bridgesEnd = performance.now();
@@ -1421,7 +1516,7 @@ function isMobClear(x, y, w = MOB_WIDTH, h = MOB_HEIGHT) {
   return true;
 }
 
-function getValidSpawnPoint(forPlayer = false) {
+function getValidSpawnPoint(forPlayer = false, targetRegion = null) {
   let r, c;
   let attempts = 0;
   while (true) {
@@ -1429,6 +1524,9 @@ function getValidSpawnPoint(forPlayer = false) {
     r = Math.floor(Math.random() * ROWS);
     c = Math.floor(Math.random() * COLS);
     const tile = worldMap[r][c];
+    if (targetRegion && (!regionMap[r] || regionMap[r][c] !== targetRegion)) {
+      if (attempts <= 2000) continue;
+    }
     
     let validTile = false;
     if (forPlayer) {
@@ -1457,7 +1555,7 @@ function getValidSpawnPoint(forPlayer = false) {
       if (tile === 1 || tile === 2 || tile === 6) validTile = true;
     }
     
-    if (validTile) {
+    if (validTile && (!targetRegion || (regionMap[r] && regionMap[r][c] === targetRegion))) {
       const sx = c * TILE_SIZE + TILE_SIZE / 2;
       const sy = r * TILE_SIZE + TILE_SIZE / 2;
       // Verificar colisiones con estáticos
@@ -1466,8 +1564,23 @@ function getValidSpawnPoint(forPlayer = false) {
       }
     }
     
-    if (attempts > 1000) {
-      // Fallback seguro: buscar un tile caminable cerca del centro del mapa
+    if (attempts > 2000) {
+      // Fallback seguro: buscar un tile caminable dentro de targetRegion si fue especificada
+      if (targetRegion) {
+        for (let rr = 0; rr < ROWS; rr++) {
+          for (let cc = 0; cc < COLS; cc++) {
+            if (regionMap[rr] && regionMap[rr][cc] === targetRegion) {
+              const t = worldMap[rr][cc];
+              if (t === 1 || t === 2 || t === 6) {
+                const sx = cc * TILE_SIZE + TILE_SIZE / 2;
+                const sy = rr * TILE_SIZE + TILE_SIZE / 2;
+                if (isWalkableRect(sx, sy, MOB_WIDTH, MOB_HEIGHT)) return { x: sx, y: sy };
+              }
+            }
+          }
+        }
+      }
+      // Fallback general: buscar un tile caminable cerca del centro del mapa
       const cr = Math.floor(ROWS / 2);
       const cc = Math.floor(COLS / 2);
       for (let rad = 0; rad < Math.max(ROWS, COLS) / 2; rad++) {
@@ -1490,13 +1603,14 @@ function getValidSpawnPoint(forPlayer = false) {
   }
 }
 
-// Garantiza que un mob nunca quede sobre agua, roca o pared
+// Garantiza que un mob nunca quede sobre agua, roca o pared ni salga de su región
 function ensureMobOnLand(mob, fallbackX = null, fallbackY = null) {
   const mWidth = mob.isElite ? MOB_WIDTH * 1.5 : MOB_WIDTH;
   const mHeight = mob.isElite ? MOB_HEIGHT * 1.5 : MOB_HEIGHT;
-  if (isWalkableRect(mob.x, mob.y, mWidth, mHeight)) return;
+  const targetRegion = mob.region || null;
+  if (isWalkableRect(mob.x, mob.y, mWidth, mHeight) && (!targetRegion || getRegionAt(mob.x, mob.y) === targetRegion)) return;
 
-  if (fallbackX !== null && fallbackY !== null && isWalkableRect(fallbackX, fallbackY, mWidth, mHeight)) {
+  if (fallbackX !== null && fallbackY !== null && isWalkableRect(fallbackX, fallbackY, mWidth, mHeight) && (!targetRegion || getRegionAt(fallbackX, fallbackY) === targetRegion)) {
     mob.x = fallbackX;
     mob.y = fallbackY;
     return;
@@ -1507,7 +1621,7 @@ function ensureMobOnLand(mob, fallbackX = null, fallbackY = null) {
       const angle = (i / 8) * Math.PI * 2;
       const tx = mob.x + Math.cos(angle) * radius;
       const ty = mob.y + Math.sin(angle) * radius;
-      if (isMobClear(tx, ty, mWidth, mHeight)) {
+      if (isMobClear(tx, ty, mWidth, mHeight) && (!targetRegion || getRegionAt(tx, ty) === targetRegion)) {
         mob.x = tx;
         mob.y = ty;
         return;
@@ -1515,13 +1629,13 @@ function ensureMobOnLand(mob, fallbackX = null, fallbackY = null) {
     }
   }
 
-  const safe = getValidSpawnPoint();
+  const safe = getValidSpawnPoint(false, targetRegion);
   mob.x = safe.x;
   mob.y = safe.y;
 }
 
-function getLocalSpawnPoint(baseX, baseY, radius) {
-  // Primer intento: dentro del radio solicitado
+function getLocalSpawnPoint(baseX, baseY, radius, targetRegion = null) {
+  // Primer intento: dentro del radio solicitado y dentro de la misma región
   for (let attempts = 0; attempts < MAX_RESPAWN_POSITION_ATTEMPTS; attempts++) {
     const angle = Math.random() * Math.PI * 2;
     const dist = Math.random() * radius;
@@ -1529,13 +1643,14 @@ function getLocalSpawnPoint(baseX, baseY, radius) {
     const ty = baseY + Math.sin(angle) * dist;
     
     if (tx < 100 || tx > WORLD_WIDTH - 100 || ty < 100 || ty > WORLD_HEIGHT - 100) continue;
+    if (targetRegion && getRegionAt(tx, ty) !== targetRegion) continue;
     
     if (isWalkable(tx, ty, 15) && isMobClear(tx, ty)) {
       return { x: tx, y: ty };
     }
   }
 
-  // Segundo intento: ampliar el radio ligeramente
+  // Segundo intento: ampliar el radio ligeramente dentro de la misma región
   const extendedRadius = radius * 1.5;
   for (let attempts = 0; attempts < MAX_RESPAWN_POSITION_ATTEMPTS; attempts++) {
     const angle = Math.random() * Math.PI * 2;
@@ -1544,24 +1659,29 @@ function getLocalSpawnPoint(baseX, baseY, radius) {
     const ty = baseY + Math.sin(angle) * dist;
     
     if (tx < 100 || tx > WORLD_WIDTH - 100 || ty < 100 || ty > WORLD_HEIGHT - 100) continue;
+    if (targetRegion && getRegionAt(tx, ty) !== targetRegion) continue;
     
     if (isWalkable(tx, ty, 15) && isMobClear(tx, ty)) {
       return { x: tx, y: ty };
     }
   }
 
-  // Fallback seguro: buscar un punto válido en cualquier lado en lugar de estancarse en deathX, deathY
-  return getValidSpawnPoint();
+  // Fallback seguro dentro de la misma región
+  return getValidSpawnPoint(false, targetRegion);
 }
 
-function spawnSlime(id, killerLevel = null, spawnX = null, spawnY = null) {
-  const spawn = (spawnX !== null && spawnY !== null) ? { x: spawnX, y: spawnY } : getValidSpawnPoint();
+function spawnSlime(id, killerLevel = null, spawnX = null, spawnY = null, forcedRegion = null) {
+  const spawn = (spawnX !== null && spawnY !== null) ? { x: spawnX, y: spawnY } : getValidSpawnPoint(false, forcedRegion);
+  const region = forcedRegion || getRegionAt(spawn.x, spawn.y);
   return applyMobScaling({
     id: id || ('slime_' + nextMobId++),
     type: 'slime',
     lastPuddleDrop: 0,
     x: spawn.x,
     y: spawn.y,
+    originX: spawn.x,
+    originY: spawn.y,
+    region,
     direction: 'down',
     frame: 0,
     state: 'idle',
@@ -1581,13 +1701,17 @@ function spawnSlime(id, killerLevel = null, spawnX = null, spawnY = null) {
   });
 }
 
-function spawnGhost(id, killerLevel = null, spawnX = null, spawnY = null) {
-  const spawn = (spawnX !== null && spawnY !== null) ? { x: spawnX, y: spawnY } : getValidSpawnPoint();
+function spawnGhost(id, killerLevel = null, spawnX = null, spawnY = null, forcedRegion = null) {
+  const spawn = (spawnX !== null && spawnY !== null) ? { x: spawnX, y: spawnY } : getValidSpawnPoint(false, forcedRegion);
+  const region = forcedRegion || getRegionAt(spawn.x, spawn.y);
   return applyMobScaling({
     id: id || ('ghost_' + nextMobId++),
     type: 'ghost',
     x: spawn.x,
     y: spawn.y,
+    originX: spawn.x,
+    originY: spawn.y,
+    region,
     direction: 'down',
     frame: 0,
     state: 'idle',
@@ -1608,13 +1732,17 @@ function spawnGhost(id, killerLevel = null, spawnX = null, spawnY = null) {
   });
 }
 
-function spawnSkeleton(id, killerLevel = null, spawnX = null, spawnY = null) {
-  const spawn = (spawnX !== null && spawnY !== null) ? { x: spawnX, y: spawnY } : getValidSpawnPoint();
+function spawnSkeleton(id, killerLevel = null, spawnX = null, spawnY = null, forcedRegion = null) {
+  const spawn = (spawnX !== null && spawnY !== null) ? { x: spawnX, y: spawnY } : getValidSpawnPoint(false, forcedRegion);
+  const region = forcedRegion || getRegionAt(spawn.x, spawn.y);
   return applyMobScaling({
     id: id || ('skeleton_' + nextMobId++),
     type: 'skeleton',
     x: spawn.x,
     y: spawn.y,
+    originX: spawn.x,
+    originY: spawn.y,
+    region,
     direction: 'down',
     frame: 0,
     state: 'idle',
@@ -1635,13 +1763,17 @@ function spawnSkeleton(id, killerLevel = null, spawnX = null, spawnY = null) {
   });
 }
 
-function spawnArcherSkeleton(id, killerLevel = null, spawnX = null, spawnY = null) {
-  const spawn = (spawnX !== null && spawnY !== null) ? { x: spawnX, y: spawnY } : getValidSpawnPoint();
+function spawnArcherSkeleton(id, killerLevel = null, spawnX = null, spawnY = null, forcedRegion = null) {
+  const spawn = (spawnX !== null && spawnY !== null) ? { x: spawnX, y: spawnY } : getValidSpawnPoint(false, forcedRegion);
+  const region = forcedRegion || getRegionAt(spawn.x, spawn.y);
   const mob = applyMobScaling({
     id: id || ('archer_' + nextMobId++),
     type: 'skeleton_archer',
     x: spawn.x,
     y: spawn.y,
+    originX: spawn.x,
+    originY: spawn.y,
+    region,
     direction: 'down',
     frame: 0,
     state: 'idle',
@@ -1666,13 +1798,17 @@ function spawnArcherSkeleton(id, killerLevel = null, spawnX = null, spawnY = nul
   return mob;
 }
 
-function spawnMageSkeleton(id, killerLevel = null, spawnX = null, spawnY = null) {
-  const spawn = (spawnX !== null && spawnY !== null) ? { x: spawnX, y: spawnY } : getValidSpawnPoint();
+function spawnMageSkeleton(id, killerLevel = null, spawnX = null, spawnY = null, forcedRegion = null) {
+  const spawn = (spawnX !== null && spawnY !== null) ? { x: spawnX, y: spawnY } : getValidSpawnPoint(false, forcedRegion);
+  const region = forcedRegion || getRegionAt(spawn.x, spawn.y);
   const mob = applyMobScaling({
     id: id || ('mage_' + nextMobId++),
     type: 'skeleton_mage',
     x: spawn.x,
     y: spawn.y,
+    originX: spawn.x,
+    originY: spawn.y,
+    region,
     direction: 'down',
     frame: 0,
     state: 'idle',
@@ -1697,13 +1833,17 @@ function spawnMageSkeleton(id, killerLevel = null, spawnX = null, spawnY = null)
   return mob;
 }
 
-function spawnGolem(id, killerLevel = null, spawnX = null, spawnY = null) {
-  const spawn = (spawnX !== null && spawnY !== null) ? { x: spawnX, y: spawnY } : getValidSpawnPoint();
+function spawnGolem(id, killerLevel = null, spawnX = null, spawnY = null, forcedRegion = null) {
+  const spawn = (spawnX !== null && spawnY !== null) ? { x: spawnX, y: spawnY } : getValidSpawnPoint(false, forcedRegion);
+  const region = forcedRegion || getRegionAt(spawn.x, spawn.y);
   return applyMobScaling({
     id: id || ('golem_' + nextMobId++),
     type: 'golem',
     x: spawn.x,
     y: spawn.y,
+    originX: spawn.x,
+    originY: spawn.y,
+    region,
     direction: 'down',
     frame: 0,
     state: 'idle',
@@ -1735,6 +1875,9 @@ function dropPuddle(mob) {
     mobId: mob.id,
     x: mob.x,
     y: mob.y,
+    region: mob.region || getRegionAt(mob.x, mob.y),
+    originX: mob.originX !== undefined ? mob.originX : mob.x,
+    originY: mob.originY !== undefined ? mob.originY : mob.y,
     spawnTime: now
   };
 }
@@ -1851,13 +1994,14 @@ function killMob(mob, killerSocketId) {
     state.droppedItems[lootDropId] = { id: lootDropId, item: proceduralItem, x: lootX, y: lootY, spawnTime: Date.now() };
   }
 
-  // Respawn queue
-  const killerLevel = shooterPlayer ? shooterPlayer.level : 1;
+  // Respawn queue (preservar región y origen)
   const respawnDelay = mob.type === 'golem' ? SLIME_RESPAWN_TIME * 3 : SLIME_RESPAWN_TIME;
   respawnQueue.push({
     mobId: mob.id,
     mobType: mob.type,
-    killerLevel: killerLevel,
+    region: mob.region || getRegionAt(mob.x, mob.y),
+    originX: mob.originX !== undefined ? mob.originX : mob.x,
+    originY: mob.originY !== undefined ? mob.originY : mob.y,
     deathX: mob.x,
     deathY: mob.y,
     homeZone: mob.homeZone,
@@ -1872,13 +2016,14 @@ function killMob(mob, killerSocketId) {
 let golemCountTotal = 0;
 for (let i = 0; i < golemZones.length; i++) {
   const zone = golemZones[i];
+  const zoneRegion = getRegionAt(zone.x, zone.y);
   const golemCount = 2 + Math.floor(Math.random() * 2); // 2 or 3
   for (let j = 0; j < golemCount; j++) {
     if (state.mobs.length >= MAX_MOBS) break;
-    const g = spawnGolem();
-    g.x = zone.x + (Math.random() * 60 - 30); // slight offset
-    g.y = zone.y + (Math.random() * 60 - 30);
-    ensureMobOnLand(g);
+    const gx = zone.x + (Math.random() * 60 - 30);
+    const gy = zone.y + (Math.random() * 60 - 30);
+    const g = spawnGolem(null, null, gx, gy, zoneRegion);
+    ensureMobOnLand(g, zone.x, zone.y);
     // Assign a fixed zone so it always respawns here
     g.homeZone = { x: zone.x, y: zone.y };
     state.mobs.push(g);
@@ -2975,6 +3120,7 @@ function killPlayerByPlayer(victimId, killerId) {
   };
   const s = victim.score;
   delete state.players[victimId];
+  io.to(victimId).emit('forceCloseShop');
   io.to(victimId).emit('playerDied', { respawnTime: RESPAWN_TIME });
   if (respawnTimers[victimId]) clearTimeout(respawnTimers[victimId]);
   respawnTimers[victimId] = setTimeout(() => spawnPlayer(victimId, s, keepRPG), RESPAWN_TIME);
@@ -3464,6 +3610,215 @@ app.delete('/api/characters/:id', requireAuth, async (req, res) => {
 
 // ───────────────────────────────────────────────────────
 
+function getItemSellPrice(item) {
+  if (!item) return 0;
+
+  let basePrice = (typeof item.price === 'number' && item.price > 0) ? item.price : 0;
+
+  const RESOURCE_PRICES = {
+    superior_essence: 300,
+    essence: 50,
+    ore1: 20,
+    ore2: 15,
+    wood: 5,
+    stone: 10,
+    fiber: 15,
+    resortera: 120,
+    bow: 120,
+    staff: 120,
+    sword: 100,
+    axe: 120,
+    spear: 80,
+    dagger: 60,
+    leather_armor: 80,
+    chainmail: 150,
+    plate_armor: 250,
+    leather_helmet: 50,
+    iron_helmet: 100,
+    steel_helmet: 180,
+    ring_str: 120,
+    ring_def: 120,
+    ring_hp: 150,
+    ring_crit: 200,
+    ring_regen: 350,
+    ring_speed: 300,
+    ring_speed_ex: 600,
+    orb_red: 250,
+    orb_blue: 250,
+    orb_green: 250,
+    orb_yellow: 250,
+    orb_violet: 250,
+  };
+
+  if (!basePrice && item.id && RESOURCE_PRICES[item.id]) {
+    basePrice = RESOURCE_PRICES[item.id];
+  }
+
+  // Fallback para equipamiento o armas creadas/looteadas
+  if (!basePrice) {
+    if (item.rarityName === 'legendary') basePrice = 1000;
+    else if (item.rarityName === 'rare' || item.rarity === 3) basePrice = 200;
+    else if (item.rarityName === 'magic' || item.rarity === 2) basePrice = 100;
+    else if (item.rarityName === 'normal' || item.rarity === 1) basePrice = 50;
+    else if (item.stats || item.type || item.slot) basePrice = 50;
+    else basePrice = 10;
+  }
+
+  const unitSellPrice = Math.max(1, Math.floor(basePrice * 0.5));
+  const amount = item.amount || 1;
+  return unitSellPrice * amount;
+}
+
+function validateShopAccess(socketId, notify = true) {
+  const p = state.players[socketId];
+  if (!p || p.hp <= 0) {
+    if (notify) io.to(socketId).emit('forceCloseShop');
+    return { ok: false, reason: 'dead_or_missing' };
+  }
+  const npcs = Object.values(state.npcs);
+  if (npcs.length === 0) return { ok: false, reason: 'no_merchant' };
+  const px = p.x + PLAYER_SIZE / 2;
+  const py = p.y + PLAYER_SIZE / 2;
+  let inRange = false;
+  for (const npc of npcs) {
+    if (npc.type !== 'merchant') continue;
+    const dx = px - npc.x;
+    const dy = py - npc.y;
+    if (dx * dx + dy * dy <= MERCHANT_INTERACT_RANGE * MERCHANT_INTERACT_RANGE) {
+      inRange = true;
+      break;
+    }
+  }
+  if (!inRange) {
+    if (notify) {
+      io.to(socketId).emit('forceCloseShop');
+      io.to(socketId).emit('notification', { message: 'Debes acercarte al Mercader Fronterizo para usar la tienda.', type: 'error' });
+    }
+    return { ok: false, reason: 'out_of_range' };
+  }
+  return { ok: true, player: p };
+}
+
+function handleBuyItem(socketId, { itemId, slot }) {
+  const access = validateShopAccess(socketId, true);
+  if (!access.ok) return { ok: false, reason: access.reason };
+  const p = access.player;
+
+  const itemDef = SHOP_ITEMS.find(i => i.id === itemId);
+  if (!itemDef) return { ok: false, reason: 'invalid_item' };
+
+  if (itemDef.slot !== slot && !(itemDef.slot === 'ring' && (slot === 'ring1' || slot === 'ring2'))) {
+    io.to(socketId).emit('notification', { message: 'Slot incorrecto para este objeto.', type: 'error' });
+    return { ok: false, reason: 'invalid_slot' };
+  }
+
+  if (!p.gold || isNaN(p.gold)) p.gold = 0;
+  if (p.gold < itemDef.price) {
+    io.to(socketId).emit('notification', { message: 'Oro insuficiente.', type: 'error' });
+    return { ok: false, reason: 'insufficient_gold' };
+  }
+
+  let targetSlot = slot;
+  if (p.equipment[targetSlot] !== null) {
+    let freeInv = null;
+    for (let i = 0; i < 20; i++) {
+      if (!p.equipment['inv' + i]) {
+        freeInv = 'inv' + i;
+        break;
+      }
+    }
+    if (!freeInv) {
+      io.to(socketId).emit('notification', { message: 'Inventario lleno. Vende o libera espacio primero.', type: 'error' });
+      return { ok: false, reason: 'inventory_full' };
+    }
+    targetSlot = freeInv;
+  }
+
+  p.gold -= itemDef.price;
+  p.equipment[targetSlot] = { ...itemDef };
+
+  if (p.equipment[targetSlot] && p.equipment[targetSlot].slot === 'orb') {
+    const orb = p.equipment[targetSlot];
+    if (orb.orbLevel === undefined) orb.orbLevel = 1;
+    if (orb.orbXP === undefined) orb.orbXP = 0;
+    if (orb.orbXPToNext === undefined) orb.orbXPToNext = ORB_XP_BASE;
+    if (!orb.orbUpgrades) orb.orbUpgrades = [];
+    if (!orb.orbStats) orb.orbStats = { rangeBonus: 0, cooldownBonus: 0, speedBonus: 0, damageBonus: 0 };
+  }
+
+  p.statsTotal = calculateTotalStats(p);
+  if (p.hp > p.statsTotal.maxHp) p.hp = p.statsTotal.maxHp;
+
+  syncInventory(socketId);
+  saveCharacter(socketId);
+  const destMsg = targetSlot !== slot ? ` (guardado en mochila)` : '';
+  io.to(socketId).emit('notification', { message: `Compraste ${itemDef.name}${destMsg}`, type: 'success' });
+  return { ok: true, targetSlot, gold: p.gold };
+}
+
+function handleSellItem(socketId, slot) {
+  const access = validateShopAccess(socketId, true);
+  if (!access.ok) return { ok: false, reason: access.reason };
+  const p = access.player;
+  if (typeof slot !== 'string' || !p.equipment[slot]) return { ok: false, reason: 'empty_slot' };
+
+  if (!p.gold || isNaN(p.gold)) p.gold = 0;
+
+  const item = p.equipment[slot];
+  const sellPrice = getItemSellPrice(item);
+
+  if (sellPrice <= 0) {
+    io.to(socketId).emit('notification', { message: `${item.name || 'Ítem'} no se puede vender.`, type: 'error' });
+    return { ok: false, reason: 'unsellable' };
+  }
+
+  p.gold += sellPrice;
+  p.equipment[slot] = null;
+  if (slot === 'orb') {
+    cancelPlayerGodEffects(socketId);
+  }
+  p.statsTotal = calculateTotalStats(p);
+  if (p.hp > p.statsTotal.maxHp) p.hp = p.statsTotal.maxHp;
+  syncInventory(socketId);
+  saveCharacter(socketId);
+  io.to(socketId).emit('notification', { message: `Vendiste ${item.name || 'ítem'} por ${sellPrice}g 💰`, type: 'gold' });
+  return { ok: true, sellPrice, gold: p.gold };
+}
+
+function handleSellAll(socketId) {
+  const access = validateShopAccess(socketId, true);
+  if (!access.ok) return { ok: false, reason: access.reason };
+  const p = access.player;
+  if (!p.gold || isNaN(p.gold)) p.gold = 0;
+
+  let totalEarned = 0;
+  let itemsSold = 0;
+
+  for (let i = 0; i < 20; i++) {
+    const slotKey = `inv${i}`;
+    const it = p.equipment[slotKey];
+    if (!it) continue;
+    const sp = getItemSellPrice(it);
+    if (sp > 0) {
+      p.gold += sp;
+      totalEarned += sp;
+      itemsSold++;
+      p.equipment[slotKey] = null;
+    }
+  }
+
+  if (itemsSold > 0) {
+    p.statsTotal = calculateTotalStats(p);
+    if (p.hp > p.statsTotal.maxHp) p.hp = p.statsTotal.maxHp;
+    syncInventory(socketId);
+    saveCharacter(socketId);
+    io.to(socketId).emit('notification', { message: `Vendiste ${itemsSold} ítems por ${totalEarned}g 💰`, type: 'gold' });
+  } else {
+    io.to(socketId).emit('notification', { message: 'No hay nada que vender en la mochila.', type: 'info' });
+  }
+  return { ok: true, itemsSold, totalEarned, gold: p.gold };
+}
+
 io.on('connection', async (socket) => {
   // --- Auth + character load ---
   const token       = socket.handshake.auth?.token;
@@ -3620,6 +3975,8 @@ io.on('connection', async (socket) => {
   }
 
   socket.on('openShop', () => {
+    const access = validateShopAccess(socket.id, true);
+    if (!access.ok) return;
     socket.emit('shopItems', SHOP_ITEMS);
   });
 
@@ -3635,46 +3992,9 @@ io.on('connection', async (socket) => {
     socket.emit('chunkData', response);
   });
 
-  socket.on('buyItem', ({ itemId, slot }) => {
-    const p = state.players[socket.id];
-    if (!p) return;
-    const itemDef = SHOP_ITEMS.find(i => i.id === itemId);
-    if (!itemDef) return;
-
-    if (itemDef.slot !== slot && !(itemDef.slot === 'ring' && (slot === 'ring1' || slot === 'ring2'))) {
-      socket.emit('notification', { message: 'Slot incorrecto para este objeto.', type: 'error' });
-      return;
-    }
-
-    if (p.gold < itemDef.price) {
-      socket.emit('notification', { message: 'Oro insuficiente.', type: 'error' });
-      return;
-    }
-
-    if (p.equipment[slot] !== null) {
-      socket.emit('notification', { message: 'Inventario lleno en este slot. Vende el actual.', type: 'error' });
-      return;
-    }
-
-    p.gold -= itemDef.price;
-    p.equipment[slot] = { ...itemDef };
-    
-    // Initialize orb leveling fields when equipping an orb
-    if (p.equipment[slot] && p.equipment[slot].slot === 'orb') {
-      const orb = p.equipment[slot];
-      if (orb.orbLevel === undefined) orb.orbLevel = 1;
-      if (orb.orbXP === undefined) orb.orbXP = 0;
-      if (orb.orbXPToNext === undefined) orb.orbXPToNext = ORB_XP_BASE;
-      if (!orb.orbUpgrades) orb.orbUpgrades = [];
-      if (!orb.orbStats) orb.orbStats = { rangeBonus: 0, cooldownBonus: 0, speedBonus: 0, damageBonus: 0 };
-    }
-
-    p.statsTotal = calculateTotalStats(p);
-    
-    if (p.hp > p.statsTotal.maxHp) p.hp = p.statsTotal.maxHp;
-
-    syncInventory(socket.id);
-    socket.emit('notification', { message: `Compraste ${itemDef.name}`, type: 'success' });
+  socket.on('buyItem', (payload) => {
+    if (!payload || typeof payload !== 'object') return;
+    handleBuyItem(socket.id, payload);
   });
 
   socket.on('moveItem', ({ sourceSlot, targetSlot }) => {
@@ -3739,123 +4059,13 @@ io.on('connection', async (socket) => {
     syncInventory(socket.id);
   });
 
-  function getItemSellPrice(item) {
-    if (!item) return 0;
-
-    let basePrice = (typeof item.price === 'number' && item.price > 0) ? item.price : 0;
-
-    const RESOURCE_PRICES = {
-      superior_essence: 300,
-      essence: 50,
-      ore1: 20,
-      ore2: 15,
-      wood: 5,
-      stone: 10,
-      fiber: 15,
-      resortera: 120,
-      bow: 120,
-      staff: 120,
-      sword: 100,
-      axe: 120,
-      spear: 80,
-      dagger: 60,
-      leather_armor: 80,
-      chainmail: 150,
-      plate_armor: 250,
-      leather_helmet: 50,
-      iron_helmet: 100,
-      steel_helmet: 180,
-      ring_str: 120,
-      ring_def: 120,
-      ring_hp: 150,
-      ring_crit: 200,
-      ring_regen: 350,
-      ring_speed: 300,
-      ring_speed_ex: 600,
-      orb_red: 250,
-      orb_blue: 250,
-      orb_green: 250,
-      orb_yellow: 250,
-      orb_violet: 250,
-    };
-
-    if (!basePrice && item.id && RESOURCE_PRICES[item.id]) {
-      basePrice = RESOURCE_PRICES[item.id];
-    }
-
-    // Fallback para equipamiento o armas creadas/looteadas
-    if (!basePrice) {
-      if (item.rarityName === 'legendary') basePrice = 1000;
-      else if (item.rarityName === 'rare' || item.rarity === 3) basePrice = 200;
-      else if (item.rarityName === 'magic' || item.rarity === 2) basePrice = 100;
-      else if (item.rarityName === 'normal' || item.rarity === 1) basePrice = 50;
-      else if (item.stats || item.type || item.slot) basePrice = 50;
-      else basePrice = 10;
-    }
-
-    const unitSellPrice = Math.max(1, Math.floor(basePrice * 0.5));
-    const amount = item.amount || 1;
-    return unitSellPrice * amount;
-  }
-
-  socket.on('sellItem', ({ slot }) => {
-    const p = state.players[socket.id];
-    if (!p || !p.equipment[slot]) return;
-
-    // Restore gold if it became NaN or null from a previous bug
-    if (!p.gold || isNaN(p.gold)) p.gold = 0;
-
-    const item = p.equipment[slot];
-    const sellPrice = getItemSellPrice(item);
-
-    if (sellPrice <= 0) {
-      socket.emit('notification', { message: `${item.name || 'Ítem'} no se puede vender.`, type: 'error' });
-      return;
-    }
-
-    p.gold += sellPrice;
-    p.equipment[slot] = null;
-    if (slot === 'orb') {
-      cancelPlayerGodEffects(socket.id);
-    }
-    p.statsTotal = calculateTotalStats(p);
-    if (p.hp > p.statsTotal.maxHp) p.hp = p.statsTotal.maxHp;
-    syncInventory(socket.id);
-    saveCharacter(socket.id);
-    socket.emit('notification', { message: `Vendiste ${item.name || 'ítem'} por ${sellPrice}g 💰`, type: 'gold' });
+  socket.on('sellItem', (payload) => {
+    if (!payload || typeof payload !== 'object') return;
+    handleSellItem(socket.id, payload.slot);
   });
 
   socket.on('sellAll', () => {
-    const p = state.players[socket.id];
-    if (!p) return;
-    if (!p.gold || isNaN(p.gold)) p.gold = 0;
-
-    let totalEarned = 0;
-    let itemsSold = 0;
-
-    for (let i = 0; i < 20; i++) {
-      const slotKey = `inv${i}`;
-      const it = p.equipment[slotKey];
-      if (!it) continue;
-      const sp = getItemSellPrice(it);
-      if (sp > 0) {
-        p.gold += sp;
-        totalEarned += sp;
-        itemsSold++;
-        p.equipment[slotKey] = null;
-      }
-    }
-
-    p.statsTotal = calculateTotalStats(p);
-    if (p.hp > p.statsTotal.maxHp) p.hp = p.statsTotal.maxHp;
-    syncInventory(socket.id);
-    saveCharacter(socket.id);
-
-    if (itemsSold > 0) {
-      socket.emit('notification', { message: `Vendiste ${itemsSold} ítems por ${totalEarned}g 💰`, type: 'gold' });
-    } else {
-      socket.emit('notification', { message: 'No hay nada que vender en la mochila.', type: 'info' });
-    }
+    handleSellAll(socket.id);
   });
 
   // CRAFTING v1.0
@@ -4457,23 +4667,28 @@ setInterval(() => {
           // Fix: if the mob was resurrected (e.g. slime puddle), don't overwrite it!
           if (state.mobs[idx].alive) continue;
 
-          let spawnPos = getLocalSpawnPoint(req.deathX, req.deathY, MOB_RESPAWN_RADIUS);
+          const targetRegion = req.region || getRegionAt(req.deathX, req.deathY);
+          let spawnPos = getLocalSpawnPoint(req.deathX, req.deathY, MOB_RESPAWN_RADIUS, targetRegion);
           if (req.homeZone) {
-            spawnPos = getLocalSpawnPoint(req.homeZone.x, req.homeZone.y, 80);
+            spawnPos = getLocalSpawnPoint(req.homeZone.x, req.homeZone.y, 80, targetRegion);
           }
           
           let newMob;
-          if (req.mobType === 'slime') newMob = spawnSlime(req.mobId, req.killerLevel, spawnPos.x, spawnPos.y);
-          else if (req.mobType === 'ghost') newMob = spawnGhost(req.mobId, req.killerLevel, spawnPos.x, spawnPos.y);
-          else if (req.mobType === 'skeleton') newMob = spawnSkeleton(req.mobId, req.killerLevel, spawnPos.x, spawnPos.y);
-          else if (req.mobType === 'skeleton_archer') newMob = spawnArcherSkeleton(req.mobId, req.killerLevel, spawnPos.x, spawnPos.y);
-          else if (req.mobType === 'skeleton_mage') newMob = spawnMageSkeleton(req.mobId, req.killerLevel, spawnPos.x, spawnPos.y);
+          if (req.mobType === 'slime') newMob = spawnSlime(req.mobId, null, spawnPos.x, spawnPos.y, targetRegion);
+          else if (req.mobType === 'ghost') newMob = spawnGhost(req.mobId, null, spawnPos.x, spawnPos.y, targetRegion);
+          else if (req.mobType === 'skeleton') newMob = spawnSkeleton(req.mobId, null, spawnPos.x, spawnPos.y, targetRegion);
+          else if (req.mobType === 'skeleton_archer') newMob = spawnArcherSkeleton(req.mobId, null, spawnPos.x, spawnPos.y, targetRegion);
+          else if (req.mobType === 'skeleton_mage') newMob = spawnMageSkeleton(req.mobId, null, spawnPos.x, spawnPos.y, targetRegion);
           else if (req.mobType === 'golem') {
-            newMob = spawnGolem(req.mobId, req.killerLevel, spawnPos.x, spawnPos.y);
+            newMob = spawnGolem(req.mobId, null, spawnPos.x, spawnPos.y, targetRegion);
             newMob.homeZone = req.homeZone;
           }
           
-          if (newMob) state.mobs[idx] = newMob;
+          if (newMob) {
+            if (req.originX !== undefined) newMob.originX = req.originX;
+            if (req.originY !== undefined) newMob.originY = req.originY;
+            state.mobs[idx] = newMob;
+          }
         }
       }
       respawnsProcessed++;
@@ -6203,6 +6418,7 @@ setInterval(() => {
           };
           const s = player.score;
           delete state.players[pid];
+          io.to(pid).emit('forceCloseShop');
           io.to(pid).emit('playerDied', { respawnTime: RESPAWN_TIME });
           const mobName = mob.type === 'ghost' ? 'zombie' : mob.type === 'golem' ? 'gólem' : mob.type === 'skeleton' ? 'esqueleto' : mob.type === 'skeleton_archer' ? 'arquero esqueleto' : mob.type === 'skeleton_mage' ? 'mago esqueleto' : 'slime';
           io.emit('notification', { message: `💀 Un ${mobName} mató a ${player.name || pid.substring(0,4)}`, type: 'error' });
@@ -6454,7 +6670,8 @@ setInterval(() => {
             };
             const s = p.score;
             delete state.players[pid];
-            io.to(pid).emit('playerDied', { respawnTime: RESPAWN_TIME });
+            io.to(pid).emit('forceCloseShop');
+          io.to(pid).emit('playerDied', { respawnTime: RESPAWN_TIME });
             io.emit('notification', { message: isSaturnOrb ? `🔮 Un mago esqueleto mató a ${p.name || pid.substring(0,4)}` : `🏹 Un arquero esqueleto mató a ${p.name || pid.substring(0,4)}`, type: 'error' });
             if (respawnTimers[pid]) clearTimeout(respawnTimers[pid]);
             respawnTimers[pid] = setTimeout(() => spawnPlayer(pid, s, keepRPG), RESPAWN_TIME);
@@ -6675,10 +6892,11 @@ setInterval(() => {
     }
 
     if (now - puddle.spawnTime > 4000) {
-      // Spawnea slime en lugar del charco
-      const newSlime = spawnSlime(puddle.mobId);
-      newSlime.x = puddle.x;
-      newSlime.y = puddle.y;
+      // Spawnea slime en lugar del charco preservando su región y origen
+      const pRegion = puddle.region || getRegionAt(puddle.x, puddle.y);
+      const newSlime = spawnSlime(puddle.mobId, null, puddle.x, puddle.y, pRegion);
+      if (puddle.originX !== undefined) newSlime.originX = puddle.originX;
+      if (puddle.originY !== undefined) newSlime.originY = puddle.originY;
       
       const idx = state.mobs.findIndex(m => m.id === puddle.mobId);
       if (idx !== -1) {
@@ -6700,6 +6918,10 @@ setInterval(() => {
   for (const pid of playerIds) {
     const p = state.players[pid];
     if (!p) continue;
+    if (p._prevHp !== undefined && p.hp < p._prevHp) {
+      io.to(pid).emit('forceCloseShop');
+    }
+    p._prevHp = p.hp;
 
     // Filtrar mobs visibles y aplicar Delta Compression
     const localMobs = [];
@@ -6892,10 +7114,31 @@ module.exports = {
   generateIsland,
   getRegionAt,
   getRegionStats,
+  getRegionLevelRange,
+  applyMobScaling,
+  spawnSlime,
+  spawnGhost,
+  spawnSkeleton,
+  spawnArcherSkeleton,
+  spawnMageSkeleton,
+  spawnGolem,
+  killMob,
+  dropPuddle,
+  getLocalSpawnPoint,
+  ensureMobOnLand,
+  getValidSpawnPoint,
+  updatePlayerLevelBounds,
+  validateShopAccess,
+  handleBuyItem,
+  handleSellItem,
+  handleSellAll,
+  getItemSellPrice,
+  SHOP_ITEMS,
   getWorldSnapshot: () => ({
     worldMap,
     regionMap,
     state,
+    respawnQueue,
     COLS,
     ROWS,
     WORLD_WIDTH,

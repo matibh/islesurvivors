@@ -679,6 +679,11 @@ export default function App() {
   const [inventory, setInventory] = useState({ weapon: null, helmet: null, chestplate: null, ring1: null, ring2: null, amulet: null, orb: null });
   const [shopItems, setShopItems] = useState([]);
   const [showShop, setShowShop] = useState(false);
+  const [shopTab, setShopTab] = useState('buy');
+  const [nearMerchant, setNearMerchant] = useState(false);
+  const nearMerchantRef = useRef(false);
+  const showShopRef = useRef(false);
+  useEffect(() => { showShopRef.current = showShop; }, [showShop]);
   const [showInventory, setShowInventory] = useState(false);
   const [showRecipeBook, setShowRecipeBook] = useState(false);
   const [selectedSlot, setSelectedSlot] = useState(null);
@@ -1364,7 +1369,13 @@ export default function App() {
       if (!ownerId) return;
       godVfxRef.current = godVfxRef.current.filter(v => v.ownerId !== ownerId);
     });
-    socket.on('playerDied', (data) => { deadUntil = Date.now() + data.respawnTime; });
+    socket.on('playerDied', (data) => {
+      deadUntil = Date.now() + data.respawnTime;
+      setShowShop(false);
+    });
+    socket.on('forceCloseShop', () => {
+      setShowShop(false);
+    });
 
     socket.on('craftResult', ({ success, item, error }) => {
       setIsCrafting(false);
@@ -1446,6 +1457,21 @@ export default function App() {
       const onKeyDown = (e) => {
         const isInputFocused = document.activeElement && document.activeElement.tagName === 'INPUT';
         if (e.key === 'Escape') { setShowHelp(false); setShowInventory(false); setShowShop(false); setShowFullMap(false); setActiveTooltip(null); setSelectedSlot(null); document.activeElement?.blur(); return; }
+        if (!isInputFocused && e.key.toLowerCase() === 'f') {
+          if (nearMerchantRef.current) {
+            if (showShopRef.current) {
+              setShowShop(false);
+            } else {
+              socketRef.current?.emit('openShop');
+              setShowShop(true);
+              setShowInventory(false);
+              setActiveTooltip(null);
+            }
+          } else {
+            addNotification('Debes acercarte al Mercader Fronterizo (Puente 2) para abrir la tienda.', 'info');
+          }
+          return;
+        }
         if (!isInputFocused && (e.key.toLowerCase() === 'e' || e.key.toLowerCase() === 'i')) {
           setShowInventory(prev => { if (prev) setActiveTooltip(null); return !prev; });
           setShowShop(false);
@@ -2313,6 +2339,56 @@ export default function App() {
 
       // Ordenar de arriba a abajo (Y menor = se dibuja primero = queda atrás)
       entities.sort((a, b) => a.sortY - b.sortY);
+
+      // --- DIBUJAR NPC MERCADER FRONTERIZO Y PROXIMIDAD ---
+      {
+        const npcs = minimapDataRef.current?.npcs || [];
+        let isNearNow = false;
+        const myPlayerObj = serverWorld.players && serverWorld.players[myId];
+        for (const npc of npcs) {
+          const range = npc.radius || 150;
+          ctx.save();
+          ctx.beginPath();
+          ctx.arc(npc.x, npc.y, 24, 0, Math.PI * 2);
+          ctx.fillStyle = 'rgba(245, 158, 11, 0.22)';
+          ctx.fill();
+          ctx.lineWidth = 2;
+          ctx.strokeStyle = '#fbbf24';
+          ctx.stroke();
+
+          ctx.font = '26px Arial';
+          ctx.textAlign = 'center';
+          ctx.textBaseline = 'middle';
+          ctx.fillText('🧙‍♂️', npc.x, npc.y);
+
+          ctx.font = 'bold 12px sans-serif';
+          ctx.fillStyle = '#fde68a';
+          ctx.strokeStyle = 'rgba(0,0,0,0.85)';
+          ctx.lineWidth = 3;
+          ctx.strokeText(npc.name || 'Mercader Fronterizo', npc.x, npc.y - 26);
+          ctx.fillText(npc.name || 'Mercader Fronterizo', npc.x, npc.y - 26);
+
+          if (myPlayerObj && myPlayerObj.hp > 0) {
+            const dx = (myPlayerObj.x + 7) - npc.x;
+            const dy = (myPlayerObj.y + 7) - npc.y;
+            if (dx * dx + dy * dy <= range * range) {
+              isNearNow = true;
+              ctx.font = 'bold 11px sans-serif';
+              ctx.fillStyle = '#4ade80';
+              ctx.strokeText('[F] Abrir Tienda', npc.x, npc.y + 26);
+              ctx.fillText('[F] Abrir Tienda', npc.x, npc.y + 26);
+            }
+          }
+          ctx.restore();
+        }
+        if (isNearNow !== nearMerchantRef.current) {
+          nearMerchantRef.current = isNearNow;
+          setNearMerchant(isNearNow);
+          if (!isNearNow && showShopRef.current) {
+            setShowShop(false);
+          }
+        }
+      }
 
       for (const entity of entities) {
         if (entity.type === 'dropLabel') {
@@ -4879,6 +4955,10 @@ export default function App() {
   };
 
   const openShop = () => {
+    if (!nearMerchantRef.current) {
+      addNotification('Debes acercarte al Mercader Fronterizo (Puente 2) para usar la tienda.', 'error');
+      return;
+    }
     socketRef.current?.emit('openShop');
     setShowShop(true);
     setShowInventory(false);
@@ -5428,7 +5508,9 @@ export default function App() {
               if (me && !playerNameInput) setPlayerNameInput(me.name);
             }}
           >👥 Jugadores ({playersList.length})</button>
-          <button className="hud-btn shop-btn" onClick={openShop}>🛒 Tienda</button>
+          {nearMerchant && (
+            <button className="hud-btn shop-btn" onClick={openShop}>🛒 Tienda [F]</button>
+          )}
           <button className="hud-btn inv-btn" onClick={() => { setShowInventory(true); setShowShop(false); }}>🎒 Equipo</button>
           <button className="hud-btn" style={{ background: '#0f766e' }} onClick={() => setShowHelp(h => !h)}>❓</button>
           <button className="hud-btn" style={{ background: '#ef4444' }} onClick={() => {
@@ -5499,51 +5581,104 @@ export default function App() {
         <div className="modal-overlay" onClick={() => setShowShop(false)}>
           <div className="modal-box" onClick={e => e.stopPropagation()}>
             <div className="modal-header">
-              <h2>🛒 Tienda</h2>
+              <h2>🛒 Mercado Fronterizo</h2>
+              <div style={{ display: 'flex', gap: 6, marginLeft: 12 }}>
+                <button
+                  className="buy-btn"
+                  style={{ background: shopTab === 'buy' ? '#16a34a' : '#334155' }}
+                  onClick={() => setShopTab('buy')}
+                >Comprar</button>
+                <button
+                  className="buy-btn"
+                  style={{ background: shopTab === 'sell' ? '#d97706' : '#334155' }}
+                  onClick={() => setShopTab('sell')}
+                >Vender</button>
+              </div>
               <span className="gold-display">🪙 {playerStats.gold}</span>
               <button className="modal-close" onClick={() => setShowShop(false)}>✕</button>
             </div>
             <div className="modal-body">
-              {shopSections.map(([label, items, slot]) => (
-                <div key={slot} className="shop-section">
-                  <h3>{label}</h3>
-                  <div className="shop-grid">
-                    {items.map(item => {
-                      const equipped = inventory[slot] && inventory[slot].id === item.id;
-                      const full = inventory[slot] !== null;
-                      const canAfford = playerStats.gold >= item.price;
-                      const cls = 'shop-item' + (equipped ? ' equipped' : '') + (!canAfford ? ' cant-afford' : '');
-                      return (
-                        <div key={item.id + slot} className={cls}>
-                          <div className={`shop-item-name rarity-${item.rarityName || 'normal'}`}>{item.name}</div>
-                          <div className="shop-item-stats">
-                            {Object.entries(item.stats).map(([k, v]) => (
-                              <span key={k} className="stat-badge">
-                                +{typeof v === 'number' && v < 1 ? (v * 100).toFixed(0) + '%' : v} {k}
-                              </span>
-                            ))}
-                          </div>
-                          <div className="shop-item-footer">
-                            <span className="item-price">🪙 {item.price}</span>
-                            {equipped
-                              ? <span className="equipped-tag">✅ Equipado</span>
-                              : (
+              {shopTab === 'buy' ? (
+                <>
+                  {shopSections.map(([label, items, slot]) => {
+                    const hasFreeBagSlot = Array.from({ length: 20 }, (_, idx) => inventory[`inv${idx}`]).some(v => !v);
+                    return (
+                    <div key={slot} className="shop-section">
+                      <h3>{label}</h3>
+                      <div className="shop-grid">
+                        {items.map(item => {
+                          const equipped = inventory[slot] && inventory[slot].id === item.id;
+                          const slotOccupied = inventory[slot] !== null;
+                          const full = slotOccupied && !hasFreeBagSlot;
+                          const canAfford = playerStats.gold >= item.price;
+                          const cls = 'shop-item' + (equipped ? ' equipped' : '') + (!canAfford ? ' cant-afford' : '');
+                          return (
+                            <div key={item.id + slot} className={cls}>
+                              <div className={`shop-item-name rarity-${item.rarityName || 'normal'}`}>{item.name}</div>
+                              <div className="shop-item-stats">
+                                {Object.entries(item.stats).map(([k, v]) => (
+                                  <span key={k} className="stat-badge">
+                                    +{typeof v === 'number' && v < 1 ? (v * 100).toFixed(0) + '%' : v} {k}
+                                  </span>
+                                ))}
+                              </div>
+                              <div className="shop-item-footer">
+                                <span className="item-price">🪙 {item.price}</span>
                                 <button
                                   className="buy-btn"
                                   disabled={!canAfford || full}
                                   onClick={() => buyItem(item.id, slot)}
                                 >
-                                  {!canAfford ? 'Sin oro' : full ? 'Slot lleno' : 'Comprar'}
+                                  {!canAfford ? 'Sin oro' : full ? 'Mochila llena' : slotOccupied ? 'Comprar (Mochila)' : 'Comprar'}
                                 </button>
-                              )
-                            }
+                              </div>
+                            </div>
+                          );
+                        })}
+                      </div>
+                    </div>
+                    );
+                  })}
+                </>
+              ) : (
+                <div className="shop-section">
+                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 10 }}>
+                    <h3>Objetos en tu Mochila</h3>
+                    <button
+                      className="buy-btn"
+                      style={{ background: '#b45309' }}
+                      onClick={() => socketRef.current?.emit('sellAll')}
+                    >💰 Vender Todo</button>
+                  </div>
+                  <div className="shop-grid">
+                    {Array.from({ length: 20 }, (_, i) => {
+                      const slotKey = `inv${i}`;
+                      const item = inventory[slotKey];
+                      if (!item) return null;
+                      const basePrice = item.price ?? RESOURCE_SELL_PRICES[item.id] ?? 0;
+                      const sellVal = Math.floor(basePrice * 0.5) * (item.amount || 1);
+                      return (
+                        <div key={slotKey} className="shop-item">
+                          <div className={`shop-item-name rarity-${item.rarityName || 'normal'}`}>
+                            {item.name || item.id} {(item.amount || 1) > 1 ? `×${item.amount}` : ''}
+                          </div>
+                          <div className="shop-item-footer">
+                            <span className="item-price">🪙 {sellVal}g</span>
+                            <button
+                              className="buy-btn"
+                              style={{ background: '#d97706' }}
+                              disabled={sellVal <= 0}
+                              onClick={() => sellItem(slotKey)}
+                            >
+                              {sellVal > 0 ? 'Vender' : 'No vendible'}
+                            </button>
                           </div>
                         </div>
                       );
                     })}
                   </div>
                 </div>
-              ))}
+              )}
             </div>
           </div>
         </div>
