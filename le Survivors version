@@ -1,0 +1,91 @@
+ client/dist/assets/index-43abd3d5.css              |    1 [31m-[m
+ client/dist/assets/index-573cd722.js               |   42 [31m-[m
+ client/dist/assets/index-6bca17b2.css              |    1 [32m+[m
+ client/dist/assets/index-972c20c4.js               | 4269 [32m++++++++++++++++++++[m
+ client/dist/index.html                             |   12 [32m+[m[31m-[m
+ client/dist/sprites/base-animations-v2.glb         |  Bin [31m0[m -> [32m185488[m bytes
+ client/dist/sprites/base1-animations.glb           |  Bin [31m0[m -> [32m202372[m bytes
+ client/dist/sprites/cactus.glb                     |  Bin [31m0[m -> [32m60012[m bytes
+ client/dist/sprites/golem-animations.glb           |  Bin [31m0[m -> [32m135728[m bytes
+ client/dist/sprites/lite-skeleton-animations.glb   |  Bin [31m0[m -> [32m231568[m bytes
+ .../sprites/lite-skeleton-knight-animations.glb    |  Bin [31m0[m -> [32m249636[m bytes
+ client/dist/sprites/lite-zombie-animations.glb     |  Bin [31m0[m -> [32m236048[m bytes
+ client/dist/sprites/new-recruit-animations.glb     |  Bin [31m0[m -> [32m231652[m bytes
+ client/dist/sprites/new-skeleton-animations.glb    |  Bin [31m0[m -> [32m269300[m bytes
+ .../sprites/new-skeleton-knight-animations.glb     |  Bin [31m0[m -> [32m303924[m bytes
+ client/dist/sprites/oak.glb                        |  Bin [31m0[m -> [32m72236[m bytes
+ client/dist/sprites/pine-animations.glb            |  Bin [31m0[m -> [32m40836[m bytes
+ client/dist/sprites/recruit-animations-v2.glb      |  Bin [31m0[m -> [32m185684[m bytes
+ client/dist/sprites/recruit-animations.glb         |  Bin [31m0[m -> [32m185684[m bytes
+ .../dist/sprites/recruit_female-animations-v2.glb  |  Bin [31m0[m -> [32m221044[m bytes
+ .../dist/sprites/recruit_female-animations-v3.glb  |  Bin [31m0[m -> [32m209852[m bytes
+ .../dist/sprites/recruit_female-animations-v4.glb  |  Bin [31m0[m -> [32m245496[m bytes
+ client/dist/sprites/recruit_female-animations.glb  |  Bin [31m0[m -> [32m209852[m bytes
+ client/dist/sprites/recruit_female_armor.glb       |  Bin [31m0[m -> [32m227428[m bytes
+ client/dist/sprites/red-skeleton-animations.glb    |  Bin [31m0[m -> [32m252728[m bytes
+ .../sprites/red-skeleton-knight-animations.glb     |  Bin [31m0[m -> [32m282648[m bytes
+ client/dist/sprites/resortera.png                  |  Bin [31m0[m -> [32m18002[m bytes
+ client/dist/sprites/skeleton-animations.glb        |  Bin [31m0[m -> [32m231568[m bytes
+ client/dist/sprites/skeleton-archer-animations.glb |  Bin [31m0[m -> [32m206692[m bytes
+ client/dist/sprites/skeleton-knight-animations.glb |  Bin [31m0[m -> [32m249636[m bytes
+ client/dist/sprites/skeleton-mage-animations.glb   |  Bin [31m0[m -> [32m178996[m bytes
+ client/dist/sprites/slime_zombie-animations.glb    |  Bin [31m0[m -> [32m167352[m bytes
+ client/dist/sprites/stump-animations.glb           |  Bin [31m0[m -> [32m41416[m bytes
+ client/dist/sprites/sword.glb                      |  Bin [31m0[m -> [32m16860[m bytes
+ client/dist/sprites/vein_gold-animations.glb       |  Bin [31m0[m -> [32m72904[m bytes
+ client/dist/sprites/vein_iron-animations.glb       |  Bin [31m0[m -> [32m72916[m bytes
+ client/dist/sprites/zombie-animations.glb          |  Bin [31m0[m -> [32m296460[m bytes
+ client/package-lock.json                           |    9 [32m+[m[31m-[m
+ client/package.json                                |    3 [32m+[m[31m-[m
+ client/public/sprites/base-animations-v2.glb       |  Bin [31m0[m -> [32m185488[m bytes
+ client/public/sprites/base1-animations.glb         |  Bin [31m0[m -> [32m202372[m bytes
+ client/public/sprites/cactus.glb                   |  Bin [31m0[m -> [32m60012[m bytes
+ client/public/sprites/golem-animations.glb         |  Bin [31m0[m -> [32m135728[m bytes
+ client/public/sprites/lite-skeleton-animations.glb |  Bin [31m0[m -> [32m231568[m bytes
+ .../sprites/lite-skeleton-knight-animations.glb    |  Bin [31m0[m -> [32m249636[m bytes
+ client/public/sprites/lite-zombie-animations.glb   |  Bin [31m0[m -> [32m236048[m bytes
+ client/public/sprites/new-recruit-animations.glb   |  Bin [31m0[m -> [32m231652[m bytes
+ client/public/sprites/new-skeleton-animations.glb  |  Bin [31m0[m -> [32m269300[m bytes
+ .../sprites/new-skeleton-knight-animations.glb     |  Bin [31m0[m -> [32m303924[m bytes
+ client/public/sprites/oak.glb                      |  Bin [31m0[m -> [32m72236[m bytes
+ client/public/sprites/pine-animations.glb          |  Bin [31m0[m -> [32m40836[m bytes
+ client/public/sprites/recruit-animations-v2.glb    |  Bin [31m0[m -> [32m185684[m bytes
+ client/public/sprites/recruit-animations.glb       |  Bin [31m0[m -> [32m185684[m bytes
+ .../sprites/recruit_female-animations-v2.glb       |  Bin [31m0[m -> [32m221044[m bytes
+ .../sprites/recruit_female-animations-v3.glb       |  Bin [31m0[m -> [32m209852[m bytes
+ .../sprites/recruit_female-animations-v4.glb       |  Bin [31m0[m -> [32m245496[m bytes
+ .../public/sprites/recruit_female-animations.glb   |  Bin [31m0[m -> [32m209852[m bytes
+ client/public/sprites/recruit_female_armor.glb     |  Bin [31m0[m -> [32m227428[m bytes
+ client/public/sprites/red-skeleton-animations.glb  |  Bin [31m0[m -> [32m252728[m bytes
+ .../sprites/red-skeleton-knight-animations.glb     |  Bin [31m0[m -> [32m282648[m bytes
+ client/public/sprites/resortera.png                |  Bin [31m0[m -> [32m18002[m bytes
+ client/public/sprites/skeleton-animations.glb      |  Bin [31m0[m -> [32m231568[m bytes
+ .../public/sprites/skeleton-archer-animations.glb  |  Bin [31m0[m -> [32m206692[m bytes
+ .../public/sprites/skeleton-knight-animations.glb  |  Bin [31m0[m -> [32m249636[m bytes
+ client/public/sprites/skeleton-mage-animations.glb |  Bin [31m0[m -> [32m178996[m bytes
+ client/public/sprites/slime_zombie-animations.glb  |  Bin [31m0[m -> [32m167352[m bytes
+ client/public/sprites/stump-animations.glb         |  Bin [31m0[m -> [32m41416[m bytes
+ client/public/sprites/sword.glb                    |  Bin [31m0[m -> [32m16860[m bytes
+ client/public/sprites/vein_gold-animations.glb     |  Bin [31m0[m -> [32m72904[m bytes
+ client/public/sprites/vein_iron-animations.glb     |  Bin [31m0[m -> [32m72916[m bytes
+ client/public/sprites/zombie-animations.glb        |  Bin [31m0[m -> [32m296460[m bytes
+ client/src/App.jsx                                 | 3466 [32m+++++++++++++[m[31m---[m
+ client/src/index.css                               |  330 [32m++[m
+ client/src/playerHairData.js                       | 1239 [32m++++++[m
+ client/src/playerPaletteData.js                    |   45 [32m+[m
+ client/src/threeArcherRenderer.js                  |  344 [32m++[m
+ client/src/threeCactusRenderer.js                  |  165 [32m+[m
+ client/src/threeGhostRenderer.js                   |  378 [32m++[m
+ client/src/threeGolemRenderer.js                   |  375 [32m++[m
+ client/src/threeMageRenderer.js                    |  543 [32m+++[m
+ client/src/threePineRenderer.js                    |  189 [32m+[m
+ client/src/threePlayerRenderer.js                  | 1380 [32m+++++++[m
+ client/src/threeSkeletonRenderer.js                |  285 [32m++[m
+ client/src/threeSlimeRenderer.js                   |  340 [32m++[m
+ client/src/threeStumpRenderer.js                   |  180 [32m+[m
+ client/src/threeTreeRenderer.js                    |  184 [32m+[m
+ client/src/threeVeinRenderer.js                    |  255 [32m++[m
+ docs/ORBS_REFERENCE.md                             |  222 [32m+[m
+ docs/PROJECT_CONTEXT.md                            |   18 [32m+[m
+ server.js                                          | 2503 [32m++++++++++[m[31m--[m
+ 90 files changed, 15908 insertions(+), 870 deletions(-)
